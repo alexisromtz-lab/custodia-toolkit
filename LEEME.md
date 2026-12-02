@@ -1,50 +1,59 @@
-# custodia-toolkit — 8 CLIs autónomas + el fixture de la raíz Merkle
+# custodia-toolkit — 8 CLIs autónomas + despachador `custodia-audit`
 
-Copia de solo lectura de herramientas certificadas en los diez frentes de investigación. Aquí no
-se investiga: se **verifica** y se empaqueta. Los frentes de origen no se escriben (`ΔA = 0`).
+Paquete Python estándar (`stdlib` pura, 0 dependencias externas, Python >= 3.9) con copia sellada
+de 8 herramientas certificadas y el fixture de 15 hojas de la raíz Merkle `b4620fd68bff7e86…`.
+Aquí no se investiga: se **verifica**, se audita en solo lectura y se distribuye (`ΔA = 0`).
 
-## Arranque
+## Instalación y uso con `uvx` / `uv`
 
-    cd ~/custodia-toolkit
-    PYTHONDONTWRITEBYTECODE=1 python3 -B verify_all.py --self-test      # RC 0
-    PYTHONDONTWRITEBYTECODE=1 python3 -B verify_all.py --handoff-check  # RC 0 si el handoff está al día
+```bash
+# Ejecución directa sin instalar (desde GitHub o copia local)
+uvx --from git+https://github.com/alexisromtz-lab/custodia-toolkit custodia-audit --self-test
+uvx --from /Users/marlene/custodia-toolkit custodia-audit --version
+uvx --from /Users/marlene/custodia-toolkit custodia-capacidad --catalogo "4,15;5,20" --apery
 
-`--self-test` imprime `digestos 24/24 · autonomia 8/8 · hojas 15 · raiz b4620fd68bff7e86…`:
-compara el sha256 de los 24 archivos declarados y ejecuta el `--self-test` propio de cada CLI
-**dentro de este directorio**, que es la única prueba de autonomía real (sin imports hermanos).
+# Instalación permanente en PATH (uv o pipx)
+uv tool install /Users/marlene/custodia-toolkit
+```
 
-`--handoff-check` lee `~/investigacion-indice-global/HANDOFF_ANTIGRAVITY.md` y contrasta cada fila
-contra `git rev-parse --short=12` y `git status --porcelain`. `RC 1` nombra la fila que envejeció:
-un handoff es fotografía, no contrato; se re-mide, no se cita.
+Verificación desde el repositorio fuente:
 
-## Las 8 CLIs
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -B verify_all.py --self-test      # RC 0 · digestos 24/24
+PYTHONDONTWRITEBYTECODE=1 python3 -B verify_all.py --handoff-check  # RC 0 · 10/10 frentes
+```
 
-| archivo | frente | entrada principal |
-|---|---|---|
-| `motor_nivel_procedencia_portable.py` | P7 | `--recomputar-raiz` · `--verificar-230720911` · `--re-medir-dominio D` · `--mutacion M1\|M2\|M3` |
-| `auditor_citas_merkle.py` | P9 | `--auditar-markdown RUTA` · `--tabla` · `--resolucion` |
-| `auditor_deficit_grafo.py` | P6 | `--auditar-json RUTA` |
-| `oraculo_capacidad_2d.py` | P5 | `--empacar-2d` · `--decidir` · `--semantica {dominancia,exacta}` |
-| `auditor_capacidad_2d_m5.py` | P5 | `--catalogo F` · `--objetivo F` · `--semantica` |
-| `medir_fantasma.py` | P4 | `--raiz RUTA` · `--puntero N` · `--json` |
-| `censo_de_censos.py` | P4 | `--censo F` · `--json` |
-| `auditor_relacional_frontera.py` | P8 | `--catalogo F` · `--pares F` · `--json` |
+## Los 9 comandos CLI
 
-Todas: `int`/`Fraction`, cero `float`, cero red, cero reloj en certificados. `--self-test` propio
-en las ocho; `--mutacion` devuelve `RC 1` y **no** escribe el certificado.
+| Comando CLI | Subcomando | Módulo sellado | Entrada principal |
+|---|---|---|---|
+| `custodia-audit` | — | `custodia_cli.py` | `--version` · `--self-test` · `--list` · `<subcmd>` |
+| `custodia-procedencia` | `procedencia` | `motor_nivel_procedencia_portable.py` | `--recomputar-raiz` · `--mutacion M1\|M2\|M3` |
+| `custodia-citas` | `citas` | `auditor_citas_merkle.py` | `--auditar-markdown RUTA` · `--tabla` |
+| `custodia-deficit` | `deficit` | `auditor_deficit_grafo.py` | `--auditar-json RUTA` |
+| `custodia-capacidad` | `capacidad` | `auditor_capacidad_2d_m5.py` | `--catalogo C` · `--apery` · `--objetivo H,W` |
+| `custodia-oraculo` | `oraculo` | `oraculo_capacidad_2d.py` | `--empacar-2d H W C` · `--decidir H W C` |
+| `custodia-fantasma` | `fantasma` | `medir_fantasma.py` | `--raiz DIR` · `--puntero R` · `--json` |
+| `custodia-censos` | `censos` | `censo_de_censos.py` | `--censo F` · `--json` |
+| `custodia-relacional` | `relacional` | `auditor_relacional_frontera.py` | `--catalogo C` · `--eps E` · `--json` |
 
-## Qué es cada archivo
+Todas usan aritmética exacta (`int`/`Fraction`/`math.gcd`), cero `float`, cero reloj y cero red.
 
-- `MANIFEST_TOOLKIT.json` — 9 herramientas + 15 hojas, con `sha256` y origen. Es el contrato.
-- Las 15 hojas son el fixture del motor: sin ellas `--recomputar-raiz` es `NO_MEDIDO`. El atlas
-  declara su `sha256`; el motor recompone `b4620fd68bff7e86…` y comprueba que coincide.
-- `journal/AAAA-MM-DD.md` — quién tocó qué: `fecha | agente | archivo | h16_antes | h16_despues | commit`.
-- `verify_all.py` — el único ejecutable de este repositorio.
+## Contrato y estructura
 
-## Aislamiento
+- `MANIFEST_TOOLKIT.json` — sella SHA-256 de las 9 `herramientas` y 15 `hojas` (bytes intactos).
+- `verify_all.py` — verifica guarda AST, 24/24 digestos, 8/8 `--self-test` y el handoff vivo.
+- `journal/AAAA-MM-DD.md` — bitácora obligatoria (`fecha | agente | archivo | h16_antes | h16_despues | commit`).
+- `ejemplos/` — reportes reproducibles de auditoría en solo lectura sobre sujetos vivos.
 
-- Prohibido escribir en `~/investigacion-*`, `~/invariantes-topologicos-grafos`,
-  `~/formalizacion-monotile`, `~/lanzamiento-corpus/` y `/Users/marlene/platino-labs`.
-- En `platino-labs` rige `tools/gate_pre_escritura.sh TARGET BLOB_PRE HUELLA LINEAS_PRE` antes de
-  cualquier edición; este repositorio nunca escribe ahí.
-- Un cambio aquí se registra en `journal/` y obliga a re-ejecutar `--self-test`.
+## Las 9 reglas no negociables
+
+1. `ΔA = 0` sobre `/Users/marlene/platino-labs` (`b8c71ef7`, 25 sucias ajenas, `h16=0ee325420600be08`): el conteo no basta, el `h16` decide.
+2. En `platino-labs`, toda escritura requiere `bash tools/gate_pre_escritura.sh TARGET BLOB_PRE HUELLA LINEAS_PRE`; este repositorio jamás escribe ahí.
+3. Aritmética exacta (`int`/`Fraction`/`math.isqrt`): cero `float`, cero `decimal`, cero redondeo y cero tokens de reloj en certificados.
+4. Cero red no autorizada (único `GET` legítimo ya acreditado: `pub.orcid.org` en P7); prohibido `POST`/`PUT` externo.
+5. Abrir sesión en el índice con `estado_global.py --l0` y confirmar `--quietud --espera 15` antes de tocar cualquier frente (`RC 2` = esperar).
+6. `--mutacion` jamás escribe certificados: devuelve `RC 1` y deja el disco idéntico.
+7. Contar bytes de `--self-test` solo en `stdout` (`cmd 2>/dev/null | wc -c`), nunca `2>&1`; el veredicto viaja por `stderr`.
+8. Orden de cierre en frentes: verificador → cierre → índice → lector; sin archivos huérfanos fuera de convención.
+9. `verificar_cierre_turno.py --exigir-bloque --archivo <f>`: flag explícito, cabecera sin `##`, ítems `- LABEL — texto` sin línea vacía intermedia.

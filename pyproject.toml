@@ -7,6 +7,8 @@ name = "custodia-toolkit"
 version = "0.1.0"
 description = "Toolkit determinista y autonomo de 8 herramientas de auditoria y custodia (stdlib pura, cero dependencias externas)."
 readme = "LEEME.md"
+license = { text = "MIT" }
+authors = [{ name = "José Alexis Román Martínez" }]
 requires-python = ">=3.9"
 dependencies = []
 keywords = ["audit", "merkle", "custody", "deterministic", "provenance", "cli"]
@@ -14,6 +16,7 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
@@ -25,6 +28,11 @@ classifiers = [
     "Topic :: Scientific/Engineering",
     "Topic :: Security :: Cryptography",
 ]
+
+[project.urls]
+Homepage = "https://github.com/alexisromtz-lab/custodia-toolkit"
+Repository = "https://github.com/alexisromtz-lab/custodia-toolkit"
+Issues = "https://github.com/alexisromtz-lab/custodia-toolkit/issues"
 
 [project.scripts]
 custodia-audit = "custodia_toolkit.custodia_cli:main"

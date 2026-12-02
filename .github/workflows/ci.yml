@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.12", "3.13"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Verify sealed manifest and autonomous tools (source tree)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -B verify_all.py --self-test
+
+      - name: Install into clean venv and run self-test outside source dir
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          TMP_DIR=$(mktemp -d)
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          python3 -m venv "$TMP_DIR/venv"
+          "$TMP_DIR/venv/bin/pip" install --no-deps .
+          cd "$TMP_DIR"
+          "$TMP_DIR/venv/bin/custodia-audit" --version
+          "$TMP_DIR/venv/bin/custodia-audit" --self-test
+          for cmd in \
+            custodia-procedencia \
+            custodia-citas \
+            custodia-deficit \
+            custodia-capacidad \
+            custodia-oraculo \
+            custodia-fantasma \
+            custodia-censos \
+            custodia-relacional; do
+            "$TMP_DIR/venv/bin/$cmd" --self-test > /dev/null
+          done
