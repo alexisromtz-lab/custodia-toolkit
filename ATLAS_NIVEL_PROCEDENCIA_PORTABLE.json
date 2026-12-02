@@ -1,0 +1,643 @@
+{
+ "esquema": "atlas-nivel-procedencia/2",
+ "sujeto": {
+  "raiz_merkle_esperada": "b4620fd68bff7e8633f205d2fb0585a496ab348f6344475395f74a4bff8c05b8",
+  "n_hojas": 15,
+  "dominio": "14 artefactos sellados de Modulos I, II y II-b + verificador_algebra_nivel_m3.py",
+  "fuente_digestos": "sha256 de archivo completo, orden ascendente por nombre"
+ },
+ "reticulo": {
+  "orden": [
+   "COPIADO",
+   "DERIVADO",
+   "NATIVO"
+  ],
+  "pesos": {
+   "COPIADO": 0,
+   "DERIVADO": 1,
+   "NATIVO": 2
+  },
+  "confianza": {
+   "COPIADO": "0/2",
+   "DERIVADO": "1/2",
+   "NATIVO": "2/2"
+  },
+  "meet": "min",
+  "nivel_requerido_por_defecto": "DERIVADO",
+  "nota": "el veredicto de nivel y el de procedencia son ejes ortogonales"
+ },
+ "merkle": {
+  "separador_hoja": "00",
+  "separador_nodo": "01",
+  "duplicar_ultimo_si_impar": true,
+  "hoja": "sha256(0x00 + digesto_de_32_bytes)",
+  "nodo": "sha256(0x01 + izquierda + derecha)"
+ },
+ "dominios": {
+  "spdx": {
+   "descripcion": "id heredado -> id SPDX del codominio",
+   "mapa": {
+    "mit-license": [
+     "mit",
+     "EXACTO"
+    ],
+    "apache2.0": [
+     "apache-2.0",
+     "EXACTO"
+    ],
+    "apgl-v3": [
+     "agpl-3.0-only",
+     "EXACTO"
+    ],
+    "mit": [
+     "mit",
+     "EXACTO"
+    ],
+    "apache-2.0": [
+     "apache-2.0",
+     "EXACTO"
+    ],
+    "agpl-3.0-only": [
+     "agpl-3.0-only",
+     "EXACTO"
+    ]
+   },
+   "re_medicion": {
+    "fuente": "spdx_license_list",
+    "endpoint": null,
+    "poblacion_completa": false,
+    "regla": "el id oficial SPDX es la asercion externa; el alias heredado del corpus no la redefine",
+    "instantanea": [
+     {
+      "crudo": "mit",
+      "clase": "mit",
+      "campo": "id oficial"
+     },
+     {
+      "crudo": "apache-2.0",
+      "clase": "apache-2.0",
+      "campo": "id oficial"
+     },
+     {
+      "crudo": "agpl-3.0-only",
+      "clase": "agpl-3.0-only",
+      "campo": "id oficial"
+     },
+     {
+      "crudo": "mit-license",
+      "clase": "mit",
+      "campo": "alias -> id oficial"
+     },
+     {
+      "crudo": "apache2.0",
+      "clase": "apache-2.0",
+      "campo": "alias -> id oficial"
+     },
+     {
+      "crudo": "apgl-v3",
+      "clase": "agpl-3.0-only",
+      "campo": "alias -> id oficial"
+     }
+    ]
+   }
+  },
+  "doi": {
+   "descripcion": "DOI de version -> DOI de concepto + granularidad",
+   "mapa": {
+    "10.5281/zenodo.24548464": [
+     "10.5281/zenodo.24548463",
+     "VERSION"
+    ],
+    "10.5281/zenodo.24548463": [
+     "10.5281/zenodo.24548463",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.24601553": [
+     "10.5281/zenodo.24547119",
+     "VERSION"
+    ],
+    "10.5281/zenodo.24547119": [
+     "10.5281/zenodo.24547119",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.24549370": [
+     "10.5281/zenodo.24547119",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.24546808": [
+     "10.5281/zenodo.24546807",
+     "VERSION"
+    ],
+    "10.5281/zenodo.24546807": [
+     "10.5281/zenodo.24546807",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.24574978": [
+     "10.5281/zenodo.24574977",
+     "VERSION"
+    ],
+    "10.5281/zenodo.24574977": [
+     "10.5281/zenodo.24574977",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.24575076": [
+     "10.5281/zenodo.24575075",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.24575075": [
+     "10.5281/zenodo.24575075",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.24575071": [
+     "10.5281/zenodo.24575070",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.24575070": [
+     "10.5281/zenodo.24575070",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.24575087": [
+     "10.5281/zenodo.24575086",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.24575086": [
+     "10.5281/zenodo.24575086",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.24572593": [
+     "10.5281/zenodo.24572592",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.24572592": [
+     "10.5281/zenodo.24572592",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.24547853": [
+     "10.5281/zenodo.24547852",
+     "VERSION"
+    ],
+    "10.5281/zenodo.24547852": [
+     "10.5281/zenodo.24547852",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.24511463": [
+     "10.5281/zenodo.24506008",
+     "VERSION"
+    ],
+    "10.5281/zenodo.24506008": [
+     "10.5281/zenodo.24506008",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.24506009": [
+     "10.5281/zenodo.24506008",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.24293666": [
+     "10.5281/zenodo.24293665",
+     "VERSION"
+    ],
+    "10.5281/zenodo.24293665": [
+     "10.5281/zenodo.24293665",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23955654": [
+     "10.5281/zenodo.23955653",
+     "VERSION"
+    ],
+    "10.5281/zenodo.23955653": [
+     "10.5281/zenodo.23955653",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23790085": [
+     "10.5281/zenodo.23790084",
+     "VERSION"
+    ],
+    "10.5281/zenodo.23790084": [
+     "10.5281/zenodo.23790084",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23605955": [
+     "10.5281/zenodo.23605799",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23605799": [
+     "10.5281/zenodo.23605799",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23526184": [
+     "10.5281/zenodo.23525359",
+     "VERSION"
+    ],
+    "10.5281/zenodo.23525359": [
+     "10.5281/zenodo.23525359",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23507847": [
+     "10.5281/zenodo.23507585",
+     "VERSION"
+    ],
+    "10.5281/zenodo.23507585": [
+     "10.5281/zenodo.23507585",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23507586": [
+     "10.5281/zenodo.23507585",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23512293": [
+     "10.5281/zenodo.23512292",
+     "VERSION"
+    ],
+    "10.5281/zenodo.23512292": [
+     "10.5281/zenodo.23512292",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23513541": [
+     "10.5281/zenodo.23513540",
+     "VERSION"
+    ],
+    "10.5281/zenodo.23513540": [
+     "10.5281/zenodo.23513540",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23506724": [
+     "10.5281/zenodo.23459449",
+     "VERSION"
+    ],
+    "10.5281/zenodo.23459449": [
+     "10.5281/zenodo.23459449",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23507563": [
+     "10.5281/zenodo.23507562",
+     "VERSION"
+    ],
+    "10.5281/zenodo.23507562": [
+     "10.5281/zenodo.23507562",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23363121": [
+     "10.5281/zenodo.23363120",
+     "VERSION"
+    ],
+    "10.5281/zenodo.23363120": [
+     "10.5281/zenodo.23363120",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23329941": [
+     "10.5281/zenodo.23329940",
+     "VERSION"
+    ],
+    "10.5281/zenodo.23329940": [
+     "10.5281/zenodo.23329940",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23329943": [
+     "10.5281/zenodo.23329942",
+     "VERSION"
+    ],
+    "10.5281/zenodo.23329942": [
+     "10.5281/zenodo.23329942",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23289363": [
+     "10.5281/zenodo.23289362",
+     "VERSION"
+    ],
+    "10.5281/zenodo.23289362": [
+     "10.5281/zenodo.23289362",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23288831": [
+     "10.5281/zenodo.23288830",
+     "VERSION"
+    ],
+    "10.5281/zenodo.23288830": [
+     "10.5281/zenodo.23288830",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.22801167": [
+     "10.5281/zenodo.22801166",
+     "VERSION"
+    ],
+    "10.5281/zenodo.22801166": [
+     "10.5281/zenodo.22801166",
+     "CONCEPTO"
+    ],
+    "10.5281/zenodo.23459450": [
+     "10.5281/zenodo.23459449",
+     "VERSION"
+    ]
+   },
+   "re_medicion": {
+    "fuente": "orcid_works",
+    "endpoint": "https://pub.orcid.org/v3.0/0009-0001-9116-075X/works",
+    "ancla": 230720911,
+    "poblacion_completa": false,
+    "regla_grupo": "todos los self DOI de un grupo ORCID elevan al mismo concept DOI",
+    "regla_concepto_en_vivo": "concepto = menor sufijo numerico del grupo; refutada por cualquier grupo donde conceptDOI != min sufijo",
+    "instantanea_grupos": [
+     {
+      "grupo": [
+       "10.5281/zenodo.23506724",
+       "10.5281/zenodo.23459449",
+       "10.5281/zenodo.23459450"
+      ],
+      "concepto": "10.5281/zenodo.23459449",
+      "via": "GET pub.orcid.org works (grupo del ancla) + GET zenodo.org/api/records/23459450 -> conceptdoi"
+     }
+    ]
+   }
+  },
+  "git": {
+   "descripcion": "tag -> commit + granularidad",
+   "mapa": {
+    "v0.3.2": [
+     "8171eb7e5551",
+     "TAG"
+    ],
+    "8171eb7e5551": [
+     "8171eb7e5551",
+     "COMMIT"
+    ],
+    "b8c71ef76f57": [
+     "b8c71ef76f57",
+     "COMMIT"
+    ],
+    "f1af83440656": [
+     "f1af83440656",
+     "COMMIT"
+    ]
+   }
+  },
+  "semver": {
+   "descripcion": "version -> linea mayor + granularidad",
+   "mapa": {
+    "v1.2.0": [
+     "semver:1",
+     "EXACTO"
+    ],
+    "1.2.0": [
+     "semver:1",
+     "EXACTO"
+    ],
+    "v1": [
+     "semver:1",
+     "MAYOR"
+    ],
+    "v2": [
+     "semver:2",
+     "MAYOR"
+    ],
+    "v0.3.2": [
+     "semver:0",
+     "EXACTO"
+    ],
+    "0.3.2": [
+     "semver:0",
+     "EXACTO"
+    ]
+   }
+  },
+  "uri_licencias": {
+   "descripcion": "5o dominio declarativo: URI de licencia -> id SPDX",
+   "mapa": {
+    "https://spdx.org/licenses/MIT.html": [
+     "mit",
+     "EXACTO"
+    ],
+    "http://opensource.org/licenses/MIT": [
+     "mit",
+     "EXACTO"
+    ],
+    "https://spdx.org/licenses/Apache-2.0.html": [
+     "apache-2.0",
+     "EXACTO"
+    ],
+    "http://www.apache.org/licenses/LICENSE-2.0": [
+     "apache-2.0",
+     "EXACTO"
+    ],
+    "https://spdx.org/licenses/AGPL-3.0-only.html": [
+     "agpl-3.0-only",
+     "EXACTO"
+    ],
+    "https://www.gnu.org/licenses/agpl-3.0.html": [
+     "agpl-3.0-only",
+     "EXACTO"
+    ]
+   }
+  },
+  "estados_zenodo": {
+   "descripcion": "6o dominio declarativo: estado crudo de deposito -> familia + rango del reticulo",
+   "mapa": {
+    "open": [
+     "zenodo:acceso",
+     "ABIERTO"
+    ],
+    "open-access": [
+     "zenodo:acceso",
+     "ABIERTO"
+    ],
+    "Open Access": [
+     "zenodo:acceso",
+     "ABIERTO"
+    ],
+    "embargoed": [
+     "zenodo:acceso",
+     "EMBARGO"
+    ],
+    "restricted": [
+     "zenodo:acceso",
+     "RESTRINGIDO"
+    ],
+    "closed": [
+     "zenodo:acceso",
+     "CERRADO"
+    ],
+    "metadata-only": [
+     "zenodo:acceso",
+     "SOLO_METADATOS"
+    ],
+    "draft": [
+     "zenodo:ciclo",
+     "BORRADOR"
+    ],
+    "published": [
+     "zenodo:ciclo",
+     "PUBLICADO"
+    ]
+   },
+   "re_medicion": {
+    "fuente": "vocabulario_zenodo",
+    "endpoint": null,
+    "poblacion_completa": true,
+    "regla": "la familia la fija el campo de la API (access_right o status); la elevacion del atlas no puede cruzar de familia",
+    "instantanea": [
+     {
+      "crudo": "open",
+      "clase": "zenodo:acceso",
+      "campo": "access_right"
+     },
+     {
+      "crudo": "open-access",
+      "clase": "zenodo:acceso",
+      "campo": "access_right"
+     },
+     {
+      "crudo": "Open Access",
+      "clase": "zenodo:acceso",
+      "campo": "access_right (variante humana)"
+     },
+     {
+      "crudo": "embargoed",
+      "clase": "zenodo:acceso",
+      "campo": "access_right"
+     },
+     {
+      "crudo": "restricted",
+      "clase": "zenodo:acceso",
+      "campo": "access_right"
+     },
+     {
+      "crudo": "closed",
+      "clase": "zenodo:acceso",
+      "campo": "access_right"
+     },
+     {
+      "crudo": "metadata-only",
+      "clase": "zenodo:acceso",
+      "campo": "access_right"
+     },
+     {
+      "crudo": "draft",
+      "clase": "zenodo:ciclo",
+      "campo": "status"
+     },
+     {
+      "crudo": "published",
+      "clase": "zenodo:ciclo",
+      "campo": "status"
+     }
+    ]
+   }
+  }
+ },
+ "hojas": [
+  {
+   "nombre": "ADENDA_3CARTAS_PM2_1_M2B.md",
+   "sha256": "a0750b74fe072964ee1d979be62ab2909387ecdde169bd411791fbac66964c69"
+  },
+  {
+   "nombre": "AUDITORIA_CENSO_M2.json",
+   "sha256": "c0077e7f700df9e96c985aac63a37a490eed3c22936e59d145b5b6461e8b0a21"
+  },
+  {
+   "nombre": "CENSO_NATIVO_3CARTAS_M2B.json",
+   "sha256": "4d9f4c2caf611460e15acefb4543f049c0ee93b4ad1420944cc73703171b766f"
+  },
+  {
+   "nombre": "CENSO_ORCID_ZENODO_26.json",
+   "sha256": "b6d176db8e776b1c45c4d9831089e9d3e8bc0176a074487e8ce3fdd8af7e7ed7"
+  },
+  {
+   "nombre": "CENSO_ORCID_ZENODO_26.md",
+   "sha256": "74218ff51c03219b3f06be3510ee4592ef8ad0a142b4c3cb289631898779a81b"
+  },
+  {
+   "nombre": "EVIDENCIA_ALGEBRA_CUSTODIA.json",
+   "sha256": "121cc220a89cdc1b08cfd0893d13e6e95fe45bc6d11294c6ae0aaec11f19cb24"
+  },
+  {
+   "nombre": "EVIDENCIA_ALGEBRA_CUSTODIA_M2.json",
+   "sha256": "3e3514039df92319c4f993f4125154b8cee589c6635419d8607521e4d370ca18"
+  },
+  {
+   "nombre": "PREPRINT_ALGEBRA_CUSTODIA_DETERMINISTA_ES.md",
+   "sha256": "1538952e258d974ebf48f565f0f7a431159a7ad123699e3e35571cf837ff0c09"
+  },
+  {
+   "nombre": "PREPRINT_ALGEBRA_CUSTODIA_M2_ES.md",
+   "sha256": "361a58868ab1d89e839a4457058e742e0f8da90f072255d62d0310fb50cb307e"
+  },
+  {
+   "nombre": "auditor_multivista_m2.py",
+   "sha256": "4aa954b76daadb297dc66111da1b9f3f3540cad34aaee6e5a0403c25fef68cff"
+  },
+  {
+   "nombre": "reconciliar_nativo_3cartas_m2b.py",
+   "sha256": "801bda70a5d735c922750809d2e6f5580c2a2cd07b72c07b294fd3db1823a976"
+  },
+  {
+   "nombre": "reconciliar_orcid_zenodo_26.py",
+   "sha256": "6fe8fc409e195c94f80518e3a2e6612c0bbe9e0200821bf8a73f8db33a0bd5b9"
+  },
+  {
+   "nombre": "verificador_algebra_custodia.py",
+   "sha256": "0246afb7ec9e56c41bb9f24abffd9f8232231590bc0a907597c8bdc08bf5a8b4"
+  },
+  {
+   "nombre": "verificador_algebra_custodia_m2.py",
+   "sha256": "fd38b0a26007f014af56379b2f3a49f6649c6c6eec0c42f17bf75aec135bbccd"
+  },
+  {
+   "nombre": "verificador_algebra_nivel_m3.py",
+   "sha256": "3b55994a3d6742ef4a655ad8db5f0c29ff37aba198ab3ae1ba5798611e768d4b"
+  }
+ ],
+ "hallazgo_230720911": {
+  "url_ancla": "https://pub.orcid.org/v3.0/0009-0001-9116-075X/work/230720911",
+  "grupo": {
+   "summaries": 3,
+   "datacite": [
+    {
+     "put_code": 230720911,
+     "self": "10.5281/zenodo.23506724",
+     "version_of": [
+      "10.5281/zenodo.23459449"
+     ]
+    },
+    {
+     "put_code": 230720913,
+     "self": "10.5281/zenodo.23459449",
+     "version_of": [
+      "10.5281/zenodo.23506724",
+      "10.5281/zenodo.23459450"
+     ]
+    }
+   ],
+   "manual": {
+    "put_code": 230403925,
+    "fuente": "Jose Alexis Roman Martinez",
+    "self": "10.5281/zenodo.23459450",
+    "version_of": []
+   }
+  },
+  "corroboracion_conceptdoi": {
+   "doi": "10.5281/zenodo.23459450",
+   "conceptdoi": "10.5281/zenodo.23459449",
+   "version": "v0.1.1",
+   "via": "GET zenodo.org/api/records/23459450"
+  },
+  "regla": "SOLAPAMIENTO_IDENTIFICADOR si el self DOI manual esta entre los self/version-of de DataCite; INDEPENDENCIA_IDENTIFICADOR si aporta identificador fuera de ese conjunto",
+  "veredicto": "SOLAPAMIENTO_IDENTIFICADOR",
+  "consecuencia": "el unico summary no-DataCite del censo cita la v0.1.1 del mismo deposito (conceptDOI 23459449): no es una segunda vista independiente; la independencia medida baja de 1 grupo a 0",
+  "medido": "2026-12-01T19:5x-06:00 · GET publico, solo lectura"
+ },
+ "re_medicion_especificacion": {
+  "objeto": "cada dominio puede declarar su fuente y la asercion externa que el atlas debe reproducir",
+  "diff": {
+   "agregadas": "valor crudo presente en la fuente y ausente del mapa: el atlas no sabe elevarlo",
+   "eliminadas": "valor del mapa ausente de la fuente, solo si poblacion_completa es true",
+   "reclasificadas": "misma llave, clase del atlas distinta de la asercion externa",
+   "contradicciones": "la fuente declara dos clases para un mismo valor crudo"
+  },
+  "estados": {
+   "DIFF_VACIO": "RC 0",
+   "DERIVA_ATLAS": "RC 1",
+   "NO_MEDIDO": "RC 2"
+  },
+  "poblacion": "un dominio con poblacion_completa=false declara solo la muestra medida; la ausencia de un valor no es deriva",
+  "en_vivo": "solo los dominios con endpoint declarado admiten --en-vivo; el resto responde NO_MEDIDO / SIN_FUENTE_VIVA"
+ }
+}

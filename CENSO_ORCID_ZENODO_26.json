@@ -1,0 +1,892 @@
+{
+  "censo": {
+    "filas": [
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.24548464",
+        "licencia": {
+          "resuelto_a": "cc-by-4.0",
+          "veredicto": "VIGENTE"
+        },
+        "put_code": 234651293,
+        "tipo": "other",
+        "titulo": "Algebraic Merge Queues: bounding Git rebase conflicts without reading blobs",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.24548463",
+          "conceptrecid": "24548463",
+          "creators_orcid": [
+            {
+              "name": "Román Martínez, José Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "cc-by-4.0",
+          "orcid_en_creators": true,
+          "publicado": "2026-11-26",
+          "record_id": 24548464,
+          "version": "1.0"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.24547119",
+        "licencia": {
+          "resuelto_a": "mit",
+          "veredicto": "HEREDADO"
+        },
+        "put_code": 234638952,
+        "tipo": "software",
+        "titulo": "Exact Hypergraph Duality for Multi-Rate Lattice Sampling under Common-Mode Drift",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.24547119",
+          "conceptrecid": "24547119",
+          "creators_orcid": [
+            {
+              "name": "Roman, Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "mit-license",
+          "orcid_en_creators": true,
+          "publicado": "2026-11-27",
+          "record_id": 24601553,
+          "version": "v0.29.0"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.24546808",
+        "licencia": {
+          "resuelto_a": "mit",
+          "veredicto": "HEREDADO"
+        },
+        "put_code": 234637272,
+        "tipo": "software",
+        "titulo": "alexisromtz-lab/fsm-ledger-guard: v0.1.2 — de ocho hallazgos a uno en una máquina de estados de pagos",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.24546807",
+          "conceptrecid": "24546807",
+          "creators_orcid": [
+            {
+              "name": "Román Martínez, José Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "mit-license",
+          "orcid_en_creators": true,
+          "publicado": "2026-11-26",
+          "record_id": 24546808,
+          "version": "0.1.2"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.24574978",
+        "licencia": {
+          "resuelto_a": "mit",
+          "veredicto": "HEREDADO"
+        },
+        "put_code": 234777311,
+        "tipo": "software",
+        "titulo": "git-complement-audit: auditing every path Git keeps outside HEAD",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.24574977",
+          "conceptrecid": "24574977",
+          "creators_orcid": [
+            {
+              "name": "Román Martínez, José Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "mit-license",
+          "orcid_en_creators": true,
+          "publicado": "2026-11-27",
+          "record_id": 24574978,
+          "version": "1.5.0"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.24575075",
+        "licencia": {
+          "resuelto_a": "mit",
+          "veredicto": "HEREDADO"
+        },
+        "put_code": 234777682,
+        "tipo": "software",
+        "titulo": "git-complement-audit: auditing every path Git keeps outside HEAD",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.24575075",
+          "conceptrecid": "24575075",
+          "creators_orcid": [
+            {
+              "name": "Román Martínez, José Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "mit-license",
+          "orcid_en_creators": true,
+          "publicado": "2026-11-27",
+          "record_id": 24575076,
+          "version": "1.5.0"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.24575070",
+        "licencia": {
+          "resuelto_a": "mit",
+          "veredicto": "HEREDADO"
+        },
+        "put_code": 234777625,
+        "tipo": "software",
+        "titulo": "ingest-conservation-guard: receipts of bucket conservation for data ingestion",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.24575070",
+          "conceptrecid": "24575070",
+          "creators_orcid": [
+            {
+              "name": "Román Martínez, José Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "mit-license",
+          "orcid_en_creators": true,
+          "publicado": "2026-11-27",
+          "record_id": 24575071,
+          "version": "0.5.0"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.24575086",
+        "licencia": {
+          "resuelto_a": "mit",
+          "veredicto": "HEREDADO"
+        },
+        "put_code": 234777688,
+        "tipo": "software",
+        "titulo": "ingest-conservation-guard: receipts of bucket conservation for data ingestion",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.24575086",
+          "conceptrecid": "24575086",
+          "creators_orcid": [
+            {
+              "name": "Román Martínez, José Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "mit-license",
+          "orcid_en_creators": true,
+          "publicado": "2026-11-27",
+          "record_id": 24575087,
+          "version": "0.5.0"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.24572592",
+        "licencia": {
+          "resuelto_a": "mit",
+          "veredicto": "HEREDADO"
+        },
+        "put_code": 234764456,
+        "tipo": "software",
+        "titulo": "test-ordinal-ratchet: detecting shadowed and ordinal-colliding test names in Python",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.24572592",
+          "conceptrecid": "24572592",
+          "creators_orcid": [
+            {
+              "name": "Román Martínez, José Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "mit-license",
+          "orcid_en_creators": true,
+          "publicado": "2026-11-26",
+          "record_id": 24572593,
+          "version": "0.2.7"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.24547853",
+        "licencia": {
+          "resuelto_a": "mit",
+          "veredicto": "HEREDADO"
+        },
+        "put_code": 234764556,
+        "tipo": "software",
+        "titulo": "test-ordinal-ratchet: detecting shadowed and ordinal-colliding test names in Python",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.24547852",
+          "conceptrecid": "24547852",
+          "creators_orcid": [
+            {
+              "name": "Román Martínez, José Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "mit-license",
+          "orcid_en_creators": true,
+          "publicado": "2026-11-26",
+          "record_id": 24547853,
+          "version": "0.2.7"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.24506008",
+        "licencia": {
+          "resuelto_a": "cc-by-4.0",
+          "veredicto": "VIGENTE"
+        },
+        "put_code": 234471396,
+        "tipo": "preprint",
+        "titulo": "Controles separables y artefactos de medición en la dinámica de montaje audiovisual: espacio nulo, nodos de aliasing y el techo de los objetivos escalarizados",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.24506008",
+          "conceptrecid": "24506008",
+          "creators_orcid": [
+            {
+              "name": "Román Martínez, José Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "cc-by-4.0",
+          "orcid_en_creators": true,
+          "publicado": "2026-11-24",
+          "record_id": 24511463,
+          "version": "1.5"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.24293666",
+        "licencia": {
+          "resuelto_a": "apache-2.0",
+          "veredicto": "HEREDADO"
+        },
+        "put_code": 233646499,
+        "tipo": "software",
+        "titulo": "Auditor-Toolkit — certified engines with executable falsifiers",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.24293665",
+          "conceptrecid": "24293665",
+          "creators_orcid": [
+            {
+              "name": "Roman Martinez, Jose Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "apache2.0",
+          "orcid_en_creators": true,
+          "publicado": "2026-11-16",
+          "record_id": 24293666,
+          "version": "v0.1.0"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.23955654",
+        "licencia": {
+          "resuelto_a": "cc-by-4.0",
+          "veredicto": "VIGENTE"
+        },
+        "put_code": 232231140,
+        "tipo": "preprint",
+        "titulo": "Coherencia no es completitud: el punto ciego de uv pip check frente a dependencias extra",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.23955653",
+          "conceptrecid": "23955653",
+          "creators_orcid": [
+            {
+              "name": "Roman Martinez, Jose Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "cc-by-4.0",
+          "orcid_en_creators": true,
+          "publicado": "2026-11-04",
+          "record_id": 23955654,
+          "version": "0.1.0"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.23790085",
+        "licencia": {
+          "resuelto_a": "cc-by-4.0",
+          "veredicto": "VIGENTE"
+        },
+        "put_code": 231778326,
+        "tipo": "software",
+        "titulo": "alexisromtz-lab/platino-data-room: Caso de estudio · ariastate · 0 ciclos",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.23790084",
+          "conceptrecid": "23790084",
+          "creators_orcid": [
+            {
+              "name": "Alexis Román",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "cc-by-4.0",
+          "orcid_en_creators": true,
+          "publicado": "2026-10-30",
+          "record_id": 23790085,
+          "version": "caso-estudio-ariastate-20261029"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.23605799",
+        "licencia": {
+          "resuelto_a": "apache-2.0",
+          "veredicto": "HEREDADO"
+        },
+        "put_code": 231091693,
+        "tipo": "software",
+        "titulo": "platino-ai-gate",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.23605799",
+          "conceptrecid": "23605799",
+          "creators_orcid": [
+            {
+              "name": "Román, Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "apache2.0",
+          "orcid_en_creators": true,
+          "publicado": "2026-10-23",
+          "record_id": 23605955,
+          "version": "v1.0.3"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.23526184",
+        "licencia": {
+          "resuelto_a": "cc-by-4.0",
+          "veredicto": "VIGENTE"
+        },
+        "put_code": 231322105,
+        "tipo": "software",
+        "titulo": "gw-rw-zerilli — Preservación del orden de convergencia cuadrático O(h²) y absorción perimetral adiabática sub-40 dB en esquemas kick-drift 2D",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.23525359",
+          "conceptrecid": "23525359",
+          "creators_orcid": [
+            {
+              "name": "Roman Martinez, Jose Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "cc-by-4.0",
+          "orcid_en_creators": true,
+          "publicado": "2026-10-21",
+          "record_id": 23526184,
+          "version": "1.0.3"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.23507585",
+        "licencia": {
+          "resuelto_a": "cc-by-4.0",
+          "veredicto": "VIGENTE"
+        },
+        "put_code": 230721649,
+        "tipo": "preprint",
+        "titulo": "Metrología de la Evaluación: el eco, la sonda y la tautología",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.23507585",
+          "conceptrecid": "23507585",
+          "creators_orcid": [
+            {
+              "name": "Román Martínez, Jose Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "cc-by-4.0",
+          "orcid_en_creators": true,
+          "publicado": "2026-10-20",
+          "record_id": 23507847,
+          "version": "1.8"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.23512293",
+        "licencia": {
+          "resuelto_a": "cc-by-4.0",
+          "veredicto": "VIGENTE"
+        },
+        "put_code": 230733551,
+        "tipo": "report",
+        "titulo": "Platino Audit Report #001 — El verde que no ejecuta: ceguera estructural en el CI de tt-metal",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.23512292",
+          "conceptrecid": "23512292",
+          "creators_orcid": [
+            {
+              "name": "Román Martínez, José Alexis",
+              "orcid": "0009-0001-9116-075X"
+            },
+            {
+              "name": "Platino Labs",
+              "orcid": ""
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "cc-by-4.0",
+          "orcid_en_creators": true,
+          "publicado": "2026-10-20",
+          "record_id": 23512293,
+          "version": ""
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.23513541",
+        "licencia": {
+          "resuelto_a": "cc-by-4.0",
+          "veredicto": "VIGENTE"
+        },
+        "put_code": 230735736,
+        "tipo": "report",
+        "titulo": "Platino Audit Report #002 — El test que existe y nadie invoca: alcanzabilidad del corpus de tests de pytorch/pytorch",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.23513540",
+          "conceptrecid": "23513540",
+          "creators_orcid": [
+            {
+              "name": "Román Martínez, José Alexis",
+              "orcid": "0009-0001-9116-075X"
+            },
+            {
+              "name": "Platino Labs",
+              "orcid": ""
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "cc-by-4.0",
+          "orcid_en_creators": true,
+          "publicado": "2026-10-20",
+          "record_id": 23513541,
+          "version": ""
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.23506724",
+        "licencia": {
+          "resuelto_a": "apache-2.0",
+          "veredicto": "HEREDADO"
+        },
+        "put_code": 230720911,
+        "tipo": "software",
+        "titulo": "Platino-Labs: Adjudicación Empírica de Andamios y Contexto Masivo",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.23459449",
+          "conceptrecid": "23459449",
+          "creators_orcid": [
+            {
+              "name": "Román, Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "apache2.0",
+          "orcid_en_creators": true,
+          "publicado": "2026-10-20",
+          "record_id": 23506724,
+          "version": "v0.1.2"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.23507563",
+        "licencia": {
+          "resuelto_a": "mit",
+          "veredicto": "HEREDADO"
+        },
+        "put_code": 231322100,
+        "tipo": "software",
+        "titulo": "Red-Green Sandbox",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.23507562",
+          "conceptrecid": "23507562",
+          "creators_orcid": [
+            {
+              "name": "Roman Martinez, Jose Alexis",
+              "orcid": "0009-0001-9116-075X"
+            },
+            {
+              "name": "Platino Labs",
+              "orcid": ""
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "mit-license",
+          "orcid_en_creators": true,
+          "publicado": "2026-10-20",
+          "record_id": 23507563,
+          "version": "v1.3.0"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.23363121",
+        "licencia": {
+          "resuelto_a": "cc-by-4.0",
+          "veredicto": "VIGENTE"
+        },
+        "put_code": 231322096,
+        "tipo": "preprint",
+        "titulo": "Prediccion pre-registrada cumplida (768 s): anterioridad sellada por git entre la clausula predictiva y el objeto que la cumple",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.23363120",
+          "conceptrecid": "23363120",
+          "creators_orcid": [
+            {
+              "name": "Roman Martinez, Jose Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "cc-by-4.0",
+          "orcid_en_creators": true,
+          "publicado": "2026-10-14",
+          "record_id": 23363121,
+          "version": "0.1.0"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.23329941",
+        "licencia": {
+          "resuelto_a": "mit",
+          "veredicto": "HEREDADO"
+        },
+        "put_code": 231322086,
+        "tipo": "software",
+        "titulo": "acustica-monotile: enlace experimental fotónica → acústica sobre la geometría Monotile Hat (Paso 3)",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.23329940",
+          "conceptrecid": "23329940",
+          "creators_orcid": [
+            {
+              "name": "Roman Martinez, Jose Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "mit-license",
+          "orcid_en_creators": true,
+          "publicado": "2026-10-13",
+          "record_id": 23329941,
+          "version": "0.1.0"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.23329943",
+        "licencia": {
+          "resuelto_a": "mit",
+          "veredicto": "HEREDADO"
+        },
+        "put_code": 231322090,
+        "tipo": "software",
+        "titulo": "fotonica-monotile: instrumento FDTD 2D TM y acto de contraste del monotilo Hat (Paso 2)",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.23329942",
+          "conceptrecid": "23329942",
+          "creators_orcid": [
+            {
+              "name": "Roman Martinez, Jose Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "mit-license",
+          "orcid_en_creators": true,
+          "publicado": "2026-10-13",
+          "record_id": 23329943,
+          "version": "0.1.0"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.23289363",
+        "licencia": {
+          "resuelto_a": "cc-by-4.0",
+          "veredicto": "VIGENTE"
+        },
+        "put_code": 231322077,
+        "tipo": "preprint",
+        "titulo": "Boundary-condition geometry for energy-minimal Schwinger pair creation in coherent electromagnetic fields",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.23289362",
+          "conceptrecid": "23289362",
+          "creators_orcid": [
+            {
+              "name": "Román Martínez, José Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "cc-by-4.0",
+          "orcid_en_creators": true,
+          "publicado": "2026-10-10",
+          "record_id": 23289363,
+          "version": ""
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.23288831",
+        "licencia": {
+          "resuelto_a": "agpl-3.0-only",
+          "veredicto": "HEREDADO"
+        },
+        "put_code": 231322051,
+        "tipo": "software",
+        "titulo": "Protocolo de Custodia Determinista y Reserva de Ranuras — protocol-core 0.1.0 (Materia A)",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.23288830",
+          "conceptrecid": "23288830",
+          "creators_orcid": [
+            {
+              "name": "Roman Martinez, Jose Alexis",
+              "orcid": "0009-0001-9116-075X"
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "apgl-v3",
+          "orcid_en_creators": true,
+          "publicado": "2026-10-10",
+          "record_id": 23288831,
+          "version": "v0.1.1"
+        }
+      },
+      {
+        "anio": "2026",
+        "doi": "10.5281/zenodo.22801167",
+        "licencia": {
+          "resuelto_a": "cc-by-nc-nd-4.0",
+          "veredicto": "VIGENTE"
+        },
+        "put_code": 231322676,
+        "tipo": "other",
+        "titulo": "Pre-registro — Exp 7: potencial de flujo electrocinético (agua a través de superficie porosa)",
+        "zenodo": {
+          "conceptdoi": "10.5281/zenodo.22801166",
+          "conceptrecid": "22801166",
+          "creators_orcid": [
+            {
+              "name": "Roman Martinez, Jose Alexis",
+              "orcid": "0009-0001-9116-075X"
+            },
+            {
+              "name": "Platino Labs",
+              "orcid": ""
+            }
+          ],
+          "estado": "MEDIDO",
+          "licencia_id": "cc-by-nc-nd-4.0",
+          "orcid_en_creators": true,
+          "publicado": "2026-09-16",
+          "record_id": 22801167,
+          "version": "1.0"
+        }
+      }
+    ],
+    "obras": 26,
+    "orcid": "0009-0001-9116-075X"
+  },
+  "resumen": {
+    "con_orcid_en_creators": 26,
+    "conceptos": {
+      "10.5281/zenodo.22801166": [
+        "10.5281/zenodo.22801167"
+      ],
+      "10.5281/zenodo.23288830": [
+        "10.5281/zenodo.23288831"
+      ],
+      "10.5281/zenodo.23289362": [
+        "10.5281/zenodo.23289363"
+      ],
+      "10.5281/zenodo.23329940": [
+        "10.5281/zenodo.23329941"
+      ],
+      "10.5281/zenodo.23329942": [
+        "10.5281/zenodo.23329943"
+      ],
+      "10.5281/zenodo.23363120": [
+        "10.5281/zenodo.23363121"
+      ],
+      "10.5281/zenodo.23459449": [
+        "10.5281/zenodo.23506724"
+      ],
+      "10.5281/zenodo.23507562": [
+        "10.5281/zenodo.23507563"
+      ],
+      "10.5281/zenodo.23507585": [
+        "10.5281/zenodo.23507585"
+      ],
+      "10.5281/zenodo.23512292": [
+        "10.5281/zenodo.23512293"
+      ],
+      "10.5281/zenodo.23513540": [
+        "10.5281/zenodo.23513541"
+      ],
+      "10.5281/zenodo.23525359": [
+        "10.5281/zenodo.23526184"
+      ],
+      "10.5281/zenodo.23605799": [
+        "10.5281/zenodo.23605799"
+      ],
+      "10.5281/zenodo.23790084": [
+        "10.5281/zenodo.23790085"
+      ],
+      "10.5281/zenodo.23955653": [
+        "10.5281/zenodo.23955654"
+      ],
+      "10.5281/zenodo.24293665": [
+        "10.5281/zenodo.24293666"
+      ],
+      "10.5281/zenodo.24506008": [
+        "10.5281/zenodo.24506008"
+      ],
+      "10.5281/zenodo.24546807": [
+        "10.5281/zenodo.24546808"
+      ],
+      "10.5281/zenodo.24547119": [
+        "10.5281/zenodo.24547119"
+      ],
+      "10.5281/zenodo.24547852": [
+        "10.5281/zenodo.24547853"
+      ],
+      "10.5281/zenodo.24548463": [
+        "10.5281/zenodo.24548464"
+      ],
+      "10.5281/zenodo.24572592": [
+        "10.5281/zenodo.24572592"
+      ],
+      "10.5281/zenodo.24574977": [
+        "10.5281/zenodo.24574978"
+      ],
+      "10.5281/zenodo.24575070": [
+        "10.5281/zenodo.24575070"
+      ],
+      "10.5281/zenodo.24575075": [
+        "10.5281/zenodo.24575075"
+      ],
+      "10.5281/zenodo.24575086": [
+        "10.5281/zenodo.24575086"
+      ]
+    },
+    "conceptos_con_varias_versiones": 0,
+    "licencias_heredadas": [
+      {
+        "doi": "10.5281/zenodo.24547119",
+        "licencia_id": "mit-license",
+        "resuelto_a": "mit"
+      },
+      {
+        "doi": "10.5281/zenodo.24546808",
+        "licencia_id": "mit-license",
+        "resuelto_a": "mit"
+      },
+      {
+        "doi": "10.5281/zenodo.24574978",
+        "licencia_id": "mit-license",
+        "resuelto_a": "mit"
+      },
+      {
+        "doi": "10.5281/zenodo.24575075",
+        "licencia_id": "mit-license",
+        "resuelto_a": "mit"
+      },
+      {
+        "doi": "10.5281/zenodo.24575070",
+        "licencia_id": "mit-license",
+        "resuelto_a": "mit"
+      },
+      {
+        "doi": "10.5281/zenodo.24575086",
+        "licencia_id": "mit-license",
+        "resuelto_a": "mit"
+      },
+      {
+        "doi": "10.5281/zenodo.24572592",
+        "licencia_id": "mit-license",
+        "resuelto_a": "mit"
+      },
+      {
+        "doi": "10.5281/zenodo.24547853",
+        "licencia_id": "mit-license",
+        "resuelto_a": "mit"
+      },
+      {
+        "doi": "10.5281/zenodo.24293666",
+        "licencia_id": "apache2.0",
+        "resuelto_a": "apache-2.0"
+      },
+      {
+        "doi": "10.5281/zenodo.23605799",
+        "licencia_id": "apache2.0",
+        "resuelto_a": "apache-2.0"
+      },
+      {
+        "doi": "10.5281/zenodo.23506724",
+        "licencia_id": "apache2.0",
+        "resuelto_a": "apache-2.0"
+      },
+      {
+        "doi": "10.5281/zenodo.23507563",
+        "licencia_id": "mit-license",
+        "resuelto_a": "mit"
+      },
+      {
+        "doi": "10.5281/zenodo.23329941",
+        "licencia_id": "mit-license",
+        "resuelto_a": "mit"
+      },
+      {
+        "doi": "10.5281/zenodo.23329943",
+        "licencia_id": "mit-license",
+        "resuelto_a": "mit"
+      },
+      {
+        "doi": "10.5281/zenodo.23288831",
+        "licencia_id": "apgl-v3",
+        "resuelto_a": "agpl-3.0-only"
+      }
+    ],
+    "licencias_rotas": [],
+    "no_medidos": [],
+    "obras_orcid": 26,
+    "registros_zenodo_medidos": 26,
+    "sin_orcid_en_creators": 0
+  }
+}

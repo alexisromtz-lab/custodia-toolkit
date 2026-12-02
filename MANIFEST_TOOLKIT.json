@@ -1,0 +1,112 @@
+{
+  "esquema": "custodia-toolkit/v1",
+  "herramientas": {
+    "ATLAS_NIVEL_PROCEDENCIA_PORTABLE.json": {
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "66610437c8190a51a7e6187e93d0019e03bbb9d342ba8dc5a2ab8b6b1a6eb905"
+    },
+    "auditor_capacidad_2d_m5.py": {
+      "lineas": 381,
+      "origen": "investigacion-empaquetamiento-discreto",
+      "sha256": "3549e52e22c4ae701d1c9363d50634eebaac2b9c6553da2025352347b4435c07"
+    },
+    "auditor_citas_merkle.py": {
+      "lineas": 252,
+      "origen": "investigacion-automatas-superficie",
+      "sha256": "31d2c65fb6dc45d5924ce5647c02c903b561b97c5b764a8dbd3d20bdb8374d62"
+    },
+    "auditor_deficit_grafo.py": {
+      "lineas": 160,
+      "origen": "invariantes-topologicos-grafos",
+      "sha256": "41b29e3c01924595a1dc38bc56d9ee8a6b3191567dc55af1404271d63b1167a7"
+    },
+    "auditor_relacional_frontera.py": {
+      "lineas": 118,
+      "origen": "investigacion-funtores-frontera",
+      "sha256": "19eab1a3aa0c49d6f21f05a52594669b84e34f8e929d11d64652056186ed80c6"
+    },
+    "censo_de_censos.py": {
+      "lineas": 139,
+      "origen": "investigacion-algebra-ast",
+      "sha256": "d49cfc1c2d6d8a9ec372d822411ac8d77dd324240915bf23fa89927203cc1c9e"
+    },
+    "medir_fantasma.py": {
+      "lineas": 151,
+      "origen": "investigacion-algebra-ast",
+      "sha256": "ccfe55db8bac68d901ca3433648eb8422fa7564f19968520227c843835f22443"
+    },
+    "motor_nivel_procedencia_portable.py": {
+      "lineas": 641,
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "a9318bf36b06c5fc56483d987d8e515c913a27355dde651f936da46e9b83d660"
+    },
+    "oraculo_capacidad_2d.py": {
+      "lineas": 440,
+      "origen": "investigacion-empaquetamiento-discreto",
+      "sha256": "348c0610f0d633720752bd84e99463f6b8b0952f73c4821c3b6afc5cb72d653f"
+    }
+  },
+  "hojas": {
+    "ADENDA_3CARTAS_PM2_1_M2B.md": {
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "a0750b74fe072964ee1d979be62ab2909387ecdde169bd411791fbac66964c69"
+    },
+    "AUDITORIA_CENSO_M2.json": {
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "c0077e7f700df9e96c985aac63a37a490eed3c22936e59d145b5b6461e8b0a21"
+    },
+    "CENSO_NATIVO_3CARTAS_M2B.json": {
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "4d9f4c2caf611460e15acefb4543f049c0ee93b4ad1420944cc73703171b766f"
+    },
+    "CENSO_ORCID_ZENODO_26.json": {
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "b6d176db8e776b1c45c4d9831089e9d3e8bc0176a074487e8ce3fdd8af7e7ed7"
+    },
+    "CENSO_ORCID_ZENODO_26.md": {
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "74218ff51c03219b3f06be3510ee4592ef8ad0a142b4c3cb289631898779a81b"
+    },
+    "EVIDENCIA_ALGEBRA_CUSTODIA.json": {
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "121cc220a89cdc1b08cfd0893d13e6e95fe45bc6d11294c6ae0aaec11f19cb24"
+    },
+    "EVIDENCIA_ALGEBRA_CUSTODIA_M2.json": {
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "3e3514039df92319c4f993f4125154b8cee589c6635419d8607521e4d370ca18"
+    },
+    "PREPRINT_ALGEBRA_CUSTODIA_DETERMINISTA_ES.md": {
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "1538952e258d974ebf48f565f0f7a431159a7ad123699e3e35571cf837ff0c09"
+    },
+    "PREPRINT_ALGEBRA_CUSTODIA_M2_ES.md": {
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "361a58868ab1d89e839a4457058e742e0f8da90f072255d62d0310fb50cb307e"
+    },
+    "auditor_multivista_m2.py": {
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "4aa954b76daadb297dc66111da1b9f3f3540cad34aaee6e5a0403c25fef68cff"
+    },
+    "reconciliar_nativo_3cartas_m2b.py": {
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "801bda70a5d735c922750809d2e6f5580c2a2cd07b72c07b294fd3db1823a976"
+    },
+    "reconciliar_orcid_zenodo_26.py": {
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "6fe8fc409e195c94f80518e3a2e6612c0bbe9e0200821bf8a73f8db33a0bd5b9"
+    },
+    "verificador_algebra_custodia.py": {
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "0246afb7ec9e56c41bb9f24abffd9f8232231590bc0a907597c8bdc08bf5a8b4"
+    },
+    "verificador_algebra_custodia_m2.py": {
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "fd38b0a26007f014af56379b2f3a49f6649c6c6eec0c42f17bf75aec135bbccd"
+    },
+    "verificador_algebra_nivel_m3.py": {
+      "origen": "investigacion-custodia-determinista",
+      "sha256": "3b55994a3d6742ef4a655ad8db5f0c29ff37aba198ab3ae1ba5798611e768d4b"
+    }
+  },
+  "raiz_merkle_esperada": "b4620fd68bff7e8633f205d2fb0585a496ab348f6344475395f74a4bff8c05b8"
+}

@@ -1,0 +1,123 @@
+{
+  "determinismo": {
+    "corridas": 2,
+    "huella": "2ae584cc020906952d5da58c1b274c75df22ba42d73e338b4ca20591e9f59281",
+    "identicas": true
+  },
+  "filas": [
+    {
+      "detalle": "d_tree distintos k=3:2/2 k=4:5/5 k=5:14/14",
+      "id": "C7.M2.1.a1",
+      "ok": true,
+      "teorema": "C7.M2.1"
+    },
+    {
+      "detalle": "d_seq distintos k=3:1/C2=2 k=4:1/C3=5 k=5:1/C4=14",
+      "id": "C7.M2.1.a2",
+      "ok": true,
+      "teorema": "C7.M2.1"
+    },
+    {
+      "detalle": "reagrupar d_tree=5 d_seq=1 | reordenar d_seq distinto=True",
+      "id": "C7.M2.1.a3",
+      "ok": true,
+      "teorema": "C7.M2.1"
+    },
+    {
+      "detalle": "permutaciones k=4: 24/24 d_seq distintos",
+      "id": "C7.M2.1.a4",
+      "ok": true,
+      "teorema": "C7.M2.1"
+    },
+    {
+      "detalle": "longitud de prueba k=8:ruta=3/3 k=16:ruta=4/4 k=64:ruta=6/6 k=256:ruta=8/8",
+      "id": "C7.M2.2.a1",
+      "ok": true,
+      "teorema": "C7.M2.2"
+    },
+    {
+      "detalle": "raiz bajo env -i k=8:igual k=64:igual",
+      "id": "C7.M2.2.a2",
+      "ok": true,
+      "teorema": "C7.M2.2"
+    },
+    {
+      "detalle": "localizacion exacta k=8:0 falsos k=16:0 falsos k=64:0 falsos k=256:0 falsos",
+      "id": "C7.M2.2.b1",
+      "ok": true,
+      "teorema": "C7.M2.2"
+    },
+    {
+      "detalle": "sondas de rango (vs k lineales) k=8:4/4 k=16:5/5 k=64:7/7 k=256:9/9",
+      "id": "C7.M2.2.b2",
+      "ok": true,
+      "teorema": "C7.M2.2"
+    },
+    {
+      "detalle": "1 vista: forzada=VISTA_INCOMPLETA/2 etiquetada=NO_MEDIDO",
+      "id": "C7.M2.3.a1",
+      "ok": true,
+      "teorema": "C7.M2.3"
+    },
+    {
+      "detalle": "mit-license->mit HEREDADA_EQUIVALENTE | apgl-v3->agpl-3.0-only HEREDADA_EQUIVALENTE",
+      "id": "C7.M2.3.a2",
+      "ok": true,
+      "teorema": "C7.M2.3"
+    },
+    {
+      "detalle": "apache2.0 vs agpl-3.0-only -> ROTURA_REAL/1",
+      "id": "C7.M2.3.a3",
+      "ok": true,
+      "teorema": "C7.M2.3"
+    },
+    {
+      "detalle": "1 vista: 3/3 ciegas · 2 vistas: 0/3 roturas",
+      "id": "C7.M2.3.a4",
+      "ok": true,
+      "teorema": "C7.M2.3"
+    }
+  ],
+  "modulo": "II",
+  "mutaciones": [
+    {
+      "aislada": true,
+      "filas_rojas": [
+        "C7.M2.1.a2",
+        "C7.M2.1.a3"
+      ],
+      "id": "M2_1",
+      "rc": 1,
+      "teorema": "C7.M2.1"
+    },
+    {
+      "aislada": true,
+      "filas_rojas": [
+        "C7.M2.2.b1",
+        "C7.M2.2.b2"
+      ],
+      "id": "M2_2",
+      "rc": 1,
+      "teorema": "C7.M2.2"
+    },
+    {
+      "aislada": true,
+      "filas_rojas": [
+        "C7.M2.3.a1",
+        "C7.M2.3.a4"
+      ],
+      "id": "M2_3",
+      "rc": 1,
+      "teorema": "C7.M2.3"
+    }
+  ],
+  "mutaciones_aisladas": 3,
+  "resumen": {
+    "filas": 12,
+    "rc": 0,
+    "verdes": 12
+  },
+  "sin_float": true,
+  "sin_reloj": true,
+  "sujeto": "verificador_algebra_custodia_m2.py"
+}

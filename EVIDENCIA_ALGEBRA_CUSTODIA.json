@@ -1,0 +1,131 @@
+{
+  "determinismo": {
+    "corridas": 2,
+    "huella": "d45e83d1ff556156",
+    "identicas": true
+  },
+  "filas": [
+    {
+      "afirmacion": "C7.1.a — H o kappa constante en cada fibra",
+      "fila": "C7.1.a",
+      "medido": "fibra de 72 presentaciones -> 1 digesto(s) canonico(s)",
+      "teorema": "C7.1",
+      "veredicto": "OK"
+    },
+    {
+      "afirmacion": "C7.1.b — H crudo dispersa la misma fibra",
+      "fila": "C7.1.b",
+      "medido": "H sin canonizar -> 48 digestos en la misma fibra",
+      "teorema": "C7.1",
+      "veredicto": "OK"
+    },
+    {
+      "afirmacion": "C7.1.c — inyectividad sobre canonicas distintas",
+      "fila": "C7.1.c",
+      "medido": "24 presentaciones distintas -> 24 digestos",
+      "teorema": "C7.1",
+      "veredicto": "OK"
+    },
+    {
+      "afirmacion": "C7.1.d — kappa idempotente en su codominio",
+      "fila": "C7.1.d",
+      "medido": "kappa(kappa(m)) = kappa(m) sobre la codificacion",
+      "teorema": "C7.1",
+      "veredicto": "OK"
+    },
+    {
+      "afirmacion": "C7.2.a — asociatividad de la secuencia plana",
+      "fila": "C7.2.a",
+      "medido": "asociatividad k=3 OK · k=16 OK · k=64 OK",
+      "teorema": "C7.2",
+      "veredicto": "OK"
+    },
+    {
+      "afirmacion": "C7.2.a2 — la recurrencia por pares NO es asociativa",
+      "fila": "C7.2.a2",
+      "medido": "recurrencia por pares -> 2 digestos distintos para el mismo recibo A->D",
+      "teorema": "C7.2",
+      "veredicto": "OK"
+    },
+    {
+      "afirmacion": "C7.2.b — no conmutatividad estricta",
+      "fila": "C7.2.b",
+      "medido": "r_ab o r_bc != r_cb o r_ba",
+      "teorema": "C7.2",
+      "veredicto": "OK"
+    },
+    {
+      "afirmacion": "C7.2.c — localizacion exacta O(log k)",
+      "fila": "C7.2.c",
+      "medido": "localizacion exacta k=8->paso 5 (3 sondas) · k=16->paso 3 (4 sondas) · k=64->paso 41 (6 sondas)",
+      "teorema": "C7.2",
+      "veredicto": "OK"
+    },
+    {
+      "afirmacion": "C7.2.d — tipado de la composicion",
+      "fila": "C7.2.d",
+      "medido": "componer A->B con C->D levanta TypeError",
+      "teorema": "C7.2",
+      "veredicto": "OK"
+    },
+    {
+      "afirmacion": "C7.3.a — F puro inmune al ambiente",
+      "fila": "C7.3.a",
+      "medido": "F_puro: dispersion 1 en E0 · 1 en E_c (6 entornos)",
+      "teorema": "C7.3",
+      "veredicto": "OK"
+    },
+    {
+      "afirmacion": "C7.3.b — entorno nulo: dispersion 1",
+      "fila": "C7.3.b",
+      "medido": "F_ambiente sobre E0 = 1 clase(s): la entropia no entra por el entorno nulo",
+      "teorema": "C7.3",
+      "veredicto": "OK"
+    },
+    {
+      "afirmacion": "C7.3.c — el ambiente se dispersa si se deja entrar",
+      "fila": "C7.3.c",
+      "medido": "F_ambiente sobre E_c = 6 clases: la deriva se MIDE, no se supone",
+      "teorema": "C7.3",
+      "veredicto": "OK"
+    }
+  ],
+  "mutaciones": [
+    {
+      "aislada": true,
+      "filas_rojas": [
+        "C7.1.a",
+        "C7.1.d"
+      ],
+      "mutacion": "M7_1",
+      "rc": 1,
+      "teorema_objetivo": "C7.1"
+    },
+    {
+      "aislada": true,
+      "filas_rojas": [
+        "C7.2.c"
+      ],
+      "mutacion": "M7_2",
+      "rc": 1,
+      "teorema_objetivo": "C7.2"
+    },
+    {
+      "aislada": true,
+      "filas_rojas": [
+        "C7.3.a"
+      ],
+      "mutacion": "M7_3",
+      "rc": 1,
+      "teorema_objetivo": "C7.3"
+    }
+  ],
+  "mutaciones_aisladas": 3,
+  "programa": "verificador_algebra_custodia.py",
+  "self_test": {
+    "filas": 12,
+    "rc": 0,
+    "verdes": 12
+  },
+  "version": "c7.1"
+}
