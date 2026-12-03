@@ -2,9 +2,11 @@
 
 Cuatro recibos de auditoría **en solo lectura** sobre repositorios ajenos, todos
 del `2026-12-03`, producidos con `custodia-audit`, más el Acto 12 (el patrón de
-esos recibos codificado como falsador) y el Acto 13 (recibo canónico del
-detector y auditor de atestaciones Lean 4). Cada dictamen es la autoridad; este
-índice solo lo localiza y resume lo que ya está medido.
+esos recibos codificado como falsador), el Acto 13 (recibo canónico del
+detector y auditor de atestaciones Lean 4) y el Acto 14 (leyes de conservación
+algebraica sobre certificados y un recibo unificado de las tres aristas). Cada
+dictamen es la autoridad; este índice solo lo localiza y resume lo que ya está
+medido.
 
 Regla de la casa: aquí no hay veredictos nuevos. Si una fila de este índice
 discrepa con su dictamen, manda el dictamen.
@@ -27,6 +29,7 @@ el `HEAD` del sujeto en el momento de la medición; no el commit del toolkit.
 | 9 | `exact-lattice-quantiles` · `/Users/marlene/exact-lattice-quantiles` · v0.29.0 | `b2ce6985e7a2` | `520104bc0a1f5845` | 9 674 | celda ciega del gate: `source.tables[].line` no se lee; `FAMILIA_P54` declara `240` y asigna en `239` (6/7 filas siguen la convención); el manifiesto apunta a un acta que solo vive en otro ODB |
 | 10 | `evoventa-api` · `Diamond-Dogs-Devs/evoventa-api` | `63d66b6c477c` | `1e1dfb6169943b48` | 13 769 | CI `build-and-test` con 0 pasos de test; `jest` ejecuta 1/3 suites; `test:e2e` apunta a un JSON ausente; `LICENSE` MIT vs `UNLICENSED`; Docker dev `node`+`npm` ejecutando `bun`; 4 controladores sin guarda |
 | 11 | `ace-step-ui` · `fspecii/ace-step-ui` | `a1fdf91829ec` | `7355db7e13710057` | 14 442 | 0 pruebas y 0 CI en 24 948 líneas TS; `[MIT License](LICENSE)` con `LICENSE` inexistente (`SIN_OBJETO`, y `AJENO` contra `platino-labs`); React 18.3 vs `^19.2.4`; `setup.sh` llama `npm run migrate` cuando el script es `db:migrate` y silencia el error; 53 ficheros vendor duplicados (`8 344 911` B) |
+| 14 | `espectral 019cbe71611a` · `cifrado 768c5c5bfb5b` · `exact-lattice b2ce6985e7a2` · `monotile 20dd009dbc93` | cuatro sujetos | `065540439d2df494` | 4 759 | `Σ` de `tabla_conteo`/`tabla_niveles`/`tabla_proyeccion` exactas; cadena de pines `21/21`; acta de `exact-lattice` fuera de su ODB (`INDETERMINADO`); `native_decide` en `HatP0.patch_disjoint` (`NO_APTO`) |
 
 ## El detalle de cada acto
 
@@ -120,6 +123,130 @@ Raíz Merkle recalculada:
 `--self-test` (`4/4`): comentario con `sorry` que no cuenta, `sorryAx`, deriva
 de hash e índice ausente.
 
+### Acto 14 · conservación algebraica y recibo unificado
+
+Un hash demuestra que el texto no cambió. No demuestra que el texto no se
+contradiga: un certificado puede ser internamente imposible y seguir teniendo
+`sha256` impecable. El Acto 14 mide la otra mitad, la que el hash no ve.
+
+La idea es simple y vieja: un certificado es un mapa de un conjunto finito de
+clases a los enteros. Si declara un resumen **y** las partes, el resumen está
+*forzado* por las partes. Eso es una ley de conservación, y se comprueba con
+`int` y `fractions.Fraction`, sin `float` y sin ejecutar al sujeto.
+
+Cuatro aristas en `ejemplos/auditar_conservacion_certificados.py`
+(`43 737` B, `h16=99031f83ea717d00`):
+
+- **K1 · agregación.** `resumen.chequeos == Σ teoremas[].chequeos`,
+  `resumen.fallos == Σ teoremas[].fallos`, `resumen.teoremas == len(teoremas)`,
+  `chequeos == len(filas)` y `fallos == filas no ok`. Un veredicto bueno con
+  fallos declarados es divergencia, aunque el número cuadre.
+- **K2 · homónimos parametrizados.** Una clave con parámetros en el nombre
+  (`realizables_q3_n3`) que aparece en dos secciones debe valer lo mismo. Las
+  claves **sin** parámetro quedan fuera a propósito (ver más abajo).
+- **K3 · partición.** `real + impostores == total` fila a fila,
+  `Σ tabla_conteo == total_q{n}`, `Σ clases == clases_totales`,
+  `Σ matrices == total_matrices`, `Σ real == realizables`.
+- **K4 · custodia.** La cadena `sha256_moduloK` contra el `sha256_fuente` del
+  módulo K, los `MANIFIESTO*.sha256`/`MANIFIESTO_M*_SHA256.txt` línea a línea,
+  y las constantes `SELLO_*` abiertas contra el fichero cuyo `sha256` coincide.
+
+Medición sobre `investigacion-espectral-fibracion` (`019cbe71611a`, limpio):
+`177` leyes, `147` conformes, `0` divergentes, `0` sin medir, `30` fuera de
+alcance, `RC 0`. El detalle que importa:
+
+- `tabla_conteo` (38 filas, 5 pares `(q,n)`): las dos columnas son iguales en
+  **todas** las filas, y `Σ` cuadra con `16`, `223`, `5 179`, `12 017` y
+  `27 456 860`.
+- `tabla_niveles_q2_n3` (9 filas): `16` reales + `112` impostores = `128`;
+  `tabla_niveles_q3_n3` (27 filas): `223` + `7 969` = `8 192`; el complemento
+  `real + impostores = total` cierra en las 36 filas.
+- `tabla_proyeccion` (12 filas): `Σ clases = 620 = clases_totales`,
+  `Σ matrices = 116 064 000 000 = total_matrices`, `12` perfiles distintos
+  `= perfiles_totales`.
+- Cadena de pines: `21/21` igualdades entre `sha256_moduloK` y el
+  `sha256_fuente` del módulo K. Los manifiestos cierran `7/7` en `M2..M6` y
+  `8/8` en `M7`; `sha256_fuente` coincide con el hash del instrumento en `6/6`
+  módulos.
+- `investigacion-cifrado-grados-libertad` (`768c5c5bfb5b`, limpio): `6/6`
+  sellos y manifiesto conformes, incluido `SELLO_PRERREGISTRO`, que abre contra
+  `PRERREGISTRO_H1.md` (`5b2b931619eead3c…`).
+- `exact-lattice-quantiles` (`b2ce6985e7a2`, limpio): el acta declara `7`
+  tablas con líneas estrictamente crecientes, nombres y columnas únicos, `blob`
+  hexadecimal de 40, `30` anclas con periodo par y márgenes en `[0,1]`, y `4`
+  puntos ciegos declarados.
+
+**Tres refutaciones que valen más que los aciertos.** Cada una era un falso
+positivo del propio auditor antes de ser una nota:
+
+1. `perfiles_totales` vale `965` en `T3` y `12` en `T7` del mismo documento. No
+   es contradicción: son dos conceptos homónimos. Por eso K2 exige parámetros
+   en el nombre; sin ellos, la ley no se aplica.
+2. `Σ total` de `tabla_niveles` **no** es `total_q{n}` (`128` vs `16`;
+   `8 192` vs `223`). `total_q{n}` cuenta perfiles *realizables*, mientras que
+   `tabla_niveles` particiona realizables **más** impostores. La ley correcta
+   es `Σ real = realizables`, y se cumple. La primera versión del auditor marcó
+   dos divergencias aquí: eran suyas, y se retiraron dejando un `NO_APLICA`
+   explícito que explica por qué.
+3. `sha256_moduloK` no es el hash del JSON de la evidencia: es el hash del
+   **instrumento** del módulo K. Leerlo como hash de fichero habría producido
+   21 falsos positivos. Leído bien, es la cadena de custodia entre módulos.
+
+También se descartó antes de codificar `puente_tv` como distribución: sus
+valores suman `0`, `2/9`, `8/27`… porque no es una medida de probabilidad.
+Y `EVIDENCIA_DFT_MODULO4.json` declara `137` chequeos sin `filas`: el auditor
+declara `NO_APLICA` y no inventa la suma que el sujeto no expone.
+
+**El recibo unificado** (`ejemplos/recibo_unificado_custodia.py`, `18 900` B,
+`h16=92c5719f401f1ce1`) compone las tres aristas históricas —D (deriva), A
+(atestación Lean), K (conservación)— en un solo documento con un solo
+veredicto, sin fusionar las mediciones: cada arista conserva su `rc` y su
+digesto. El axioma que hace que la composición signifique algo es la
+**identidad del sujeto**: tres instrumentos que dicen medir el mismo árbol deben
+coincidir en commit, árbol, sucias y `h16`. Si no coinciden, el sujeto cambió
+durante la medición y el veredicto no puede ser afirmativo.
+
+Tres estados, y ninguna promesa de más: `APTO` exige que las aristas
+aplicables hayan medido y que la identidad cierre; `NO_APTO` señala una
+divergencia medida; `INDETERMINADO` es la negativa a dar verde sin medir. Una
+arista que el sujeto no declara se marca `—` (fuera de alcance) y **no** cuenta
+como fallo: no se puede suspender a quien no presentó ese examen. Un sujeto sin
+materia medible tampoco es `APTO`: sería un verde vacío.
+
+| sujeto | D | A | K | dictamen |
+|---|---|---|---|---|
+| `investigacion-espectral-fibracion` | 0 | — | 0 | `APTO` |
+| `investigacion-cifrado-grados-libertad` | 0 | — | 0 | `APTO` |
+| `exact-lattice-quantiles` | 2 | — | 2 | `INDETERMINADO` |
+| `formalizacion-monotile` | 0 | 1 | — | `NO_APTO` |
+
+Dictamen: `ejemplos/auditoria_unificada_2026-12-03.md` (`4 759` B,
+`h16=065540439d2df494`); recibo canónico:
+`ejemplos/recibo_unificado_2026-12-03.json` (`4 664` B,
+`h16=44bb2b4ee828da14`), digesto
+`d6f1d204082f158447becb2a0a4973c8767b32356810465586cd62332023cb3e`.
+
+Dos matices que el dictamen declara en vez de esconder. `exact-lattice-quantiles`
+queda `INDETERMINADO` porque el acta que cita (`a6975e65…`) no está en su propio
+ODB: solo aparece en `platino-labs`, fuera del perímetro. Los dos instrumentos
+lo dicen por separado —D con `7` anclas no medidas, K con `1`— y esa coincidencia
+es la mejor prueba de que la arista funciona. `formalizacion-monotile` avanzó a
+mitad del acto de `1986fcac13b2` a `20dd009dbc93`: allí la evidencia ya cierra
+`32/32`, pero subsiste un axioma `native_decide` en `HatP0.patch_disjoint`
+(`P0.lean`), que la frontera `[propext, Classical.choice, Quot.sound]` no
+admite. De ahí el `NO_APTO`, y no de la aritmética.
+
+**H3 no se midió y se declara.** La prueba de campo externa —un cliente real
+usando el recibo— habría exigido red y un tercero, ambas cosas fuera de este
+perímetro. Queda como hipótesis abierta, no como resultado.
+
+Canarios `--self-test`: `8/8` en el auditor de conservación (agregación,
+partición, homónimo, sello roto, acta desordenada, acta ausente, y el caso
+negativo que exige **no** marcar `perfiles_totales`), y `5/5` en el recibo
+unificado (`APTO`, `NO_APTO`, `INDETERMINADO`, identidad rota e identidad
+intacta). Dos corridas idénticas dan `cmp` byte a byte en el recibo y en el
+dictamen.
+
 ## Lo que este índice no dice
 
 - No re-mide los sujetos: los conteos son los de cada dictamen, con su fecha y
@@ -137,6 +264,11 @@ de hash e índice ausente.
   atestación siga atada a sus ficheros y que no cruce la frontera de confianza.
   `formalizacion-monotile` también se movió durante la sesión; la foto es la de
   `1986fcac13b2`.
+- El Acto 14 tampoco demuestra teoremas ni corre el sujeto: mide que un
+  certificado no se contradiga (agregación, partición, homónimos, cadena de
+  pines). Un `APTO` ahí significa «lo declarado y lo medido no se contradicen en
+  las aristas cubiertas», no «la matemática es correcta». La prueba de campo
+  externa (H3) no se hizo: habría exigido red y un tercero.
 - `verify_all.py --handoff-check` sigue en `RC 1` (`2/10` desfasadas por
   escrituras ajenas). Este índice no repina ese snapshot; los valores de cada
   corrida quedan en `journal/2026-12-03.md`.
