@@ -1,9 +1,10 @@
 # Dictámenes externos · índice de evidencias
 
 Cuatro recibos de auditoría **en solo lectura** sobre repositorios ajenos, todos
-del `2026-12-03`, producidos con `custodia-audit`, más el Acto 12: el patrón de
-esos cuatro recibos codificado como falsador. Cada dictamen es la autoridad;
-este índice solo lo localiza y resume lo que ya está medido.
+del `2026-12-03`, producidos con `custodia-audit`, más el Acto 12 (el patrón de
+esos recibos codificado como falsador) y el Acto 13 (recibo canónico del
+detector y auditor de atestaciones Lean 4). Cada dictamen es la autoridad; este
+índice solo lo localiza y resume lo que ya está medido.
 
 Regla de la casa: aquí no hay veredictos nuevos. Si una fila de este índice
 discrepa con su dictamen, manda el dictamen.
@@ -64,8 +65,9 @@ licencia que el proyecto declara solo se sostiene mirando fuera del proyecto.
 ### Acto 12 · el patrón, codificado
 
 No es un quinto dictamen: es el detector que codifica la grieta común de los
-Actos 8–11. `ejemplos/auditar_deriva_declarativa.py` (`23 253` B,
-`h16=f25af0c2664e83cd`) mide, en solo lectura y sin ejecutar al sujeto: (D1)
+Actos 8–11. `ejemplos/auditar_deriva_declarativa.py` (`29 236` B,
+`h16=b3f69ebf5fb32ea1`; el Acto 13 le añadió `--recibo`) mide, en solo lectura y
+sin ejecutar al sujeto: (D1)
 comandos citados en `*.sh`, workflows y README contra `package.json`,
 `[project.scripts]` y rutas versionadas; (D2) variables leídas en código contra
 plantillas `.env*`; (D3) `source.tables[].line` de manifiestos JSON contra la
@@ -84,6 +86,40 @@ crítica, `2` algo no medido, `3` sujeto ilegible.
   sin plantilla y tabla declarada en `4` asignada en `2` → `criticos=3`,
   `RC 1`.
 
+### Acto 13 · de la deriva declarativa a la atestación formal
+
+El Acto 13 cierra el arco: si el Acto 12 detecta punteros que ya no apuntan a
+su objeto, este acto mide si una **prueba formal** sigue atada a la fuente que
+dice certificar, sin ejecutar `lake build`. Dos piezas:
+
+- `ejemplos/auditar_deriva_declarativa.py` gana `--json` y `--recibo`: recibo
+  canónico en una línea (claves ordenadas, `separators=(",",":")`) con commit,
+  árbol, `h16` inicial y final, hallazgos ordenados por arista D1/D2/D3, conteo
+  de críticos y `sha256` del propio recibo. Dos corridas con `--recibo` dan el
+  mismo `cmp` byte a byte en `exact-lattice-quantiles` (`RC 1`) y en
+  `protocol-core` (`RC 0` en la foto `fbd6f7333fce207e`; el árbol siguió
+  abierto y una corrida posterior da `RC 1` porque su README cita un fichero
+  aún sin trackear).
+- `ejemplos/auditar_atestacion_lean.py` (`23 566` B, `h16=e8cd4a8bd396dcac`)
+  audita `INDICE_PROGRESIVO.json` y `EVIDENCIA_ESTADO.json` en solo lectura:
+  (A) recalcula `bytes`, `lineas` y `sha256` de módulos y artefactos; (B) parsea
+  los axiomas registrados por teorema contra la frontera
+  `[propext, Classical.choice, Quot.sound]` y escanea el fuente sin comentarios
+  ni strings para exigir `0 sorry`; (C) recalcula una raíz Merkle determinista
+  con la receta del sujeto. `RC 0` conforme, `1` deriva o axioma prohibido, `2`
+  índice ausente o no medido.
+
+Dictamen (`ejemplos/auditoria_atestacion_lean_2026-12-03.md`, `7 267` B,
+`h16=c3760ff3ab40a186`) sobre `formalizacion-monotile` (`1986fcac13b2`, limpio):
+`12/12` módulos conformes, `30/31` artefactos, `0 sorry`, `22/23` teoremas
+dentro de la frontera y **un** axioma `native_decide` en `HatP0.patch_disjoint`
+(`P0.lean:1451`); la única deriva de sello es el propio
+`scripts/indice_progresivo.py` (`392`→`410` líneas). `criticos=2`, `RC 1`.
+Raíz Merkle recalculada:
+`e381ca69e6bce74a325dfb7f52f3eedc27a7b7b60eeb9b058a51109ae17de9ea`. Canario
+`--self-test` (`4/4`): comentario con `sorry` que no cuenta, `sorryAx`, deriva
+de hash e índice ausente.
+
 ## Lo que este índice no dice
 
 - No re-mide los sujetos: los conteos son los de cada dictamen, con su fecha y
@@ -96,6 +132,11 @@ crítica, `2` algo no medido, `3` sujeto ilegible.
 - El Acto 12 no añade veredictos: re-mide en código lo que los Actos 8 y 9 ya
   dictaminaron. `protocol-core` estaba sucio y en movimiento; su foto es la de
   esa corrida.
+- El Acto 13 tampoco demuestra teoremas: no ejecuta `lake`, no recompila y no
+  comprueba que los axiomas impresos correspondieran a las fuentes. Mide que la
+  atestación siga atada a sus ficheros y que no cruce la frontera de confianza.
+  `formalizacion-monotile` también se movió durante la sesión; la foto es la de
+  `1986fcac13b2`.
 - `verify_all.py --handoff-check` sigue en `RC 1` (`2/10` desfasadas por
   escrituras ajenas). Este índice no repina ese snapshot; los valores de cada
   corrida quedan en `journal/2026-12-03.md`.

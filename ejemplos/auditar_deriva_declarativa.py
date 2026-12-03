@@ -461,6 +461,19 @@ def d3_anclas(raiz: Path, tracked: list[str], odbs: list[Path]) -> dict:
     }
 
 
+def _estado_sujeto(raiz: Path) -> dict:
+    """Foto barata del sujeto: commit, arbol, sucias y huella del árbol sucio."""
+    head = _git(raiz, ["rev-parse", "HEAD"])
+    arbol = _git(raiz, ["rev-parse", "HEAD^{tree}"])
+    sucias, h16 = _h16_sucias(raiz)
+    return {
+        "commit": head.stdout.strip() if head.returncode == 0 else None,
+        "arbol": arbol.stdout.strip() if arbol.returncode == 0 else None,
+        "sucias": sucias,
+        "h16": h16,
+    }
+
+
 def _h16_sucias(raiz: Path) -> tuple[int, str | None]:
     proc = _git(raiz, ["status", "--porcelain", "-uall"])
     if proc.returncode != 0:
@@ -484,11 +497,11 @@ def _h16_sucias(raiz: Path) -> tuple[int, str | None]:
 
 def auditar(raiz: Path, odbs: list[Path]) -> dict:
     tracked = versionados(raiz)
-    head = _git(raiz, ["rev-parse", "HEAD"])
-    sucias, h16 = _h16_sucias(raiz)
+    inicial = _estado_sujeto(raiz)
     d1 = d1_scripts(raiz, tracked)
     d2 = d2_entorno(raiz, tracked)
     d3 = d3_anclas(raiz, tracked, odbs)
+    final = _estado_sujeto(raiz)
     criticos = (d1["sin_objeto"] + len(d2["criticas"])
                 + d3["desfasadas"] + d3["sin_asignacion"] + d3["duplicadas"])
     lineas_desfasadas = sum(
@@ -500,10 +513,13 @@ def auditar(raiz: Path, odbs: list[Path]) -> dict:
     rc = 1 if criticos else (2 if no_medidos else 0)
     return {
         "raiz": str(raiz),
-        "head": head.stdout.strip() if head.returncode == 0 else None,
+        "head": inicial["commit"],
+        "arbol": inicial["arbol"],
         "versionados": len(tracked),
-        "sucias": sucias,
-        "h16": h16,
+        "sucias": final["sucias"],
+        "h16": final["h16"],
+        "estado_inicial": inicial,
+        "estado_final": final,
         "odbs": [str(o) for o in odbs],
         "d1_scripts": d1,
         "d2_entorno": d2,
@@ -512,6 +528,116 @@ def auditar(raiz: Path, odbs: list[Path]) -> dict:
         "no_medidos": no_medidos,
         "rc": rc,
     }
+
+
+def _hallazgos_d1(d1: dict) -> list[dict]:
+    salida = []
+    for fila in d1["detalle"]:
+        if fila["estado"] in ("SIN_OBJETO", "FUERA_DE_ARBOL", "NO_MEDIDO", "DINAMICO"):
+            salida.append({"arista": "D1", "estado": fila["estado"],
+                           "origen": fila["origen"], "objetivo": fila["objetivo"],
+                           "nota": fila["nota"]})
+    salida.sort(key=lambda x: (x["estado"], x["origen"], x["objetivo"]))
+    return salida
+
+
+def _hallazgos_d2(d2: dict) -> list[dict]:
+    criticas = set(d2["criticas"])
+    sin_plantilla = set(d2["sin_plantilla"])
+    salida = []
+    for fila in d2["detalle"]:
+        if fila["nombre"] in criticas:
+            estado = "CRITICA"
+        elif fila["nombre"] in sin_plantilla:
+            estado = "OBSERVACION"
+        else:
+            continue
+        salida.append({"arista": "D2", "estado": estado,
+                       "variable": fila["nombre"], "origen": fila["origen"],
+                       "fuente": fila["fuente"], "reserva": fila["reserva"]})
+    salida.sort(key=lambda x: (x["estado"], x["variable"], x["origen"]))
+    return salida
+
+
+def _hallazgos_d3(d3: dict) -> list[dict]:
+    salida = []
+    for manifiesto in d3["por_manifiesto"]:
+        if not manifiesto["resuelto"]:
+            salida.append({"arista": "D3", "estado": "NO_MEDIDO",
+                           "manifiesto": manifiesto["manifiesto"],
+                           "detalle": manifiesto.get("motivo", "")})
+        lineas = manifiesto.get("lineas")
+        if isinstance(lineas, dict) and lineas["estado"] == "DESFASADAS":
+            salida.append({"arista": "D3", "estado": "LINEAS_DESFASADAS",
+                           "manifiesto": manifiesto["manifiesto"],
+                           "declaradas": lineas["declaradas"],
+                           "reales": lineas["reales"]})
+    for fila in d3["detalle"]:
+        if fila["estado"] == "CONFORME":
+            continue
+        salida.append({"arista": "D3", "estado": fila["estado"],
+                       "manifiesto": fila["manifiesto"], "tabla": fila["tabla"],
+                       "declarada": fila["declarada"], "real": fila.get("real"),
+                       "delta": fila.get("delta")})
+    salida.sort(key=lambda x: (x["estado"], x["manifiesto"], str(x.get("tabla", ""))))
+    return salida
+
+
+def recibo(r: dict) -> dict:
+    """Recibo canónico: sin relojes ni rutas temporales, digesto sobre sí mismo.
+
+    El digesto se calcula sobre el JSON canónico del recibo **sin** el campo
+    `digesto`, de modo que un tercero puede recomputarlo y compararlo. Los
+    hallazgos van ordenados por arista y, dentro de cada arista, por clave.
+    """
+    d1, d2, d3 = r["d1_scripts"], r["d2_entorno"], r["d3_anclas"]
+    inicial, final = r["estado_inicial"], r["estado_final"]
+    hallazgos = _hallazgos_d1(d1) + _hallazgos_d2(d2) + _hallazgos_d3(d3)
+    carga = {
+        "esquema": "recibo-deriva-declarativa-v1",
+        "sujeto": {
+            "raiz": r["raiz"],
+            "commit": r["head"],
+            "arbol": r["arbol"],
+            "versionados": r["versionados"],
+            "sucias_inicial": inicial["sucias"],
+            "h16_inicial": inicial["h16"],
+            "sucias_final": final["sucias"],
+            "h16_final": final["h16"],
+        },
+        "odbs": r["odbs"],
+        "aristas": {
+            "D1": {k: d1[k] for k in ("referencias", "interior", "contexto",
+                                      "sin_objeto", "fuera_de_arbol", "dinamico",
+                                      "no_medido")},
+            "D2": {k: d2[k] for k in ("lecturas", "variables")} | {
+                "plantillas": d2["plantillas"],
+                "plantilladas": d2["plantilladas"],
+                "sin_plantilla": d2["sin_plantilla"],
+                "con_reserva": d2["con_reserva"],
+                "criticas": d2["criticas"],
+                "plantilla_sin_lector": d2["plantilla_sin_lector"],
+            },
+            "D3": {k: d3[k] for k in ("manifiestos", "tablas", "conformes",
+                                      "desfasadas", "sin_asignacion",
+                                      "duplicadas", "no_medido")},
+        },
+        "hallazgos": hallazgos,
+        "criticos": r["criticos"],
+        "no_medidos": r["no_medidos"],
+        "rc": r["rc"],
+    }
+    canon = json.dumps(carga, sort_keys=True, separators=(",", ":"),
+                       ensure_ascii=False).encode("utf-8")
+    carga["digesto"] = {
+        "algoritmo": "sha256(utf8(json_canonico_sin_digesto))",
+        "sha256": hashlib.sha256(canon).hexdigest(),
+    }
+    return carga
+
+
+def _canonico(obj: object) -> str:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def _imprimir(r: dict) -> None:
@@ -548,7 +674,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--raiz", required=True, help="repositorio sujeto (solo lectura)")
     p.add_argument("--odb", action="append", default=[],
                    help="repositorio cuyo object database se consulta en solo lectura")
-    p.add_argument("--json", action="store_true", help="salida JSON")
+    p.add_argument("--json", action="store_true", help="salida JSON indentada (humana)")
+    p.add_argument("--recibo", action="store_true",
+                   help="recibo canónico determinista (una línea, claves ordenadas)")
+    p.add_argument("--recibo-salida", metavar="RUTA", default=None,
+                   help="con --recibo, escribe el recibo en RUTA en vez de stdout")
     args = p.parse_args(argv)
     raiz = Path(args.raiz).resolve()
     odbs = [Path(o).resolve() for o in args.odb]
@@ -557,7 +687,16 @@ def main(argv: list[str] | None = None) -> int:
     except ErrorSujeto as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 3
-    if args.json:
+    if args.recibo or args.recibo_salida:
+        sobre = recibo(resultado)
+        texto = _canonico(sobre)
+        if args.recibo_salida:
+            Path(args.recibo_salida).write_text(texto + "\n", encoding="utf-8")
+            print(f"recibo: {args.recibo_salida} · "
+                  f"digesto={sobre['digesto']['sha256']} · rc={resultado['rc']}")
+        else:
+            print(texto)
+    elif args.json:
         print(json.dumps(resultado, ensure_ascii=False, indent=2, sort_keys=True))
     else:
         _imprimir(resultado)
