@@ -1,8 +1,9 @@
 # Dictámenes externos · índice de evidencias
 
 Cuatro recibos de auditoría **en solo lectura** sobre repositorios ajenos, todos
-del `2026-12-03`, producidos con `custodia-audit`. Cada dictamen es la
-autoridad; este índice solo lo localiza y resume lo que ya está medido.
+del `2026-12-03`, producidos con `custodia-audit`, más el Acto 12: el patrón de
+esos cuatro recibos codificado como falsador. Cada dictamen es la autoridad;
+este índice solo lo localiza y resume lo que ya está medido.
 
 Regla de la casa: aquí no hay veredictos nuevos. Si una fila de este índice
 discrepa con su dictamen, manda el dictamen.
@@ -60,6 +61,29 @@ hallazgo central es de frontera: el README enlaza `LICENSE`, el fichero no
 existe, y `fantasma --ajeno` lo clasifica `AJENO` contra `~/platino-labs`. La
 licencia que el proyecto declara solo se sostiene mirando fuera del proyecto.
 
+### Acto 12 · el patrón, codificado
+
+No es un quinto dictamen: es el detector que codifica la grieta común de los
+Actos 8–11. `ejemplos/auditar_deriva_declarativa.py` (`23 253` B,
+`h16=f25af0c2664e83cd`) mide, en solo lectura y sin ejecutar al sujeto: (D1)
+comandos citados en `*.sh`, workflows y README contra `package.json`,
+`[project.scripts]` y rutas versionadas; (D2) variables leídas en código contra
+plantillas `.env*`; (D3) `source.tables[].line` de manifiestos JSON contra la
+línea real de la asignación, medida por AST sobre el blob citado (con `--odb`
+para objetos que viven en otro repositorio). `RC 0` conforme, `1` divergencia
+crítica, `2` algo no medido, `3` sujeto ilegible.
+
+- `exact-lattice-quantiles` (`b2ce6985e7a2`, `49` versionados, `0` sucias):
+  reproduce `FAMILIA_P54` declarada en `240` y asignada en `239` (`delta=-1`,
+  `6/7` conformes); `criticos=1`, `RC 1`.
+- `protocol-core` (`8171eb7e5551`, `154` versionados, `3` sucias ajenas en
+  curso): `34` referencias, `29 INTERIOR`, `5 CONTEXTO`, `0 SIN_OBJETO`; `0`
+  falsos positivos críticos, `RC 0`. La ausencia de `.env.example` y el mismo
+  nombre en otra ruta se registran como observación, no como grieta.
+- Canario sintético: `npm run migrate` frente a `db:migrate`, `process.env.BAR`
+  sin plantilla y tabla declarada en `4` asignada en `2` → `criticos=3`,
+  `RC 1`.
+
 ## Lo que este índice no dice
 
 - No re-mide los sujetos: los conteos son los de cada dictamen, con su fecha y
@@ -69,6 +93,9 @@ licencia que el proyecto declara solo se sostiene mirando fuera del proyecto.
   explícitamente que corrieron el gate del sujeto.
 - No juzga intención ni titularidad: mide objetos, punteros, contratos y
   desfases.
+- El Acto 12 no añade veredictos: re-mide en código lo que los Actos 8 y 9 ya
+  dictaminaron. `protocol-core` estaba sucio y en movimiento; su foto es la de
+  esa corrida.
 - `verify_all.py --handoff-check` sigue en `RC 1` (`2/10` desfasadas por
   escrituras ajenas). Este índice no repina ese snapshot; los valores de cada
   corrida quedan en `journal/2026-12-03.md`.

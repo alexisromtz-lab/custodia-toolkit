@@ -1,0 +1,568 @@
+#!/usr/bin/env python3
+"""auditar_deriva_declarativa.py — prototipo de `H_deriva_declarativa`.
+
+Solo lectura. No importa ni ejecuta código del sujeto, no escribe ficheros,
+no usa red y no abre relojes. La aritmética es entera; no hay `float`.
+
+Mide tres aristas de la misma hipótesis:
+
+  D1 · scripts   comandos citados en `*.sh`, workflows y bloques de código del
+                 README contra los `scripts` de `package.json` y contra las
+                 rutas versionadas del árbol.
+  D2 · entorno   variables leídas en código contra las plantillas `.env*`.
+  D3 · anclas    `source.tables[].line` de manifiestos JSON contra la línea
+                 real de la asignación, medida por AST sobre el blob citado.
+
+Códigos de retorno:
+  0 · todo lo aplicable quedó medido y conforme.
+  1 · al menos una divergencia crítica (objeto declarado que no existe, línea
+      desfasada, variable sin plantilla y sin reserva).
+  2 · ninguna divergencia crítica, pero alguna arista no pudo medirse.
+  3 · error de uso o de lectura del sujeto.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path, PurePosixPath
+
+# Nombres que no son configuración del proyecto: vienen del sistema o del
+# propio intérprete. Se excluyen para no fabricar hallazgos.
+SISTEMA = frozenset({
+    "PATH", "HOME", "PWD", "OLDPWD", "TMPDIR", "TEMP", "TMP", "LANG",
+    "LANGUAGE", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "TERM", "USER",
+    "LOGNAME", "SHELL", "SHLVL", "PYTHONPATH", "PYTHONHOME",
+    "PYTHONDONTWRITEBYTECODE", "PYTHONUNBUFFERED", "VIRTUAL_ENV",
+    "VIRTUAL_ENV_PROMPT", "GITHUB_ACTIONS", "GITHUB_ENV", "GITHUB_PATH",
+    "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "GITHUB_WORKSPACE",
+    "RUNNER_OS", "RUNNER_TEMP", "CI",
+})
+
+EXT_FUENTE = (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
+              ".go", ".rs", ".rb", ".sh")
+
+PATRONES_ENTORNO = (
+    ("process.env.N", re.compile(r"\bprocess\.env\.([A-Za-z_][A-Za-z0-9_]*)")),
+    ("process.env[]", re.compile(r"\bprocess\.env\[\s*['\"]([A-Za-z_][A-Za-z0-9_]*)['\"]\s*\]")),
+    ("os.environ[]", re.compile(r"\b_?os\.environ\[\s*['\"]([A-Za-z_][A-Za-z0-9_]*)['\"]\s*\]")),
+    ("os.environ.get", re.compile(r"\b_?os\.environ\.get\(\s*['\"]([A-Za-z_][A-Za-z0-9_]*)['\"]")),
+    ("os.getenv", re.compile(r"\b_?os\.getenv\(\s*['\"]([A-Za-z_][A-Za-z0-9_]*)['\"]")),
+    ("import.meta.env", re.compile(r"\bimport\.meta\.env\.([A-Za-z_][A-Za-z0-9_]*)")),
+)
+
+RE_NPM = re.compile(r"\bnpm\s+(?:run|run-script)\s+([A-Za-z0-9][A-Za-z0-9:_.-]*)")
+RE_PY = re.compile(r"\b(?:python3?|pypy3?)\b(?:\s+-[A-Za-z0-9]+)*\s+([^\s;|&()]+\.py)\b")
+RE_SH = re.compile(r"\b(?:bash|sh|zsh|dash)\s+([^\s;|&()]+\.sh)\b")
+RE_DOTSH = re.compile(r"(?:^|\s)(\./[^\s;|&()]+\.sh)\b")
+RE_RESERVA = re.compile(
+    r"\|\||\?\?|\.get\([^)]*,|getenv\([^)]*,|fallback|default"
+    r"|\?[^:\n]+:|or\s+['\"]"
+)
+
+
+class ErrorSujeto(Exception):
+    """El sujeto no se puede leer como repositorio git."""
+
+
+def _git(raiz: Path, args: list[str]) -> subprocess.CompletedProcess:
+    entorno = dict(os.environ)
+    entorno["GIT_OPTIONAL_LOCKS"] = "0"
+    entorno["GIT_TERMINAL_PROMPT"] = "0"
+    return subprocess.run(
+        ["git", "--no-optional-locks", "-C", str(raiz), *args],
+        capture_output=True, text=True, env=entorno,
+    )
+
+
+def versionados(raiz: Path) -> list[str]:
+    proc = _git(raiz, ["ls-files", "-z"])
+    if proc.returncode != 0:
+        raise ErrorSujeto(f"{raiz}: no es un repositorio git legible "
+                          f"({proc.stderr.strip() or 'sin detalle'})")
+    return [p for p in proc.stdout.split("\0") if p]
+
+
+def leer(raiz: Path, rel: str) -> str:
+    return (raiz / rel).read_text(encoding="utf-8", errors="replace")
+
+
+def lineas_codigo(rel: str, texto: str) -> list[tuple[int, str]]:
+    """Líneas que pueden contener un comando, no prosa ni comentarios."""
+    salida: list[tuple[int, str]] = []
+    if rel.endswith((".yml", ".yaml")) or rel.endswith(".sh"):
+        for i, linea in enumerate(texto.splitlines(), 1):
+            limpia = linea.strip()
+            if limpia and not limpia.startswith("#"):
+                salida.append((i, linea))
+        return salida
+    if PurePosixPath(rel).name.lower().startswith("readme"):
+        dentro = False
+        cerca = ""
+        for i, linea in enumerate(texto.splitlines(), 1):
+            limpia = linea.strip()
+            if limpia.startswith("```") or limpia.startswith("~~~"):
+                marca = limpia[:3]
+                if not dentro:
+                    dentro, cerca = True, marca
+                elif marca == cerca:
+                    dentro = False
+                continue
+            if dentro:
+                salida.append((i, linea))
+    return salida
+
+
+def _paquete_json(raiz: Path, rel: str) -> Path | None:
+    actual = (raiz / rel).parent
+    while True:
+        candidato = actual / "package.json"
+        if candidato.is_file():
+            return candidato
+        if actual == raiz or actual.parent == actual:
+            return None
+        actual = actual.parent
+
+
+def _consolas(raiz: Path) -> set[str]:
+    """Nombres de `[project.scripts]`: el análogo Python de `package.json`.
+
+    Se lee la sección con una máquina de dos estados en vez de importar un
+    parser TOML: el prototipo no debe exigir una versión de Python concreta.
+    """
+    ruta = raiz / "pyproject.toml"
+    if not ruta.is_file():
+        return set()
+    try:
+        texto = ruta.read_text(encoding="utf-8")
+    except OSError:
+        return set()
+    nombres: set[str] = set()
+    dentro = False
+    for linea in texto.splitlines():
+        limpia = linea.strip()
+        if limpia.startswith("["):
+            dentro = limpia == "[project.scripts]"
+            continue
+        if dentro and "=" in limpia and not limpia.startswith("#"):
+            nombre = limpia.split("=", 1)[0].strip().strip("'\"")
+            if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", nombre):
+                nombres.add(nombre)
+    return nombres
+
+
+def d1_scripts(raiz: Path, tracked: list[str]) -> dict:
+    existentes = set(tracked)
+    por_nombre: dict[str, list[str]] = {}
+    for rel in tracked:
+        por_nombre.setdefault(PurePosixPath(rel).name, []).append(rel)
+
+    candidatos = [
+        rel for rel in tracked
+        if rel.endswith(".sh")
+        or (rel.startswith(".github/workflows/") and rel.endswith((".yml", ".yaml")))
+        or (PurePosixPath(rel).name.lower().startswith("readme") and "/" not in rel)
+    ]
+
+    consolas = sorted(_consolas(raiz), key=len, reverse=True)
+
+    refs: list[dict] = []
+    vistos: set[tuple] = set()
+    for rel in sorted(candidatos):
+        try:
+            texto = leer(raiz, rel)
+        except OSError:
+            continue
+        for numero, linea in lineas_codigo(rel, texto):
+            for tipo, patron in (("npm", RE_NPM), ("py", RE_PY),
+                                 ("sh", RE_SH), ("dotsh", RE_DOTSH)):
+                for m in patron.finditer(linea):
+                    objetivo = m.group(1).strip().strip("'\"")
+                    if not objetivo or objetivo.startswith("-"):
+                        continue
+                    clave = (rel, numero, tipo, objetivo)
+                    if clave in vistos:
+                        continue
+                    vistos.add(clave)
+                    refs.append({"origen": f"{rel}:{numero}", "tipo": tipo,
+                                 "objetivo": objetivo})
+            for nombre in consolas:
+                if re.search(r"(?<![\w./-])" + re.escape(nombre)
+                             + r"(?![\w./-])", linea):
+                    clave = (rel, numero, "consola", nombre)
+                    if clave in vistos:
+                        continue
+                    vistos.add(clave)
+                    refs.append({"origen": f"{rel}:{numero}",
+                                 "tipo": "consola", "objetivo": nombre})
+
+    interior = contexto = sin_objeto = fuera = dinamico = no_medido = 0
+    detalle: list[dict] = []
+    for ref in refs:
+        objetivo = ref["objetivo"]
+        estado, nota = "", ""
+        if "$" in objetivo or "{" in objetivo or "*" in objetivo:
+            estado, nota = "DINAMICO", "el objetivo se expande en tiempo de ejecución"
+            dinamico += 1
+        elif ref["tipo"] == "consola":
+            estado, nota = "INTERIOR", "entry point declarado en pyproject.toml"
+            interior += 1
+        elif ref["tipo"] == "npm":
+            pkg = _paquete_json(raiz, ref["origen"].rsplit(":", 1)[0])
+            if pkg is None:
+                estado, nota = "NO_MEDIDO", "no hay package.json en el camino"
+                no_medido += 1
+            else:
+                try:
+                    datos = json.loads(pkg.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    datos = {}
+                scripts = datos.get("scripts") if isinstance(datos, dict) else None
+                if isinstance(scripts, dict) and objetivo in scripts:
+                    estado, nota = "INTERIOR", str(pkg.relative_to(raiz))
+                    interior += 1
+                else:
+                    estado, nota = "SIN_OBJETO", "script no declarado en package.json"
+                    sin_objeto += 1
+        else:
+            limpio = objetivo[2:] if objetivo.startswith("./") else objetivo
+            if limpio.startswith("/"):
+                estado, nota = "FUERA_DE_ARBOL", "ruta absoluta"
+                fuera += 1
+            elif limpio in existentes and (raiz / limpio).is_file():
+                estado, nota = "INTERIOR", limpio
+                interior += 1
+            else:
+                nombre = PurePosixPath(limpio).name
+                if nombre in por_nombre:
+                    estado = "CONTEXTO"
+                    nota = "mismo nombre en " + ", ".join(sorted(por_nombre[nombre])[:3])
+                    contexto += 1
+                else:
+                    estado, nota = "SIN_OBJETO", "ninguna ruta versionada con ese nombre"
+                    sin_objeto += 1
+        ref.update({"estado": estado, "nota": nota})
+        detalle.append(ref)
+
+    return {
+        "referencias": len(detalle),
+        "interior": interior,
+        "contexto": contexto,
+        "sin_objeto": sin_objeto,
+        "fuera_de_arbol": fuera,
+        "dinamico": dinamico,
+        "no_medido": no_medido,
+        "detalle": detalle,
+    }
+
+
+def _plantillas(raiz: Path, tracked: list[str]) -> list[str]:
+    return [rel for rel in tracked
+            if PurePosixPath(rel).name.startswith(".env.")
+            or PurePosixPath(rel).name in (".env.example", ".env.sample",
+                                           ".env.template", "env.example")]
+
+
+def _claves_plantilla(raiz: Path, rels: list[str]) -> set[str]:
+    claves: set[str] = set()
+    for rel in rels:
+        try:
+            for linea in leer(raiz, rel).splitlines():
+                limpia = linea.strip()
+                if not limpia or limpia.startswith("#") or "=" not in limpia:
+                    continue
+                clave = limpia.split("=", 1)[0].strip()
+                if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", clave):
+                    claves.add(clave)
+        except OSError:
+            continue
+    return claves
+
+
+def d2_entorno(raiz: Path, tracked: list[str]) -> dict:
+    fuentes = [rel for rel in tracked if rel.endswith(EXT_FUENTE)]
+    lecturas: list[dict] = []
+    vistos: set[tuple] = set()
+    for rel in sorted(fuentes):
+        try:
+            texto = leer(raiz, rel)
+        except OSError:
+            continue
+        lineas = texto.splitlines()
+        for numero, linea in enumerate(lineas, 1):
+            for fuente, patron in PATRONES_ENTORNO:
+                for m in patron.finditer(linea):
+                    nombre = m.group(1)
+                    if nombre in SISTEMA:
+                        continue
+                    clave = (nombre, rel, numero, fuente)
+                    if clave in vistos:
+                        continue
+                    vistos.add(clave)
+                    # La reserva se lee en la misma línea. Solo se mira la
+                    # siguiente si empieza con el operador, para no atribuir a
+                    # una variable el `||` de la de abajo.
+                    contexto = linea
+                    if numero < len(lineas):
+                        siguiente = lineas[numero].lstrip()
+                        if siguiente.startswith(("||", "??", "or ", "?", ":")):
+                            contexto += "\n" + siguiente
+                    lecturas.append({
+                        "nombre": nombre, "origen": f"{rel}:{numero}",
+                        "fuente": fuente,
+                        "reserva": bool(RE_RESERVA.search(contexto)),
+                    })
+
+    plantillas = _plantillas(raiz, tracked)
+    claves = _claves_plantilla(raiz, plantillas)
+    nombres = sorted({l["nombre"] for l in lecturas})
+    plantilladas = [n for n in nombres if n in claves]
+    sin_plantilla = [n for n in nombres if n not in claves]
+    con_reserva = sorted({l["nombre"] for l in lecturas if l["reserva"]})
+    sin_reserva = sorted(set(sin_plantilla) - set(con_reserva))
+    # Sin plantilla versionada no hay contrato declarado contra el que medir:
+    # se registra el hueco, pero no se convierte en divergencia crítica.
+    criticas = [] if not plantillas else sin_reserva
+    sin_lector = sorted(claves - set(nombres))
+    return {
+        "plantillas": plantillas,
+        "lecturas": len(lecturas),
+        "variables": len(nombres),
+        "plantilladas": plantilladas,
+        "sin_plantilla": sin_plantilla,
+        "con_reserva": con_reserva,
+        "sin_reserva": sin_reserva,
+        "criticas": criticas,
+        "plantilla_sin_lector": sin_lector,
+        "detalle": lecturas,
+    }
+
+
+def _texto_blob(raiz: Path, blob: str, odbs: list[Path]) -> tuple[str | None, str | None]:
+    for base in [raiz, *odbs]:
+        if _git(base, ["cat-file", "-e", blob]).returncode == 0:
+            proc = _git(base, ["cat-file", "blob", blob])
+            if proc.returncode == 0:
+                return proc.stdout, str(base)
+    return None, None
+
+
+def _asignaciones(texto: str, nombres: list[str]) -> dict[str, list[int]]:
+    arbol = ast.parse(texto)
+    salida: dict[str, list[int]] = {n: [] for n in nombres}
+    for nodo in arbol.body:
+        objetivo = None
+        if isinstance(nodo, ast.Assign) and len(nodo.targets) == 1:
+            objetivo = nodo.targets[0]
+        elif isinstance(nodo, ast.AnnAssign):
+            objetivo = nodo.target
+        if isinstance(objetivo, ast.Name) and objetivo.id in salida:
+            salida[objetivo.id].append(nodo.lineno)
+    return salida
+
+
+def d3_anclas(raiz: Path, tracked: list[str], odbs: list[Path]) -> dict:
+    manifiestos: list[dict] = []
+    tablas_total = conformes = desfasadas = sin_asignacion = duplicadas = 0
+    no_medido = 0
+    detalle: list[dict] = []
+    for rel in sorted(r for r in tracked if r.endswith(".json")):
+        try:
+            datos = json.loads(leer(raiz, rel))
+        except (OSError, json.JSONDecodeError):
+            continue
+        fuente = datos.get("source") if isinstance(datos, dict) else None
+        tablas = fuente.get("tables") if isinstance(fuente, dict) else None
+        if not isinstance(tablas, list):
+            continue
+        especificadas = [t for t in tablas
+                         if isinstance(t, dict) and isinstance(t.get("name"), str)
+                         and isinstance(t.get("line"), int)
+                         and not isinstance(t.get("line"), bool)]
+        if not especificadas:
+            continue
+        blob = fuente.get("blob") if isinstance(fuente, dict) else None
+        texto, odb = (None, None)
+        if isinstance(blob, str) and re.fullmatch(r"[0-9a-f]{40,64}", blob):
+            texto, odb = _texto_blob(raiz, blob, odbs)
+        entrada = {
+            "manifiesto": rel,
+            "source_path": fuente.get("path") if isinstance(fuente, dict) else None,
+            "blob": blob,
+            "odb": odb,
+            "resuelto": texto is not None,
+            "tablas": [],
+        }
+        if texto is None:
+            entrada["motivo"] = "el blob citado no está en el sujeto ni en los ODB ofrecidos"
+            no_medido += len(especificadas)
+            manifiestos.append(entrada)
+            continue
+        nombres = [t["name"] for t in especificadas]
+        try:
+            reales = _asignaciones(texto, nombres)
+        except SyntaxError as exc:
+            entrada["motivo"] = (f"el blob no es Python: {exc.msg} "
+                                 f"(l. {exc.lineno})")
+            no_medido += len(especificadas)
+            manifiestos.append(entrada)
+            continue
+        declaradas_lineas = fuente.get("lines") if isinstance(fuente, dict) else None
+        reales_lineas = len(texto.splitlines())
+        if isinstance(declaradas_lineas, int) and not isinstance(declaradas_lineas, bool):
+            if declaradas_lineas != reales_lineas:
+                entrada["lineas"] = {"declaradas": declaradas_lineas,
+                                     "reales": reales_lineas,
+                                     "estado": "DESFASADAS"}
+            else:
+                entrada["lineas"] = {"declaradas": declaradas_lineas,
+                                     "reales": reales_lineas,
+                                     "estado": "CONFORMES"}
+        for tabla in especificadas:
+            tablas_total += 1
+            nombre, declarada = tabla["name"], tabla["line"]
+            encontradas = reales.get(nombre, [])
+            fila = {"tabla": nombre, "declarada": declarada,
+                    "reales": encontradas}
+            if not encontradas:
+                fila["estado"] = "SIN_ASIGNACION"
+                sin_asignacion += 1
+            elif len(encontradas) > 1:
+                fila["estado"] = "DUPLICADA"
+                duplicadas += 1
+            else:
+                fila["real"] = encontradas[0]
+                fila["delta"] = encontradas[0] - declarada
+                if encontradas[0] == declarada:
+                    fila["estado"] = "CONFORME"
+                    conformes += 1
+                else:
+                    fila["estado"] = "DESFASADA"
+                    desfasadas += 1
+            entrada["tablas"].append(fila)
+            detalle.append({"manifiesto": rel, **fila})
+        manifiestos.append(entrada)
+    return {
+        "manifiestos": len(manifiestos),
+        "tablas": tablas_total,
+        "conformes": conformes,
+        "desfasadas": desfasadas,
+        "sin_asignacion": sin_asignacion,
+        "duplicadas": duplicadas,
+        "no_medido": no_medido,
+        "detalle": detalle,
+        "por_manifiesto": manifiestos,
+    }
+
+
+def _h16_sucias(raiz: Path) -> tuple[int, str | None]:
+    proc = _git(raiz, ["status", "--porcelain", "-uall"])
+    if proc.returncode != 0:
+        return 0, None
+    sucias = []
+    for linea in proc.stdout.splitlines():
+        if len(linea) >= 4:
+            sucias.append(linea[3:])
+    if not sucias:
+        return 0, "e3b0c44298fc1c14"
+    h = hashlib.sha256()
+    for rel in sorted(sucias):
+        ruta = raiz / rel
+        if ruta.is_file():
+            h.update(rel.encode() + b"\0"
+                     + hashlib.sha256(ruta.read_bytes()).hexdigest().encode() + b"\n")
+        else:
+            h.update(rel.encode() + b"\n")
+    return len(sucias), h.hexdigest()[:16]
+
+
+def auditar(raiz: Path, odbs: list[Path]) -> dict:
+    tracked = versionados(raiz)
+    head = _git(raiz, ["rev-parse", "HEAD"])
+    sucias, h16 = _h16_sucias(raiz)
+    d1 = d1_scripts(raiz, tracked)
+    d2 = d2_entorno(raiz, tracked)
+    d3 = d3_anclas(raiz, tracked, odbs)
+    criticos = (d1["sin_objeto"] + len(d2["criticas"])
+                + d3["desfasadas"] + d3["sin_asignacion"] + d3["duplicadas"])
+    lineas_desfasadas = sum(
+        1 for m in d3["por_manifiesto"]
+        if isinstance(m.get("lineas"), dict) and m["lineas"]["estado"] == "DESFASADAS"
+    )
+    criticos += lineas_desfasadas
+    no_medidos = d1["no_medido"] + d3["no_medido"]
+    rc = 1 if criticos else (2 if no_medidos else 0)
+    return {
+        "raiz": str(raiz),
+        "head": head.stdout.strip() if head.returncode == 0 else None,
+        "versionados": len(tracked),
+        "sucias": sucias,
+        "h16": h16,
+        "odbs": [str(o) for o in odbs],
+        "d1_scripts": d1,
+        "d2_entorno": d2,
+        "d3_anclas": d3,
+        "criticos": criticos,
+        "no_medidos": no_medidos,
+        "rc": rc,
+    }
+
+
+def _imprimir(r: dict) -> None:
+    print(f"SUJETO {r['raiz']}")
+    print(f"HEAD {r['head']} · versionados={r['versionados']} · "
+          f"sucias={r['sucias']} · h16={r['h16']}")
+    d1, d2, d3 = r["d1_scripts"], r["d2_entorno"], r["d3_anclas"]
+    print(f"D1 scripts  · refs={d1['referencias']} interior={d1['interior']} "
+          f"contexto={d1['contexto']} sin_objeto={d1['sin_objeto']} "
+          f"fuera={d1['fuera_de_arbol']} dinamico={d1['dinamico']} "
+          f"no_medido={d1['no_medido']}")
+    for fila in d1["detalle"]:
+        if fila["estado"] in ("SIN_OBJETO", "FUERA_DE_ARBOL", "NO_MEDIDO"):
+            print(f"  {fila['estado']:<13} {fila['origen']}  {fila['objetivo']}"
+                  f"  ({fila['nota']})")
+    print(f"D2 entorno  · lecturas={d2['lecturas']} variables={d2['variables']} "
+          f"plantillas={len(d2['plantillas'])} plantilladas={len(d2['plantilladas'])} "
+          f"sin_plantilla={len(d2['sin_plantilla'])} "
+          f"con_reserva={len(d2['con_reserva'])} criticas={len(d2['criticas'])}")
+    print(f"D3 anclas   · manifiestos={d3['manifiestos']} tablas={d3['tablas']} "
+          f"conformes={d3['conformes']} desfasadas={d3['desfasadas']} "
+          f"sin_asignacion={d3['sin_asignacion']} no_medido={d3['no_medido']}")
+    for fila in d3["detalle"]:
+        if fila["estado"] != "CONFORME":
+            real = fila.get("real", "—")
+            delta = fila.get("delta", "—")
+            print(f"  {fila['estado']:<13} {fila['manifiesto']} :: {fila['tabla']} "
+                  f"declarada={fila['declarada']} real={real} delta={delta}")
+    print(f"RESUMEN criticos={r['criticos']} no_medidos={r['no_medidos']} rc={r['rc']}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--raiz", required=True, help="repositorio sujeto (solo lectura)")
+    p.add_argument("--odb", action="append", default=[],
+                   help="repositorio cuyo object database se consulta en solo lectura")
+    p.add_argument("--json", action="store_true", help="salida JSON")
+    args = p.parse_args(argv)
+    raiz = Path(args.raiz).resolve()
+    odbs = [Path(o).resolve() for o in args.odb]
+    try:
+        resultado = auditar(raiz, odbs)
+    except ErrorSujeto as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 3
+    if args.json:
+        print(json.dumps(resultado, ensure_ascii=False, indent=2, sort_keys=True))
+    else:
+        _imprimir(resultado)
+    return resultado["rc"]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
