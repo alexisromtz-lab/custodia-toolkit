@@ -76,6 +76,57 @@ def identidad(medidas: dict[str, dict]) -> dict:
             "discrepancias": discrepancias, "cierra": not discrepancias}
 
 
+def _hallazgos(d: dict, a: dict, k: dict, aplica: dict[str, bool]) -> list[str]:
+    """Hallazgos criticos y no medidos, legibles, para el dictamen B2B.
+
+    No entra en el recibo: este campo es material de presentacion y su
+    alteracion no debe mover el digesto. Se ordena y se acota para que el
+    dictamen no crezca sin limite en sujetos grandes.
+    """
+    salida: list[str] = []
+    if aplica["D"]:
+        d1, d2, d3 = d["d1_scripts"], d["d2_entorno"], d["d3_anclas"]
+        for f in d1["detalle"]:
+            if f["estado"] in ("SIN_OBJETO", "FUERA_DE_ARBOL", "NO_MEDIDO",
+                               "DINAMICO"):
+                salida.append(f"D1 {f['estado']} · {f['origen']} → "
+                              f"{f['objetivo']} ({f['nota']})")
+        for v in d2["criticas"]:
+            salida.append(f"D2 variable crítica sin declarar · {v}")
+        for f in d3["detalle"]:
+            if f["estado"] != "CONFORME":
+                salida.append(f"D3 {f['estado']} · {f['manifiesto']} :: "
+                              f"{f['tabla']} · declarada={f['declarada']} "
+                              f"real={f.get('real', '—')}")
+        for m in d3["por_manifiesto"]:
+            lineas = m.get("lineas")
+            if isinstance(lineas, dict) and lineas["estado"] == "DESFASADAS":
+                salida.append(f"D3 LÍNEAS_DESFASADAS · {m['manifiesto']} · "
+                              f"declaradas={lineas['declaradas']} "
+                              f"reales={lineas['reales']}")
+    if aplica["A"]:
+        ax = a["axiomas"]
+        for clave, etiqueta in (("prohibidos", "axioma prohibido"),
+                                ("sorry", "sorry"),
+                                ("no_hallados", "declarado no hallado")):
+            for x in ax[clave]:
+                salida.append(f"A {etiqueta} · {x}")
+        for rel in a["modulos"]["deriva"]:
+            salida.append(f"A módulo con deriva · {rel}")
+        for rel in a["modulos"]["ausentes"]:
+            salida.append(f"A módulo ausente · {rel}")
+        for rel in a["artefactos"]["deriva"]:
+            salida.append(f"A artefacto con deriva · {rel}")
+        for rel in a["artefactos"]["ausentes"]:
+            salida.append(f"A artefacto ausente · {rel}")
+    if aplica["K"]:
+        for ley in k["leyes"]:
+            if ley["estado"] in ("DIVERGENTE", "NO_MEDIDO"):
+                salida.append(f"K {ley['estado']} · {ley['arista']} "
+                              f"{ley['ley']} · {ley['objeto']}")
+    return salida[:64]
+
+
 def medir(raiz: Path, odbs: list[Path]) -> dict:
     """Corre las tres aristas y compone el veredicto. No reescribe el sujeto."""
     d = deriva.auditar(raiz, odbs)
@@ -158,6 +209,7 @@ def medir(raiz: Path, odbs: list[Path]) -> dict:
         "criticos": criticos,
         "no_medidos": no_medidos,
         "no_aplica": no_aplica,
+        "hallazgos": _hallazgos(d, a, k, aplica),
         "dictamen": dictamen,
         "rc": rc,
     }

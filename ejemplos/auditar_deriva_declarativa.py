@@ -43,7 +43,21 @@ SISTEMA = frozenset({
     "VIRTUAL_ENV_PROMPT", "GITHUB_ACTIONS", "GITHUB_ENV", "GITHUB_PATH",
     "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "GITHUB_WORKSPACE",
     "RUNNER_OS", "RUNNER_TEMP", "CI",
+    # Variables que inyecta el sistema operativo, no el proyecto: leerlas no
+    # declara configuracion y por tanto no puede ser una deriva documental.
+    # Acto 15 las separo tras medir `agent-browser`: LOCALAPPDATA se contaba
+    # como variable de proyecto en un repositorio ajeno.
+    "LOCALAPPDATA", "APPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMW6432",
+    "COMMONPROGRAMFILES", "SYSTEMDRIVE", "SYSTEMROOT", "WINDIR",
+    "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "COMSPEC", "PATHEXT",
+    "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "COMPUTERNAME",
+    "USERNAME", "USERDOMAIN", "OS",
 })
+
+# Un comentario que nombra la variable en el mismo fichero donde se lee es una
+# forma de documentacion: `create-snapshot.ts` explica que `VERCEL_OIDC_TOKEN`
+# lo inyecta la plataforma. Se exime de critica, no de observacion.
+PREFIJOS_COMENTARIO = ("#", "//", "/*", "*", "<!--")
 
 EXT_FUENTE = (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
               ".go", ".rs", ".rb", ".sh")
@@ -275,7 +289,12 @@ def _claves_plantilla(raiz: Path, rels: list[str]) -> set[str]:
         try:
             for linea in leer(raiz, rel).splitlines():
                 limpia = linea.strip()
-                if not limpia or limpia.startswith("#") or "=" not in limpia:
+                if not limpia or "=" not in limpia:
+                    continue
+                # Una asignacion comentada documenta igual que una activa:
+                # `.env.example` enumera asi las variables opcionales.
+                limpia = limpia.lstrip("#").strip()
+                if not limpia or "=" not in limpia:
                     continue
                 clave = limpia.split("=", 1)[0].strip()
                 if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", clave):
@@ -283,6 +302,62 @@ def _claves_plantilla(raiz: Path, rels: list[str]) -> set[str]:
         except OSError:
             continue
     return claves
+
+
+def _documentadas_en_docs(raiz: Path, tracked: list[str],
+                          sin_reserva: list[str]) -> list[str]:
+    """Variables nombradas en documentacion versionada (README, docs, guias).
+
+    Una variable que el repositorio explica en su documentacion esta declarada,
+    aunque no aparezca en `.env.example`. No es una deriva sino, como mucho,
+    una plantilla incompleta; se registra y no se suspende por ello.
+    """
+    if not sin_reserva:
+        return []
+    encontradas: set[str] = set()
+    pendientes = set(sin_reserva)
+    for rel in tracked:
+        if not rel.lower().endswith((".md", ".mdx", ".rst", ".txt")):
+            continue
+        if not pendientes:
+            break
+        try:
+            texto = leer(raiz, rel)
+        except OSError:
+            continue
+        for nombre in list(pendientes):
+            if nombre in texto:
+                encontradas.add(nombre)
+                pendientes.discard(nombre)
+    return sorted(encontradas)
+
+
+def _documentadas_en_fuente(raiz: Path, lecturas: list[dict],
+                            sin_reserva: list[str]) -> list[str]:
+    """Variables que el propio fichero donde se leen nombra en un comentario."""
+    cache: dict[str, set[str]] = {}
+
+    def nombres(rel: str) -> set[str]:
+        if rel not in cache:
+            conjunto: set[str] = set()
+            try:
+                for linea in leer(raiz, rel).splitlines():
+                    limpia = linea.strip()
+                    if limpia.startswith(PREFIJOS_COMENTARIO):
+                        conjunto.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*",
+                                                   limpia))
+            except OSError:
+                pass
+            cache[rel] = conjunto
+        return cache[rel]
+
+    documentadas = []
+    for nombre in sin_reserva:
+        origenes = {l["origen"].rsplit(":", 1)[0] for l in lecturas
+                    if l["nombre"] == nombre}
+        if origenes and all(nombre in nombres(rel) for rel in origenes):
+            documentadas.append(nombre)
+    return sorted(documentadas)
 
 
 def d2_entorno(raiz: Path, tracked: list[str]) -> dict:
@@ -305,6 +380,10 @@ def d2_entorno(raiz: Path, tracked: list[str]) -> dict:
                     if clave in vistos:
                         continue
                     vistos.add(clave)
+                    # `os.environ["X"] = "1"` escribe, no lee: no declara una
+                    # dependencia de configuracion. Se descarta como lectura.
+                    if re.match(r"\s*=(?!=)", linea[m.end():]):
+                        continue
                     # La reserva se lee en la misma línea. Solo se mira la
                     # siguiente si empieza con el operador, para no atribuir a
                     # una variable el `||` de la de abajo.
@@ -328,9 +407,15 @@ def d2_entorno(raiz: Path, tracked: list[str]) -> dict:
     sin_reserva = sorted(set(sin_plantilla) - set(con_reserva))
     # Sin plantilla versionada no hay contrato declarado contra el que medir:
     # se registra el hueco, pero no se convierte en divergencia crítica.
-    criticas = [] if not plantillas else sin_reserva
+    documentadas = _documentadas_en_fuente(raiz, lecturas, sin_reserva) \
+        if plantillas else []
+    en_docs = _documentadas_en_docs(raiz, tracked, sin_reserva) \
+        if plantillas else []
+    declaradas = set(documentadas) | set(en_docs)
+    criticas = [] if not plantillas else [
+        n for n in sin_reserva if n not in declaradas]
     sin_lector = sorted(claves - set(nombres))
-    return {
+    salida = {
         "plantillas": plantillas,
         "lecturas": len(lecturas),
         "variables": len(nombres),
@@ -342,6 +427,11 @@ def d2_entorno(raiz: Path, tracked: list[str]) -> dict:
         "plantilla_sin_lector": sin_lector,
         "detalle": lecturas,
     }
+    if documentadas:
+        salida["documentadas_en_fuente"] = documentadas
+    if en_docs:
+        salida["documentadas_en_docs"] = en_docs
+    return salida
 
 
 def _texto_blob(raiz: Path, blob: str, odbs: list[Path]) -> tuple[str | None, str | None]:
@@ -593,6 +683,18 @@ def recibo(r: dict) -> dict:
     d1, d2, d3 = r["d1_scripts"], r["d2_entorno"], r["d3_anclas"]
     inicial, final = r["estado_inicial"], r["estado_final"]
     hallazgos = _hallazgos_d1(d1) + _hallazgos_d2(d2) + _hallazgos_d3(d3)
+    d2_recibo = {k: d2[k] for k in ("lecturas", "variables")} | {
+        "plantillas": d2["plantillas"],
+        "plantilladas": d2["plantilladas"],
+        "sin_plantilla": d2["sin_plantilla"],
+        "con_reserva": d2["con_reserva"],
+        "criticas": d2["criticas"],
+        "plantilla_sin_lector": d2["plantilla_sin_lector"],
+    }
+    if d2.get("documentadas_en_fuente"):
+        d2_recibo["documentadas_en_fuente"] = d2["documentadas_en_fuente"]
+    if d2.get("documentadas_en_docs"):
+        d2_recibo["documentadas_en_docs"] = d2["documentadas_en_docs"]
     carga = {
         "esquema": "recibo-deriva-declarativa-v1",
         "sujeto": {
@@ -610,14 +712,7 @@ def recibo(r: dict) -> dict:
             "D1": {k: d1[k] for k in ("referencias", "interior", "contexto",
                                       "sin_objeto", "fuera_de_arbol", "dinamico",
                                       "no_medido")},
-            "D2": {k: d2[k] for k in ("lecturas", "variables")} | {
-                "plantillas": d2["plantillas"],
-                "plantilladas": d2["plantilladas"],
-                "sin_plantilla": d2["sin_plantilla"],
-                "con_reserva": d2["con_reserva"],
-                "criticas": d2["criticas"],
-                "plantilla_sin_lector": d2["plantilla_sin_lector"],
-            },
+            "D2": d2_recibo,
             "D3": {k: d3[k] for k in ("manifiestos", "tablas", "conformes",
                                       "desfasadas", "sin_asignacion",
                                       "duplicadas", "no_medido")},

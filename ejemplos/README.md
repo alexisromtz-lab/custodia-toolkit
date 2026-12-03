@@ -3,10 +3,11 @@
 Cuatro recibos de auditoría **en solo lectura** sobre repositorios ajenos, todos
 del `2026-12-03`, producidos con `custodia-audit`, más el Acto 12 (el patrón de
 esos recibos codificado como falsador), el Acto 13 (recibo canónico del
-detector y auditor de atestaciones Lean 4) y el Acto 14 (leyes de conservación
-algebraica sobre certificados y un recibo unificado de las tres aristas). Cada
-dictamen es la autoridad; este índice solo lo localiza y resume lo que ya está
-medido.
+detector y auditor de atestaciones Lean 4), el Acto 14 (leyes de conservación
+algebraica sobre certificados y un recibo unificado de las tres aristas) y el
+Acto 15 (paquete B2B verificable y composición `recibo-dag/1` de una cartera
+multi-sujeto). Cada dictamen es la autoridad; este índice solo lo localiza y
+resume lo que ya está medido.
 
 Regla de la casa: aquí no hay veredictos nuevos. Si una fila de este índice
 discrepa con su dictamen, manda el dictamen.
@@ -247,6 +248,80 @@ unificado (`APTO`, `NO_APTO`, `INDETERMINADO`, identidad rota e identidad
 intacta). Dos corridas idénticas dan `cmp` byte a byte en el recibo y en el
 dictamen.
 
+### Acto 15 · paquete B2B y cartera multi-sujeto
+
+Un recibo que solo puede leer quien lo emitió no sirve fuera de casa. El Acto 15
+convierte la medición en un **paquete verificable por un tercero**: cinco
+ficheros, cero dependencias, cero red, y un verificador que recalcula todo lo
+que el paquete afirma.
+
+El paquete vive en `ejemplos/paquete_b2b_2026-12-03/`:
+
+| fichero | bytes | función |
+|---|---:|---|
+| `recibo_unificado.json` | `9 284` | agregado canónico de los ocho sujetos |
+| `recibo_compuesto.json` | `23 183` | composición `recibo-dag/1` de la cartera |
+| `verificar_recibo_autonomo.py` | `6 775` | verificador autónomo (solo stdlib) |
+| `DICTAMEN_B2B.md` | `9 235` | dictamen ejecutivo legible |
+| `MANIFIESTO_SHA256.txt` | `353` | integridad de los otros cuatro |
+
+**H15_1 · verificador autónomo.** `ejemplos/plantilla_verificar_recibo_b2b.py`
+tiene `137` líneas (`124` de código), importa solo `hashlib`, `json`, `sys` y
+`pathlib`, y **no** importa `custodia`. Recalcula los digestos de los dos
+recibos, las leyes de arista y de agregación, la conservación de la composición
+y el manifiesto. Su `--self-test` muta **cada byte** de los cinco ficheros
+entregados y exige detección total: en este paquete, `48 830/48 830`
+mutaciones detectadas, `RC 0`. El verificador normal devuelve el veredicto del
+recibo (`RC 1`), y devuelve `RC 3` si el paquete no cierra.
+
+**H15_2 · composición `recibo-dag/1`.** `ejemplos/empaquetar_auditoria_b2b.py`
+mide los sujetos, los ordena por etiqueta —no por el orden de entrada— y
+compone un DAG con nodo `cartera`, ramas por sujeto, página de digestos y
+salida. La agregación es la del recibo unificado: `NO_APTO` domina,
+`INDETERMINADO` sobrevive si no hay `NO_APTO`, y una arista ausente es
+`no_aplica`, nunca un falso `NO_APTO`. El compuesto declara `conservado=false`,
+`sostiene=false`, `veredicto=divergente`, `no_soportadas` con los tres sujetos
+que no están intactos y digesto
+`f57bc2b5e46db31d29b87d90af44257e1128e6576a89b0140acaef56fabcbcee`.
+Su `--self-test` cubre `10/10`: orden independiente byte a byte, propagación de
+los tres veredictos, `no_aplica` explícito y mutación de un byte.
+
+**H15_3 · externos reales, sin falsos positivos.** La cartera incluye tres
+repositorios ajenos medidos en solo lectura:
+
+| sujeto | commit | D | A | K | dictamen |
+|---|---|---:|---:|---:|---|
+| `primer/ace-step-ui` | `a1fdf91829ec` | 1 | — | — | `NO_APTO` |
+| `agent-browser` | `6323df571ffd` | 0 | — | — | `APTO` |
+| `free-claude-code` | `e2fa4b66d944` | 0 | — | — | `APTO` |
+
+`ace-step-ui` es un hallazgo real: `setup.sh:70` ejecuta `npm run migrate`,
+pero `package.json` no declara el script (`D1 SIN_OBJETO`), y cuatro variables
+críticas (`GEMINI_API_KEY`, `PYTHON_PATH`, `WHISPER_CMD`, `WHISPER_PATH`) se
+leen sin declarar. Para llegar a los otros dos sin falsos positivos hubo que
+corregir el auditor D, no el sujeto:
+
+1. `LOCALAPPDATA`, `APPDATA`, `PROGRAMFILES`, `SYSTEMROOT`, `USERPROFILE` y
+   similares son variables de sistema operativo, no configuración del proyecto.
+2. Una variable declarada en una plantilla `.env.*` —incluidas sus líneas
+   comentadas— o en documentación versionada (`.md`, `.mdx`, `.rst`, `.txt`)
+   está declarada; se registra como `documentadas_en_docs`, no como crítica.
+3. `os.environ["X"] = "1"` es una **escritura**, no una lectura: excluir el
+   lado izquierdo retiró el falso positivo `PTB_TIMEDELTA` de
+   `free-claude-code`.
+
+No hay allowlist por vendor: la exención exige evidencia en el propio fuente o
+en su documentación. Así, `VERCEL_OIDC_TOKEN` se exime porque aparece explicado
+en el comentario del mismo fuente, y las `FCC_*` porque están en
+`smoke/README.md`.
+
+**Determinismo y límites.** Dos corridas sobre una copia congelada de la misma
+cartera dan `cmp` byte a byte en los cinco ficheros (`5/5`). Sobre los originales
+la reproducibilidad no se puede prometer: los externos reciben escrituras
+ajenas mientras se mide. Por eso cada ficha declara `sucias` y `h16`, que fijan
+el estado exacto medido; el paquete certifica esa foto, no el futuro del
+repositorio. El `--handoff-check` sigue en `RC 1` (`2/10`) y no se repina.
+
 ## Lo que este índice no dice
 
 - No re-mide los sujetos: los conteos son los de cada dictamen, con su fecha y
@@ -269,6 +344,10 @@ dictamen.
   pines). Un `APTO` ahí significa «lo declarado y lo medido no se contradicen en
   las aristas cubiertas», no «la matemática es correcta». La prueba de campo
   externa (H3) no se hizo: habría exigido red y un tercero.
+- El Acto 15 tampoco re-mide al verificar: el paquete compone recibos ya
+  medidos y prueba que no se contradicen, no que el sujeto sea correcto. La
+  composición `recibo-dag/1` declara su límite dentro del propio documento. Los
+  externos siguen vivos: `sucias` y `h16` fijan la foto, no su porvenir.
 - `verify_all.py --handoff-check` sigue en `RC 1` (`2/10` desfasadas por
   escrituras ajenas). Este índice no repina ese snapshot; los valores de cada
   corrida quedan en `journal/2026-12-03.md`.
