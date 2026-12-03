@@ -109,6 +109,30 @@ del frente: la raíz existe y el auditor no la busca ahí.
 (`T1-F1`…) con preimagen `SIN_PREIMAGEN`. El id es citable solo si `sha256(preimagen)[:16]`
 coincide; sin la preimagen en el índice, **NO_MEDIDO**, no falso.
 
+### H4 cerrado · los 30 ids derivan de sus filas
+
+Medición independiente en solo lectura: se cargaron las `EVIDENCIA_*.json` del frente
+(excluida `EVIDENCIA_PENDIENTES_M7.json`, que es salida del propio M7), se recolectaron las
+15 filas `T*-F*` y se aplicó la receta publicada —`json.dumps(sort_keys=True,
+ensure_ascii=False, separators=(",", ":"))` + `sha256[:16]`— con código propio, sin importar
+el módulo del frente:
+
+```
+filas_unicas_T=15  conflictos_de_id=0
+M7  ok=15 bad=0 ausente=0
+TOP ok=15 bad=0 ausente=0
+TOTAL ok=30 bad=0 ausente=0
+```
+
+Las 15 filas de `PREPRINT_PENDIENTES_M7.md` y las mismas 15 de
+`PREPRINT_TOPOLOGIA_COCIENTE_ARBOLES.md` coinciden con el digesto recalculado:
+`T1-F1 → 143069f1127316fd`, `T2-F1 → 7b1f7a7123428c93`, `T3-F6 → a9533f01f1042787`.
+No hay colisión de id con contenido distinto.
+
+Lo que faltaba no era la preimagen: era que el índice de `citas` no carga preimágenes desde
+las evidencias. El frente ya las publica y derivan. `NO_MEDIDO` era del instrumento, no del
+corpus.
+
 ### H5 · Punteros fantasma: 14 de 148, y solo 4 son deuda
 
 | clase | n | punteros |
@@ -121,6 +145,36 @@ coincide; sin la preimagen en el índice, **NO_MEDIDO**, no falso.
 
 El censo de ODB ajenos que se pasó a `--ajeno` cubrió los 10 frentes y este toolkit, no
 `platino-labs`; de ahí que un script de `platino-labs` cayera en `SIN_OBJETO`.
+
+### H5 resuelto · los 14 punteros, uno a uno
+
+Barrido acotado en solo lectura, podando `Library`, `Google Drive`, `Nube`, `node_modules`,
+`.venv`, `site-packages`, `.git` y `.lake` (las dos búsquedas que se colgaron antes fue por
+los montajes de nube, no por el número de ficheros). Para cada puntero: ruta real, `bytes` y
+`sha256[:16]`. Donde no hay fichero se dice **ausente**, sin inventar ruta.
+
+| puntero | clase | resolución en disco | bytes | `h16` |
+|---|---|---|---|---|
+| `preregistro_100.json` | dataset | `lanzamiento-corpus/posicionamiento-director/` | 30 083 | `ef8d355c82d0f373` |
+| `muestra_100_supresiones.json` | dataset | ídem | 141 646 | `80eac7f6e477f292` |
+| `familias_511.json` | dataset | ídem | 3 002 | `a65970c07e39f5f3` |
+| `FAMILIAS_PLANTILLA_511.md` | dataset | ídem | 17 101 | `aed853275e29558a` |
+| `02_NOTA_MATEMATICA_ZENODO.md` | déficit M5 | `lanzamiento-corpus/investigacion-y-posicionamiento/` | 6 456 | `242f76fd0d216b3a` |
+| `b2b01_posthog_hogvm.json` | funtores | `lanzamiento-corpus/leads-ts-py/recibos_pares_declarados/` | 950 | `a4bef2460eb37e53` |
+| `b2b02_flagsmith_csv.json` | funtores | ídem | 881 | `be3cafc3f666a57e` |
+| `marimo_sse.json` | funtores | ídem | 476 | `0c625bae977fbd2f` |
+| `COMPRADORES_TS_PY_10.md` | funtores | `lanzamiento-corpus/leads-ts-py/` | 18 842 | `413684816e7e9b27` |
+| `LINKEDIN_LISTO_PARA_ENVIAR.md` | funtores | ídem | 23 911 | `4c7bf57497c8fce8` |
+| `verificar_cierre_turno.py` | script ajeno | `platino-labs/tools/` (+ worktrees) | 18 098 | `24a057e4315b752e` |
+| `versioneer.py` | herramienta 3.ª | **ausente en disco**: ninguna copia local | — | — |
+| `_version.py` | herramienta 3.ª | solo copias vendorizadas de terceros (Pillow, litellm, stripe, ray…) | — | — |
+| `.zenodo.json` | espacio ajeno | **clase** con 16 instancias en 16 repos/worktrees | — | — |
+
+Lectura: los 10 punteros con identidad única resuelven a fichero y se pueden verificar por
+contenido; `versioneer.py` y `_version.py` son dependencias de herramienta (no objetos del
+corpus), y `.zenodo.json` no es un fichero, es un nombre repetido en 16 repos. El déficit que
+M5 declaraba (`02_NOTA_MATEMATICA_ZENODO.md` «ausente») está **fuera del repo pero presente
+en la bóveda**: era un puntero relativo más, no un objeto perdido.
 
 ## M3: el hueco del Acto 1 queda cerrado con hechos
 
@@ -288,6 +342,11 @@ SSD externo o a nube. Eso queda fuera de este acto y de este perímetro.
 `0` divergencias. `222` hashes resueltos a archivo. Tras el Acto 3, **la deuda de `algebra-ast`
 se disuelve**: los 4 artefactos existen, sus `sha256` coinciden con los sellos y el verificador
 del frente da `RC 0` (`18/18`) sobre ellos; lo que falta no es el objeto, es su respaldo
-(copia única fuera de todo repositorio). Queda como `NO_MEDIDO` únicamente `30` ids de fila
-`SIN_PREIMAGEN` en automatas. Todo lo demás que parecía fantasma era sub-especificación mía o
-referencia externa, y se dice cuál es cuál.
+(copia única fuera de todo repositorio).
+
+Tras el Acto 6, **no queda ningún `NO_MEDIDO` interno**: los `30` ids de fila de automatas
+derivan de sus 15 filas persistidas (`30/30`), y los 14 punteros de H5 quedan resueltos —10 con
+fichero, `bytes` y `sha256` medidos; 2 como herramientas de terceros sin copia local; y
+`.zenodo.json` como clase con 16 instancias—. Fuera del corpus solo quedan el build de Lean de
+`formalizacion-monotile` (no re-ejecutado para no escribir `.lake/`) y la copia externa del
+respaldo; ninguno es deuda de datos.
