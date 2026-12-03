@@ -200,8 +200,87 @@ Es decir: los tres teoremas no se sostienen sobre un nombre de fichero, se sosti
   respaldo, y se resuelve fuera de este perímetro (o se declara en el handoff como dependencia
   externa, no como faltante).
 
-`h16` de la bóveda (método: `sha256` sobre `relpath\0sha256(contenido)` de los 27 ficheros, en
-orden): `568e1f717ae7f9ca`, medido tras el barrido. Todas las operaciones fueron de lectura.
+`h16` de la bóveda: `568e1f717ae7f9ca` en la medición original; **corregido en el Acto 4**
+(ese número no se reproduce con la receta declarada): `8d466c7b6d719c4b` sobre los 27 ficheros
+de `posicionamiento-director`. Todas las operaciones fueron de lectura.
+
+## Acto 4 · Durabilidad cerrada: respaldo sellado (escritura fuera del perímetro, autorizada)
+
+El dueño autorizó crear `/Users/marlene/respaldos-boveda/` y respaldar allí
+`~/lanzamiento-corpus`. El origen se abrió solo en lectura; la escritura quedó confinada al
+directorio nuevo.
+
+### Corrección de un dato del Acto 3
+
+`568e1f717ae7f9ca` **no se reproduce** con la receta que el Acto 3 declaró
+(`relpath\0sha256(contenido)`). Se probaron **210 variantes** de codificación (prefijo
+relativo/absoluto, separadores `\0 \n \t espacio | :`, digest hex/raw, orden `sorted`/`os.walk`,
+con y sin salto final): ninguna coincide. Los cuatro sellos **sí** coinciden byte a byte, de
+modo que no hubo mutación: el número estaba mal derivado, no el objeto.
+
+Receta canónica desde ahora (separador y orden explícitos, sin ambigüedad):
+
+```bash
+python3 -B -c 'import os,sys,hashlib as h;d=sys.argv[1];rs=sorted(os.path.relpath(os.path.join(r,f),d) for r,_,fs in os.walk(d) for f in fs);print(len(rs),h.sha256(b"".join(r.encode()+b"\0"+h.sha256(open(os.path.join(d,r),"rb").read()).hexdigest().encode()+b"\n" for r in rs)).hexdigest()[:16])' "$D"
+```
+
+| conjunto | ficheros | `h16` |
+|---|---|---|
+| `~/lanzamiento-corpus/posicionamiento-director` (dependencia de `H1`) | 27 | `8d466c7b6d719c4b` |
+| `~/lanzamiento-corpus` (bóveda completa, 13 MB) | 968 | `d9edaf85f1683b1c` |
+
+También se corrige el alcance: la bóveda entera tiene **968** ficheros; los **27** son el
+subconjunto `posicionamiento-director`. El respaldo cubre los 968 y sella aparte los 27.
+
+### Lo que se escribió
+
+| objeto | bytes | `sha256` |
+|---|---|---|
+| `lanzamiento-corpus-2026-12-03.tar.gz` | 2 049 844 | `bee7560c3a1ab077…` |
+| `lanzamiento-corpus-2026-12-03.bundle` | 2 095 603 | `68ab7859ca909834…` |
+| `LEEME_RESTAURACION_2026-12-03.md` | 2 912 | `5d034b1c1286967d…` |
+| `MANIFEST_LANCAMIENTO_CORPUS_2026-12-03.sha256` | 4 149 | `7dbcdc9c9de691a5…` |
+
+El manifiesto tiene **30 líneas**: los 27 ficheros de `posicionamiento-director`, más el
+`.tar.gz`, el `.bundle` y el `LEEME`. Usa rutas relativas a `/Users/marlene`, así que se valida
+con `cd /Users/marlene && sha256sum -c …` → **`RC 0`**. No se incluye a sí mismo (evita la
+autorreferencia): su `sha256` se publica aquí y en la bitácora.
+
+El `.bundle` es un repo git de **un commit** (`6dc579030b49`), 968 ficheros, historia completa,
+`sha1` de git. El `.tar.gz` tiene **1051 entradas** (968 ficheros + 83 directorios).
+
+### Pruebas de restauración, no de listado
+
+| prueba | comando | resultado |
+|---|---|---|
+| manifiesto contra el origen | `sha256sum -c --quiet` | **`RC 0`** · 30/30 |
+| bundle íntegro | `git bundle verify` | **`RC 0`** · *complete history* |
+| tar íntegro | `python3 -m tarfile -t` | **`RC 0`** |
+| restaurar tar | `python3 -m tarfile -e` + `diff -r` | **`RC 0`** · 0 líneas · 968/968 · 0 distintas |
+| restaurar bundle | `git clone` + `diff -r --exclude=.git` | **`RC 0`** · 968/968 · 0 distintas |
+| manifiesto contra el tar restaurado | `sha256sum -c` (27) | **`RC 0`** |
+
+Aviso medido: `/usr/bin/tar` (bsdtar) **extrae** `DUEÑO` como `DUEÑO` (NFD). El contenido es
+idéntico, pero `diff -r` marca dos nombres y un `sha256sum -c` fallaría por ruta. Con
+`python3 -m tarfile -e` la restauración es exacta (`diff -r` `RC 0`). El `.bundle` no tiene ese
+problema. Queda escrito en el `LEEME`.
+
+### Perímetro
+
+| objeto | antes | después |
+|---|---|---|
+| `posicionamiento-director` (27) | `8d466c7b6d719c4b` | `8d466c7b6d719c4b` |
+| `~/lanzamiento-corpus` (968) | `d9edaf85f1683b1c` | `d9edaf85f1683b1c` |
+| `platino-labs` | `b8c71ef76f57` · 25 sucias · `0ee325420600be08` | idéntico |
+| 10 frentes | HEAD y `0` sucias (`e3b0c44298fc1c14`) | idéntico |
+
+`ΔA = 0`. El respaldo **no tocó** el origen: solo lo leyó.
+
+### Límite honesto
+
+El respaldo está en el **mismo disco**. Cubre borrado accidental, edición y corrupción lógica;
+**no** cubre un fallo de disco. Para eso hay que copiar `~/respaldos-boveda/` (4 152 508 B) a un
+SSD externo o a nube. Eso queda fuera de este acto y de este perímetro.
 
 ## Veredicto
 
