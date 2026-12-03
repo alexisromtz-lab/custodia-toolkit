@@ -78,6 +78,10 @@ y esa es precisamente la clase de verde falso que este repositorio prohíbe.
 
 ### H1 · Tres datasets y una fuente declarados por digesto, ausentes del repo (algebra-ast)
 
+> **Resuelto en el Acto 3.** No eran deuda: son una dependencia externa **declarada** y presente
+> en `~/lanzamiento-corpus/posicionamiento-director`. Ver §«Acto 3» más abajo. El texto original
+> se conserva porque describe lo que el barrido intra-repo sí midió.
+
 `PREPRINT_ALGEBRA_PARTICIONES_AST_ES.md` publica una tabla con `sha256` truncado de
 `preregistro_100.json`, `muestra_100_supresiones.json` y `familias_511.json`, y cita
 `FAMILIAS_PLANTILLA_511.md` §5. Los cuatro están ausentes de los 10 frentes, de
@@ -109,7 +113,7 @@ coincide; sin la preimagen en el índice, **NO_MEDIDO**, no falso.
 
 | clase | n | punteros |
 |---|---|---|
-| dataset o fuente declarada y ausente | 4 | `preregistro_100.json`, `muestra_100_supresiones.json`, `familias_511.json`, `FAMILIAS_PLANTILLA_511.md` |
+| dataset o fuente declarada fuera del repo | 4 | `preregistro_100.json`, `muestra_100_supresiones.json`, `familias_511.json`, `FAMILIAS_PLANTILLA_511.md` — existen en la bóveda, ver Acto 3 |
 | déficit auto-declarado por el propio preprint | 1 | `02_NOTA_MATEMATICA_ZENODO.md` (M5 dice «ausente») |
 | mención de herramienta de terceros | 2 | `versioneer.py`, `_version.py` |
 | referencia a otro espacio de trabajo | 6 | los cinco `b2b*`/`marimo*`/`LINKEDIN*` de funtores, más `.zenodo.json` |
@@ -140,10 +144,71 @@ no recibió el certificado ni el preprint, no porque no existan. El Acto 1 midi�
 *recepción*; este acto mide que la fuente está sana y congelada. La re-emisión con raíz nueva
 sigue siendo un acto aparte, ahora con el material localizado y verificado.
 
+## Acto 3 · H1 resuelto: los 4 artefactos existen, sellados, fuera de los repos
+
+Barrido de solo lectura (Opción a). El frente **ya declaraba la ruta**: no estaba escondida, el
+barrido del Acto 2 no la siguió.
+
+- `verificador_algebra_ast.py:62` → `DIR_RECIBOS = "~/lanzamiento-corpus/posicionamiento-director"`
+- `EVIDENCIA_ALGEBRA_AST.json:146` → `"dir": "~/lanzamiento-corpus/posicionamiento-director"`
+- `PREPRINT_ALGEBRA_PARTICIONES_AST_ES.md:369` → receta literal `sha256sum ~/lanzamiento-corpus/…`
+
+### Medición de identidad (contenido, no nombre)
+
+Los tres sellos de 12 caracteres son prefijos de `sha256`; se comparó el digesto completo:
+
+| artefacto | bytes | `sha256` medido | sello contratado | |
+|---|---|---|---|---|
+| `preregistro_100.json` | 30083 | `ef8d355c82d0f373…54efe` | `ef8d355c82d0` | ✅ |
+| `muestra_100_supresiones.json` | 141646 | `80eac7f6e477f292…c86ec` | `80eac7f6e477` | ✅ |
+| `familias_511.json` | 3002 | `a65970c07e39f5f3…7498e` | `a65970c07e39` | ✅ |
+| `FAMILIAS_PLANTILLA_511.md` | 17101 | `aed853275e29558a…54d00` | sin sello (locus §2/§3/§5) | — |
+
+El cuarto no se sella en `EVIDENCIA_ALGEBRA_AST.json`; su función es ser el **locus** que el
+verificador cita, y contiene las tres secciones invocadas (`§2` l.51, `§3` l.67, `§5` l.132).
+Identificarlo por digesto habría sido inventar un sello: no lo hice.
+
+### El objeto se sostiene sobre esos recibos
+
+Ejecutado en `investigacion-algebra-ast`, `PYTHONDONTWRITEBYTECODE=1 python3 -B`, sin escribir:
+
+- `verificador_algebra_ast.py --self-test` → **`RC 0`** · `18/18` filas · A4.1 6/6 · A4.2 8/8 · A4.3 4/4
+- `verificador_algebra_ast.py --verificar EVIDENCIA_ALGEBRA_AST.json` → **`RC 0`** · `18/18`
+
+Es decir: los tres teoremas no se sostienen sobre un nombre de fichero, se sostienen sobre
+**estos bytes**. Si la bóveda se mutara, el frente devolvería `NO_MEDIDO` (`RC 2`), no verde.
+
+### Exhaustividad de la búsqueda
+
+| búsqueda | resultado |
+|---|---|
+| `find /Users/marlene` por los 4 nombres, podando `node_modules`, `.lake`, `.venv`, `venv`, `.git`, `Library`, `.cache`, `.Trash` | **exactamente 4 coincidencias**, las 4 en la bóveda |
+| `git log --all -- <nombre>` en los 10 frentes + `platino-labs` + `custodia-toolkit` | **ninguna**: jamás fueron rastreados |
+| `git ls-files` en los 13 repos | ausentes (ya medido en Acto 2) |
+| 13 bundles locales (`*.bundle`) importados en repos temporales, `ls-tree -r` por cada ref | **ninguno los transporta**. 11 importaron en frío; 2 eran *thin* (`carga-normal-13-commits`, `platino-labs-delta`) y se importaron sobre los prerequisitos de `platino-labs`; tampoco los llevan |
+| ¿la bóveda es un repo? | **no** (`fatal: not a git repository`) |
+
+### Lo que esto cambia, y lo que no
+
+- **No hay artefacto perdido.** H1 no era deuda de datos: era un puntero relativo a un
+  directorio fuera del repo que el propio frente declara tres veces. El Acto 2 lo marcó
+  `SIN_OBJETO` porque `medir_fantasma --raiz` solo mira dentro de la raíz.
+- **Sí hay un riesgo real, distinto:** los cuatro viven en **copia única, sin control de
+  versiones y sin bundle**. La bóveda no tiene `.git`, así que no hay historia ni recuperación
+  ante borrado. Eso es durabilidad, no verificabilidad.
+- El frente **no se toca**: la ruta es su contrato y funciona. La deuda accionable es de
+  respaldo, y se resuelve fuera de este perímetro (o se declara en el handoff como dependencia
+  externa, no como faltante).
+
+`h16` de la bóveda (método: `sha256` sobre `relpath\0sha256(contenido)` de los 27 ficheros, en
+orden): `568e1f717ae7f9ca`, medido tras el barrido. Todas las operaciones fueron de lectura.
+
 ## Veredicto
 
 10/10 frentes con `ΔA = 0` (`h16` y HEAD idénticos antes/después). `392` tokens de cita con
-`0` divergencias. `222` hashes resueltos a archivo. La deuda real se reduce a **cuatro
-artefactos de evidencia de algebra-ast** que el preprint declara y no viajan, más `30` ids de
-fila que no se pueden resolver sin su preimagen. Todo lo demás que parecía fantasma era
-sub-especificación mía o referencia externa, y se dice cuál es cuál.
+`0` divergencias. `222` hashes resueltos a archivo. Tras el Acto 3, **la deuda de `algebra-ast`
+se disuelve**: los 4 artefactos existen, sus `sha256` coinciden con los sellos y el verificador
+del frente da `RC 0` (`18/18`) sobre ellos; lo que falta no es el objeto, es su respaldo
+(copia única fuera de todo repositorio). Queda como `NO_MEDIDO` únicamente `30` ids de fila
+`SIN_PREIMAGEN` en automatas. Todo lo demás que parecía fantasma era sub-especificación mía o
+referencia externa, y se dice cuál es cuál.
