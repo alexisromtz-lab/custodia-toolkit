@@ -912,17 +912,27 @@ coeficientes conocidos y se exigen los `15` subconjuntos, no sólo la unión).
 | `formalizacion-monotile` | `0` | `-35` | `0` | acoplamiento puro de pares |
 | `ace-step-ui` | `0` | `-4` | `0` | un solo par cruza (`documentacion`·`nucleo`) |
 
-**H22_5 · hipótesis de submodularidad, falseada por un sujeto real.** Si `ΔG`
-fuese submodular sobre el retículo de clases, todo `m(S)` de orden `≥ 2` sería
-`≤ 0`. `formalizacion-monotile` y `ace-step-ui` no la falsan; `agent-browser`
-sí: `m(cli_ejemplos, documentacion, nucleo) = +2`. La suma de pares daría
-`κ = −4`, pero el término de tercer orden devuelve `+2` y el total es `−2`.
-Dicho de otro modo: **una auditoría por pares sobreestima el acoplamiento en 2**
-en ese sujeto, porque hay obligaciones que sólo aparecen al separar las tres
-capas a la vez. La sinergia no es un residuo decorativo: es un número entero,
-medible y con signo, que el análisis binario no puede ver. Ésa es la hipótesis
-que el Acto 22 deja abierta y medida: la frontera no es aditiva ni
-necesariamente submodular, y el término de orden superior es su testigo.
+**H22_5 · aditividad de segundo orden y submodularidad, medidas por separado.**
+Dos propiedades distintas, que conviene no confundir:
+
+1. **Aditividad de segundo orden.** `ΔG` es suma de términos de uno y dos
+   conjuntos si y sólo si `m(S) = 0` para todo `|S| ≥ 3`. `agent-browser` la
+   viola: `m(cli_ejemplos, documentacion, nucleo) = +2`. La suma de pares daría
+   `κ = −4`, pero el término de tercer orden devuelve `+2` y el total es `−2`.
+   Es decir, **una auditoría por pares sobreestima el acoplamiento en 2** en ese
+   sujeto: hay obligaciones que sólo aparecen al separar las tres capas a la vez.
+2. **Submodularidad.** El criterio exacto no es el signo de `m(S)`, sino el de
+   los cumulantes `K_ij(R) = Σ_{U⊆R} m(U∪{i,j}) ≤ 0` para todo `R` y todo par
+   `i,j ∉ R` (segundas diferencias). El signo de un coeficiente de orden `≥ 3`
+   no decide: el juego de unanimidad `f(S) = 1[S ≠ ∅]` es submodular y tiene
+   `m(abc) = +1`. Medido sobre los tres paquetes, `agent-browser` viola el
+   criterio con `K = m(cli,documentacion) + m(cli,documentacion,nucleo) =
+   0 + 2 > 0` (dos incumplimientos, con `R = {nucleo}` y `R = {nucleo, pruebas}`);
+   `formalizacion-monotile` y `ace-step-ui` no lo violan (`0` incumplimientos).
+
+La sinergia no es un residuo decorativo: es un entero con signo que el análisis
+binario no puede ver, y el criterio de submodularidad se comprueba sobre
+cumulantes, no sobre el signo de un coeficiente aislado.
 
 **H22_2 · `K8` cierra sin `NO_APLICA`.** Se añaden tres fuentes externas y se
 elimina la última ley no aplicable:
