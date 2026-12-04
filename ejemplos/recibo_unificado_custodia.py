@@ -1639,6 +1639,157 @@ def _bloque_metricas(eps: Fraction, vertices: list, clases: tuple[str, ...],
     }
 
 
+# --------------------------------------------------------------------------
+# H27_1 · dividendos de Harsanyi, espectro por orden y brecha Weber-Nucleo
+# --------------------------------------------------------------------------
+
+CRITERIO_DIVIDENDOS = (
+    "dividendos de Harsanyi por inversion de Mobius sobre 2^N: "
+    "Delta(T) = sum_{R sub T} (-1)^(|T|-|R|) c(R), c(vacio)=0; "
+    "reconstruccion exacta c(S) = sum_{vacio != T sub S} Delta(T); "
+    "Shapley phi_i = sum_{T contiene i} Delta(T)/|T|; "
+    "espectro = suma, peso l1 y rango por orden de interaccion; "
+    "obstruccion exacta = segunda diferencia positiva (delta submodular); "
+    "un dividendo positivo de orden >= 2 no basta para romper submodularidad; "
+    "brecha Weber-Nucleo = exceso maximo de los k! marginales y cuantos "
+    "quedan fuera del nucleo")
+
+
+def _segunda_diferencia(g, r, i: str, j: str) -> int:
+    """`c(R|ij) + c(R) - c(R|i) - c(R|j)`, la obstruccion de segundo orden.
+
+    `δ = max` de esta cantidad sobre todo par `{i,j}` y todo `R` disjunto.
+    `δ <= 0` caracteriza la submodularidad; es el criterio exacto, mas fino
+    que mirar solo los dividendos `Delta({i,j})` (que son el caso `R = ∅`).
+    """
+    rr = tuple(sorted(r))
+    return (g(set(rr) | {i, j}) + g(rr)
+            - g(set(rr) | {i}) - g(set(rr) | {j}))
+
+
+def _bloque_dividendos(deltas: dict[tuple[str, ...], int],
+                       clases: tuple[str, ...],
+                       phi: dict[str, Fraction]) -> dict:
+    """Descomposicion de Harsanyi y brecha dual Weber-Nucleo, exactas.
+
+    Todo es entero salvo la pertenencia a Weber y el exceso, que se publican
+    como `Fraction`. El bloque no postula la equivalencia de Weber: cuenta
+    los `k!` marginales que cumplen `m(S) <= c(S)` y mide el peor exceso.
+    """
+    from itertools import combinations
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    g = _g(deltas)
+    potencia = _potencia(clases)
+    div = descomposicion_mobius(deltas)["mobius"]
+
+    discrepancias = []
+    for sub in potencia:
+        reconstruido = sum(div.get(t, 0) for t in _potencia(sub) if t)
+        if reconstruido != g(sub):
+            discrepancias.append("+".join(sub) if sub else "")
+
+    phi_div = {c: Fraction(0) for c in clases}
+    for t in potencia:
+        if not t:
+            continue
+        valor = div.get(t, 0)
+        for c in t:
+            phi_div[c] += Fraction(valor, len(t))
+    discrepancias_phi = [c for c in clases if phi_div[c] != phi[c]]
+
+    por_orden = []
+    for orden in range(1, k + 1):
+        vals = [div[t] for t in potencia if len(t) == orden]
+        positivos = [v for v in vals if v > 0]
+        negativos = [v for v in vals if v < 0]
+        por_orden.append({
+            "orden": orden,
+            "terminos": len(vals),
+            "suma": sum(vals),
+            "suma_absoluta": sum(abs(v) for v in vals),
+            "positivos": len(positivos),
+            "negativos": len(negativos),
+            "ceros": len(vals) - len(positivos) - len(negativos),
+            "maximo": max(vals),
+            "minimo": min(vals),
+        })
+
+    segundas = []
+    for i, j in combinations(clases, 2):
+        resto = [c for c in clases if c not in (i, j)]
+        for n in range(len(resto) + 1):
+            for r in combinations(resto, n):
+                segundas.append((_segunda_diferencia(g, r, i, j), r, i, j))
+    delta, r_testigo, i_testigo, j_testigo = max(segundas)
+
+    indices = _indices_clases(clases)
+    marginales = _marginales_weber(g, clases)
+    en_nucleo = 0
+    exceso_max = None
+    testigo_exceso = None
+    for marginal in marginales:
+        peor = None
+        peor_sub = ()
+        for sub in potencia:
+            carga = sum((marginal[i] for i in indices.get(sub, ())),
+                        Fraction(0))
+            exceso = carga - g(sub)
+            if peor is None or exceso > peor:
+                peor, peor_sub = exceso, sub
+        assert peor is not None
+        if peor <= 0:
+            en_nucleo += 1
+        if exceso_max is None or peor > exceso_max:
+            exceso_max, testigo_exceso = peor, peor_sub
+
+    positivos_sup = [{"clases": list(t), "orden": len(t),
+                      "valor": div[t]}
+                     for t in potencia
+                     if len(t) >= 2 and div[t] > 0]
+    negativos_sup = [t for t in potencia if len(t) >= 2 and div[t] < 0]
+
+    return {
+        "metodo": "harsanyi-mobius-v1",
+        "criterio": CRITERIO_DIVIDENDOS,
+        "clases": list(clases),
+        "dividendos": [{"clases": list(t), "orden": len(t),
+                        "valor": div[t]} for t in potencia if t],
+        "por_orden": por_orden,
+        "sinergias_submodulares": len(negativos_sup),
+        "coeficientes_positivos_orden_superior": len(positivos_sup),
+        "positivos_orden_superior": positivos_sup,
+        "reconstruccion": {
+            "subconjuntos": len(potencia),
+            "discrepancias": len(discrepancias),
+            "cierra": not discrepancias,
+        },
+        "shapley_dividendos": {
+            "valores": [{"clase": c, "valor": _racional(phi_div[c])}
+                        for c in clases],
+            "discrepancias": len(discrepancias_phi),
+            "cierra": not discrepancias_phi,
+        },
+        "obstruccion_segundo_orden": {
+            "delta_segundo_orden": delta,
+            "testigo_r": list(r_testigo),
+            "testigo_par": [i_testigo, j_testigo],
+            "segundas_positivas": sum(1 for v, _r, _i, _j in segundas
+                                      if v > 0),
+            "submodular": delta <= 0,
+        },
+        "marginales": {
+            "total": len(marginales),
+            "distintos": len({tuple(m) for m in marginales}),
+            "en_nucleo": en_nucleo,
+            "fuera_nucleo": len(marginales) - en_nucleo,
+            "exceso_max": _racional(exceso_max),
+            "testigo_exceso": list(testigo_exceso),
+            "weber_igual_nucleo": en_nucleo == len(marginales),
+        },
+    }
+
+
 def _medir_parte(raiz: Path, clases: tuple[str, ...], clasificador) -> tuple[int, int]:
     """Materializa las clases pedidas y devuelve `(ficheros, ΔG)`."""
     import shutil
@@ -1743,6 +1894,9 @@ def acoplamiento_k(raiz: Path, union: dict,
         # H26_1 · la geometría afín y Weber viajan con el recibo.
         bloque["metricas_nucleo"] = _bloque_metricas(
             eps25, verts25, clases, x_nu, delta_union, deltas)
+        # H27_1 · dividendos de Harsanyi y brecha dual Weber-Núcleo.
+        bloque["dividendos_harsanyi"] = _bloque_dividendos(
+            deltas, clases, phi)
     return bloque
 
 
@@ -2636,6 +2790,14 @@ def _self_test() -> int:
         vol26 = 0
         vol_rac26 = 0
         fallos26 = []
+        fallos27 = []
+        sub27 = 0
+        sub24_27 = 0
+        nosub27 = 0
+        nosub_fuera27 = 0
+        div_pos_sup27 = 0
+        pares_pos27 = 0
+        hist_en27 = {}
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -2743,6 +2905,40 @@ def _self_test() -> int:
                 weber_v26 += met26["weber"]["vertices_en_weber"]
                 if met26["weber"]["marginales"] != 24:
                     fallos26.append((familia, "marginales"))
+                # H27_1 · dividendos de Harsanyi, reconstruccion, Shapley y
+                # equivalencia exacta: los 24 marginales en el nucleo si y
+                # solo si el juego es submodular (delta <= 0).
+                div27 = _bloque_dividendos(juego, clases24, phi24)
+                obs27 = div27["obstruccion_segundo_orden"]
+                sub27b = obs27["submodular"]
+                en27 = div27["marginales"]["en_nucleo"]
+                tot27 = div27["marginales"]["total"]
+                hist_en27[en27] = hist_en27.get(en27, 0) + 1
+                if not (div27["reconstruccion"]["cierra"]
+                        and div27["shapley_dividendos"]["cierra"]):
+                    fallos27.append((familia, "identidad"))
+                if obs27["delta_segundo_orden"] != defecto_submodularidad(
+                        juego, clases24)["defecto_segundo_orden"]:
+                    fallos27.append((familia, "delta"))
+                if (en27 == tot27) != sub27b:
+                    fallos27.append((familia, "equivalencia", en27, sub27b))
+                if (en27 == tot27) != div27["marginales"][
+                        "weber_igual_nucleo"]:
+                    fallos27.append((familia, "weber_igual"))
+                if div27["marginales"]["exceso_max"]["num"] < 0:
+                    fallos27.append((familia, "exceso_negativo"))
+                if sub27b:
+                    sub27 += 1
+                    if en27 == tot27:
+                        sub24_27 += 1
+                else:
+                    nosub27 += 1
+                    if en27 < tot27:
+                        nosub_fuera27 += 1
+                if div27["coeficientes_positivos_orden_superior"] > 0:
+                    div_pos_sup27 += 1
+                if obs27["segundas_positivas"] > 0:
+                    pares_pos27 += 1
         casos.append(("nucleolo_barrido", not fallos24,
                       f"juegos=120 fallos={len(fallos24)} "
                       f"rondas_max={rondas24}", None))
@@ -2756,6 +2952,65 @@ def _self_test() -> int:
                       f"asim>0={asim26} vol>0={vol26} "
                       f"vol_rac={vol_rac26} "
                       f"weber_nu={weber_nu26} weber_v={weber_v26}", None))
+
+        # H27_1 · el criterio exacto no es "todo dividendo positivo de orden
+        # >= 2" sino la segunda diferencia. Se exhibe un juego submodular con
+        # Delta(abc) = +1 y los 6 marginales en el nucleo, y un juego no
+        # submodular con Delta(abc) = +5 y ningun marginal estable.
+        sub_positivo = {
+            ("a",): 0, ("b",): 0, ("c",): 0,
+            ("a", "b"): -1, ("a", "c"): -1, ("b", "c"): -1,
+            ("a", "b", "c"): -2,
+        }
+        phi_sp = _shapley_diferencias(sub_positivo, ("a", "b", "c"))
+        div_sp = _bloque_dividendos(sub_positivo, ("a", "b", "c"), phi_sp)
+        ok_sp = (div_sp["coeficientes_positivos_orden_superior"] == 1
+                 and div_sp["positivos_orden_superior"][0]["clases"]
+                 == ["a", "b", "c"]
+                 and div_sp["positivos_orden_superior"][0]["valor"] == 1
+                 and div_sp["obstruccion_segundo_orden"]["submodular"]
+                 and div_sp["obstruccion_segundo_orden"][
+                     "delta_segundo_orden"] == 0
+                 and div_sp["marginales"]["en_nucleo"] == 6
+                 and div_sp["marginales"]["fuera_nucleo"] == 0
+                 and div_sp["marginales"]["exceso_max"]["num"] == 0
+                 and div_sp["marginales"]["weber_igual_nucleo"]
+                 and div_sp["reconstruccion"]["cierra"]
+                 and div_sp["shapley_dividendos"]["cierra"])
+        casos.append(("harsanyi_submodular_positivo", ok_sp,
+                      f"Delta3={div_sp['positivos_orden_superior']} "
+                      f"en_nucleo={div_sp['marginales']['en_nucleo']}/6 "
+                      f"delta={div_sp['obstruccion_segundo_orden']['delta_segundo_orden']}",
+                      None))
+
+        no_sub = {
+            ("a",): 0, ("b",): 0, ("c",): 0,
+            ("a", "b"): 0, ("a", "c"): 0, ("b", "c"): 0,
+            ("a", "b", "c"): 5,
+        }
+        phi_ns = _shapley_diferencias(no_sub, ("a", "b", "c"))
+        div_ns = _bloque_dividendos(no_sub, ("a", "b", "c"), phi_ns)
+        ok_ns = (not div_ns["obstruccion_segundo_orden"]["submodular"]
+                 and div_ns["obstruccion_segundo_orden"][
+                     "delta_segundo_orden"] == 5
+                 and div_ns["marginales"]["en_nucleo"] == 0
+                 and div_ns["marginales"]["fuera_nucleo"] == 6
+                 and not div_ns["marginales"]["weber_igual_nucleo"]
+                 and div_ns["marginales"]["exceso_max"]["texto"] == "5/1"
+                 and div_ns["reconstruccion"]["cierra"])
+        casos.append(("harsanyi_no_submodular", ok_ns,
+                      f"delta={div_ns['obstruccion_segundo_orden']['delta_segundo_orden']} "
+                      f"en_nucleo={div_ns['marginales']['en_nucleo']}/6 "
+                      f"exceso={div_ns['marginales']['exceso_max']['texto']}",
+                      None))
+
+        casos.append(("dividendos_barrido", not fallos27,
+                      f"juegos=120 fallos={len(fallos27)} "
+                      f"submodulares={sub27} sub_24/24={sub24_27} "
+                      f"no_sub={nosub27} no_sub_fuera={nosub_fuera27} "
+                      f"div_pos_sup={div_pos_sup27} "
+                      f"segundas_pos={pares_pos27} en_nucleo={hist_en27}",
+                      None))
 
         # H25_1 · barrido simetrico: c(S) solo depende de |S|. Cuando τ esta
         # definido y el nucleo no es vacio (ε* <= 0), τ debe coincidir con ν.

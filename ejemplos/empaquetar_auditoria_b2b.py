@@ -641,6 +641,52 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             f"{wb.get('vertices')}",
             "",
         ]
+    dh = ak.get("dividendos_harsanyi") or {}
+    if dh:
+        rc = dh.get("reconstruccion") or {}
+        sd = dh.get("shapley_dividendos") or {}
+        ob = dh.get("obstruccion_segundo_orden") or {}
+        mg = dh.get("marginales") or {}
+        testigo = "+".join(ob.get("testigo_r") or []) or "∅"
+        par = ob.get("testigo_par") or []
+        lineas += [
+            "",
+            "### Dividendos de Harsanyi y brecha dual",
+            "",
+            "Inversión de Möbius sobre `2^N`: `Δ(T) = Σ_{R⊆T}(-1)^{|T|-|R|}c(R)`",
+            "con `c(∅)=0`. El espectro por orden separa lo aditivo (`|T|=1`),",
+            "los pares (`|T|=2`) y la sinergia de orden `≥ 3`. Un dividendo",
+            "positivo de orden alto **no** basta para romper la submodularidad:",
+            "la obstrucción exacta es la segunda diferencia",
+            "`c(R∪{i,j})+c(R)-c(R∪{i})-c(R∪{j}) > 0`. Por Weber–Derks, los `k!`",
+            "marginales caen todos en el núcleo si y solo si el juego es",
+            "submodular.",
+            "",
+            f"- método: `{dh.get('metodo')}` · reconstrucción: "
+            f"{rc.get('subconjuntos')} subconjuntos · "
+            f"{'cierra' if rc.get('cierra') else 'NO cierra'}",
+            f"- Shapley desde dividendos: "
+            f"{'cierra' if sd.get('cierra') else 'NO cierra'} "
+            f"({sd.get('discrepancias')} discrepancias)",
+            f"- δ de segundo orden: {ob.get('delta_segundo_orden')} "
+            f"(testigo `{testigo}` · par `{par[0] if par else '∅'}` · "
+            f"`{par[1] if len(par) > 1 else '∅'}`) · "
+            f"submodular: {'sí' if ob.get('submodular') else 'no'}",
+            f"- marginales en el núcleo: {mg.get('en_nucleo')}/"
+            f"{mg.get('total')} · exceso máximo: "
+            f"{(mg.get('exceso_max') or {}).get('texto', '—')} · "
+            f"sinergias submodulares (Δ<0, |T|≥2): "
+            f"{dh.get('sinergias_submodulares')}",
+            "",
+            "| orden | términos | Σ Δ | Σ |Δ| | Δ>0 | Δ<0 | máx | mín |",
+            "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+        for fila in dh.get("por_orden") or []:
+            lineas.append(
+                f"| {fila['orden']} | {fila['terminos']} | {fila['suma']} | "
+                f"{fila['suma_absoluta']} | {fila['positivos']} | "
+                f"{fila['negativos']} | {fila['maximo']} | "
+                f"{fila['minimo']} |")
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -1515,6 +1561,37 @@ def _self_test() -> int:
         casos.append(("cliente_k_asimetria",
                       _resellar(doc_a, raiz / "cliente-k-asimetria") == 3,
                       "asimetría incoherente -> rc 3"))
+        # --- H27_2 · dividendos de Harsanyi y brecha dual, un canario por
+        # campo exacto: dividendo, delta de segundo orden, marginales en el
+        # nucleo y exceso maximo.
+        doc_d = _copy.deepcopy(res_k["rec"])
+        fila = doc_d["acoplamiento_k"]["dividendos_harsanyi"][
+            "dividendos"][0]
+        fila["valor"] += 1
+        casos.append(("cliente_k_dividendo",
+                      _resellar(doc_d, raiz / "cliente-k-dividendo") == 3,
+                      "dividendo de Harsanyi incoherente -> rc 3"))
+        doc_o = _copy.deepcopy(res_k["rec"])
+        fila = doc_o["acoplamiento_k"]["dividendos_harsanyi"][
+            "obstruccion_segundo_orden"]
+        fila["delta_segundo_orden"] += 1
+        casos.append(("cliente_k_segunda_diferencia",
+                      _resellar(doc_o, raiz / "cliente-k-segunda") == 3,
+                      "delta de segundo orden incoherente -> rc 3"))
+        doc_m = _copy.deepcopy(res_k["rec"])
+        fila = doc_m["acoplamiento_k"]["dividendos_harsanyi"]["marginales"]
+        fila["en_nucleo"] += 1
+        casos.append(("cliente_k_en_nucleo",
+                      _resellar(doc_m, raiz / "cliente-k-en-nucleo") == 3,
+                      "marginales en nucleo incoherentes -> rc 3"))
+        doc_x = _copy.deepcopy(res_k["rec"])
+        fila = doc_x["acoplamiento_k"]["dividendos_harsanyi"]["marginales"][
+            "exceso_max"]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_exceso",
+                      _resellar(doc_x, raiz / "cliente-k-exceso") == 3,
+                      "exceso maximo incoherente -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

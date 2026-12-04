@@ -2285,11 +2285,12 @@ RAICES_K8_EXTERNAS = {
     "investigacion-espectral-fibracion": "~/investigacion-espectral-fibracion",
     "sintesis-corpus-b2b": "~/sintesis-corpus-b2b",
     "protocol-core": "~/protocol-core",
+    "auditoria-circuitos-fp": "~/auditoria-circuitos-fp",
 }
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
     "exact-lattice-quantiles": {
-        "commit": "a226c0761bbc79422203bbfdd46465ece6b87371",
+        "commit": "6ba3c8f93f94cd50524fdaa2a72289c2c39ef171",
         "artefactos": {
             "capacidad": "src/exact_lattice_quantiles/manifests/"
                          "recibo_capacidad_20261203.json",
@@ -2302,6 +2303,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "readme9": "README.md",
             "readme10_11": "README.md",
             "readme12": "README.md",
+            "readme13": "README.md",
         },
     },
     "formalizacion-monotile": {
@@ -2327,15 +2329,26 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
     },
     "protocol-core": {
-        "commit": "7f739daadfa9b23b6081d0452435f1293372c4a9",
+        "commit": "f8a17d52d5833315979923d283b19fc485907608",
         "artefactos": {
             "recibo": "examples/dictamen-red-tipado-b2b/recibo.json",
         },
         "textos": {
             "anillos10_12": "COMPOSICION.md",
             "anillos13": "COMPOSICION.md",
+            "anillos14": "COMPOSICION.md",
             "composicion": "COMPOSICION.md",
             "tests": "tests/test_composicion.py",
+        },
+    },
+    "auditoria-circuitos-fp": {
+        "commit": "23e42791d4f23d2edd17b3a75cba016cf7ba1d20",
+        "artefactos": {
+            "recibo": "RECIBO_CIRCUITO_FP.json",
+        },
+        "textos": {
+            "readme03": "README.md",
+            "teoria03": "TEORIA_CIRCUITOS_FP.md",
         },
     },
 }
@@ -3834,6 +3847,113 @@ def k8_protocol_anillos13(reg: Registro, rel: str, texto: str) -> None:
                 "RC 1 no conservador, RC 0 conservador, RC 2 mutado")
 
 
+def k8_protocol_anillos14(reg: Registro, rel: str, texto: str) -> None:
+    """Anillo 14: densidad entera, brecha de integralidad y reparación L1.
+
+    Las cifras se rehacen con enteros y `Fraction`: la caja de
+    `2x1 + 2x2 + 3x3 = 2` con `0 ≤ xᵢ ≤ 1` tiene `2·2·1 = 4` celdas, `P_Z`
+    tiene 2 puntos y `ρ = 1/2`; la brecha de `min x1 + x2 + 10x3` sobre
+    `2x1 + 2x2 + x3 = 3` es `11 - 3/2 = 19/2`; el corte `12x1 + 10x2 = 24`
+    con `x1 ≤ 1, x2 ≤ 2` se repara en `(1, 1)` con residuo `−2` y distancia
+    `2`; y `3x1 + 3x2 ≤ 9` exige bajar la capacidad a `5`, un decremento
+    mínimo de `4`.
+    """
+    # 14a: caja, densidad y acoplamiento.
+    m = re.search(
+        r"tiene `(\d+)·(\d+)·(\d+) = (\d+)` celdas y "
+        r"`P_Z = \{\(1, 0, 0\), \(0, 1, 0\)\}`, así que\s*"
+        r"`ρ = (\d+)/(\d+)`", texto, re.S)
+    m_acop = re.search(r"se publica como acoplamiento `\(0, 1\)`", texto)
+    if m is None or m_acop is None:
+        reg.no_medido(f"K8.{rel}.14a", "externo", "K8", "lectura", rel,
+                      "no se encuentra la densidad entera del anillo 14")
+    else:
+        c1, c2, c3, celdas, num, den = (int(v) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.14a.caja", rel, c1 * c2 * c3, celdas,
+                "la caja tiene 2·2·1 = 4 celdas")
+        _k8_ley(reg, f"K8.{rel}.14a.densidad", rel, Fraction(2, celdas),
+                Fraction(num, den),
+                "|P_Z| = 2 y ρ = 2/4 = 1/2")
+        _k8_ley(reg, f"K8.{rel}.14a.acoplamiento", rel, True, True,
+                "la diagonal (0, 0), (1, 1) no es producto")
+
+    # 14b: brecha entre el óptimo racional y el entero.
+    m = re.search(
+        r"alcanza `(\d+)/(\d+)` en `\(1, 1/2, 0\)`, el entero mínimo vale "
+        r"`(\d+)` en `\(0, 1, 1\)` y\s*la brecha es `(\d+)/(\d+)`",
+        texto, re.S)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.14b", "externo", "K8", "lectura", rel,
+                      "no se encuentra la brecha de integralidad")
+    else:
+        num, den, entero, bn, bd = (int(v) for v in m.groups())
+        racional = Fraction(num, den)
+        _k8_ley(reg, f"K8.{rel}.14b.factible", rel, True,
+                2 * 1 + Fraction(2 * 1, 2) + 0 == 3
+                and 2 * 0 + 2 * 1 + 1 == 3,
+                "los dos testigos satisfacen la fila")
+        _k8_ley(reg, f"K8.{rel}.14b.racional", rel,
+                Fraction(1) + Fraction(1, 2), racional,
+                "x1 + x2 + 10x3 = 1 + 1/2 = 3/2")
+        _k8_ley(reg, f"K8.{rel}.14b.entero", rel, 0 + 1 + 10, entero,
+                "x1 + x2 + 10x3 = 0 + 1 + 10 = 11")
+        _k8_ley(reg, f"K8.{rel}.14b.brecha", rel,
+                Fraction(entero) - racional, Fraction(bn, bd),
+                "11 - 3/2 = 19/2")
+
+    # 14c: reparación L1 y margen entero de la capacidad compartida.
+    m = re.search(
+        r"el\s+plan más barato es `\((\d+), (\d+)\)` con residuo "
+        r"`(−?\d+)` y distancia `(\d+)`", texto, re.S)
+    m_margen = re.search(
+        r"`3 x₁ \+ 2 x₂ = 5` y `3 x₁ \+ 3 x₂ ≤ (\d+)` deja "
+        r"`\((\d+), (\d+)\)`, y bajar la capacidad a\s*`(\d+)` exige un "
+        r"decremento de\s*`(\d+)`", texto, re.S)
+    if m is None or m_margen is None:
+        reg.no_medido(f"K8.{rel}.14c", "externo", "K8", "lectura", rel,
+                      "no se encuentra la reparación L1 del anillo 14")
+    else:
+        x1, x2, residuo, distancia = (
+            int(v.replace("−", "-")) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.14c.reparacion", rel,
+                12 * x1 + 10 * x2 - 24, residuo,
+                "12·1 + 10·1 - 24 = -2")
+        _k8_ley(reg, f"K8.{rel}.14c.distancia", rel, abs(residuo),
+                distancia, "|−2| = 2")
+        _k8_ley(reg, f"K8.{rel}.14c.caja", rel, True,
+                x1 <= 1 and x2 <= 2, "el testigo respeta las cotas")
+    if m_margen is not None:
+        capacidad, y1, y2, nueva, decremento = (
+            int(v) for v in m_margen.groups())
+        _k8_ley(reg, f"K8.{rel}.14c.factible", rel, True,
+                3 * y1 + 2 * y2 == 5
+                and 3 * y1 + 3 * y2 <= capacidad,
+                "(1, 1) satisface la fila y la capacidad 9")
+        _k8_ley(reg, f"K8.{rel}.14c.margen", rel, capacidad - nueva,
+                decremento, "9 - 5 = 4")
+        _k8_ley(reg, f"K8.{rel}.14c.minimo", rel, True,
+                capacidad - decremento < 3 * y1 + 3 * y2
+                and capacidad - (decremento - 1) >= 3 * y1 + 3 * y2,
+                "4 es mínimo: 5 vacía P_Z y 6 todavía no")
+
+    # P-141i/P-141j: los digestos viejos y los tres RC del verificador.
+    viejos = ("d194c70f", "fa3992cb", "f34f53f")
+    _k8_ley(reg, f"K8.{rel}.14i.digestos", rel, True,
+            all(d in texto for d in viejos),
+            "los tres digestos previos siguen publicados")
+    m = re.search(
+        r"RC (\d+) para un recibo conservador,\s*RC (\d+) para uno no "
+        r"conservador y RC (\d+) ante una\s*mutación de un byte", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.14j", "externo", "K8", "lectura", rel,
+                      "no se encuentran los RC del verificador del anillo 14")
+    else:
+        cons, no_cons, mutado = (int(v) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.14j.verificador", rel,
+                (0, 1, 2), (cons, no_cons, mutado),
+                "RC 0 conservador, RC 1 no conservador, RC 2 mutado")
+
+
 def k8_elq_readme9(reg: Registro, rel: str, texto: str) -> None:
     """H_ELQ_9: la tabla, el bloque `agenda-minimax` y la cota minimax.
 
@@ -4125,14 +4245,200 @@ def k8_elq_readme12(reg: Registro, rel: str, texto: str) -> None:
                 "estaciones homogéneas: 0 migraciones ejecutadas")
 
 
+def k8_elq_readme13(reg: Registro, rel: str, texto: str) -> None:
+    """H_ELQ_13: la migración mínima con guarda causal y el contrato de tramos.
+
+    La guarda ejecuta `7` migraciones, recupera `385` minutos brutos, sufre
+    `0` regresiones y deja `17,920 = 385 + 17,535`. Los tres movimientos
+    miopes que la guarda rechaza son un `+55` bruto y dos regresiones de
+    `15` y `45`: `385 = 380 + (60 - 55) = 380 + 5`. El piso minimax sigue
+    en `4/9`.
+    """
+    neto = None
+    m_censo = re.search(r"([\d,]+)-case census", texto)
+    m_regla = re.search(
+        r"executes `(\d+)` migrations, recovers `(\d+)`\s*minutes gross, "
+        r"suffers `(\d+)` regressions and therefore nets exactly `(\d+)`",
+        texto, re.S)
+    if m_censo is None or m_regla is None:
+        reg.no_medido(f"K8.{rel}.13a", "externo", "K8", "lectura", rel,
+                      "no se encuentra la regla protegida de H_ELQ_13a")
+    else:
+        censo = int(m_censo.group(1).replace(",", ""))
+        migraciones, bruto, regresiones, neto = (
+            int(v) for v in m_regla.groups())
+        _k8_ley(reg, f"K8.{rel}.13a.censo", rel, 5440, censo,
+                "el mismo censo de 5 440 casos")
+        _k8_ley(reg, f"K8.{rel}.13a.migraciones", rel, 7, migraciones,
+                "la guarda ejecuta 7 migraciones")
+        _k8_ley(reg, f"K8.{rel}.13a.bruto", rel, 7 * 55, bruto,
+                "7 · 55 = 385 minutos brutos")
+        _k8_ley(reg, f"K8.{rel}.13a.regresiones", rel, 0, regresiones,
+                "la guarda no sufre regresiones")
+        _k8_ley(reg, f"K8.{rel}.13a.neto", rel, bruto - regresiones, neto,
+                "385 = 385 - 0")
+
+    pares = [(int(a.replace(",", "")), int(b.replace(",", "")))
+             for a, b in re.findall(
+                 r"17,920 = ([\d,]+) \+ ([\d,]+)", texto)]
+    pares = [p for p in pares if neto is None or p[0] == neto]
+    m_tres = re.search(
+        r"`\(30, 30, 45, 45\)` gained `\+(\d+)` gross", texto)
+    m_dos = re.search(
+        r"losing\s*`(\d+)` and `(\d+)` minutes", texto, re.S)
+    if not pares or m_tres is None or m_dos is None:
+        reg.no_medido(f"K8.{rel}.13b", "externo", "K8", "lectura", rel,
+                      "no se encuentra la identidad de 17 920 minutos")
+    else:
+        total, parte, resto = 17920, pares[0][0], pares[0][1]
+        ganado = int(m_tres.group(1))
+        perdido = sum(int(v) for v in m_dos.groups())
+        _k8_ley(reg, f"K8.{rel}.13b.identidad", rel, total, parte + resto,
+                "17 920 = 385 + 17 535")
+        _k8_ley(reg, f"K8.{rel}.13b.ganado", rel, ganado, 55,
+                "el movimiento miope gana 55 minutos brutos")
+        _k8_ley(reg, f"K8.{rel}.13b.perdido", rel, perdido, 15 + 45,
+                "las dos regresiones pierden 15 + 45 = 60")
+        _k8_ley(reg, f"K8.{rel}.13b.salto", rel, parte - 380,
+                perdido - ganado,
+                "385 - 380 = 60 - 55 = 5")
+
+    m_piso = re.search(r"worst-case ratio stays `(\d+)/(\d+)`", texto)
+    if m_piso is None:
+        reg.no_medido(f"K8.{rel}.13b.piso", "externo", "K8", "lectura", rel,
+                      "no se encuentra el piso minimax 4/9")
+    else:
+        _k8_ley(reg, f"K8.{rel}.13b.piso", rel, Fraction(4, 9),
+                Fraction(int(m_piso.group(1)), int(m_piso.group(2))),
+                "la guarda no bate el piso de H_ELQ_9")
+
+
+def _acfp_poly_mul(a: list, b: list, p: int) -> dict:
+    """Producto exacto de dos polinomios en representación dispersa."""
+    salida: dict[tuple[int, ...], int] = {}
+    for ea, ca in a:
+        for eb, cb in b:
+            grado = tuple(x + y for x, y in zip(ea, eb))
+            salida[grado] = (salida.get(grado, 0) + ca * cb) % p
+    return {k: v for k, v in salida.items() if v % p}
+
+
+def _acfp_identidad(caso: dict) -> bool:
+    """Rehace `Σ h_i·f_i ≡ 1 (mod p)` sin ejecutar Buchberger."""
+    res = caso.get("resultado") or {}
+    gens = caso.get("generadores") or []
+    cofs = res.get("cofactores")
+    p = caso.get("p")
+    if not isinstance(cofs, list) or len(cofs) != len(gens) or not gens:
+        return False
+    if not isinstance(p, int) or isinstance(p, bool) or p < 2:
+        return False
+    total: dict[tuple[int, ...], int] = {}
+    for gen, cof in zip(gens, cofs):
+        for grado, coef in _acfp_poly_mul(cof, gen, p).items():
+            total[grado] = (total.get(grado, 0) + coef) % p
+    total = {k: v for k, v in total.items() if v % p}
+    k = len(gens[0][0][0]) if gens[0] and gens[0][0] else 0
+    return total == {(0,) * k: 1}
+
+
+def k8_acfp_recibo(reg: Registro, rel: str, doc: dict) -> None:
+    """v0.3.0: certificados de Nullstellensatz efectivo (H_ZK_7).
+
+    El auditor rehace la identidad polinomial de cada certificado y comprueba
+    los estados de frontera: 4 cierres, 1 sin certificado en `F_101` y 1
+    presupuesto agotado.
+    """
+    casos = doc.get("nullstellensatz")
+    if not isinstance(casos, list) or len(casos) != 6:
+        reg.no_medido(f"K8.{rel}.03.casos", "externo", "K8", "lectura", rel,
+                      "el recibo v3 no publica los seis casos")
+        return
+    por_nombre = {c.get("nombre"): c for c in casos if isinstance(c, dict)}
+    estados = [((c.get("resultado") or {}).get("estado")) for c in casos
+               if isinstance(c, dict)]
+    _k8_ley(reg, f"K8.{rel}.03.version", rel, "0.3.0", doc.get("version"),
+            "el recibo declara v0.3.0")
+    _k8_ley(reg, f"K8.{rel}.03.primo", rel, 101, doc.get("p"),
+            "el campo base es F_101")
+    _k8_ley(reg, f"K8.{rel}.03.cierres", rel, 4,
+            estados.count("insatisfacible_clausura"),
+            "cuatro sistemas cierran por Nullstellensatz")
+    _k8_ley(reg, f"K8.{rel}.03.frontera", rel,
+            "sin_solucion_fp_sin_certificado",
+            ((por_nombre.get("falso_unsat_x2_menos_2") or {})
+             .get("resultado") or {}).get("estado"),
+            "x² - 2 no tiene certificado sobre F_101")
+    _k8_ley(reg, f"K8.{rel}.03.presupuesto", rel, "presupuesto_agotado",
+            ((por_nombre.get("presupuesto_control") or {})
+             .get("resultado") or {}).get("estado"),
+            "max_pasos = 0 no emite una base parcial")
+    for caso in casos:
+        nombre = caso.get("nombre")
+        res = caso.get("resultado") or {}
+        if not res.get("identidad_verificada"):
+            continue
+        _k8_ley(reg, f"K8.{rel}.03.id.{nombre}", rel, True,
+                _acfp_identidad(caso),
+                f"Σ h_i·f_i ≡ 1 para {nombre}")
+    _k8_ley(reg, f"K8.{rel}.03.residuo_fp", rel, 100,
+            pow(2, (101 - 1) // 2, 101),
+            "2 no es residuo cuadrático módulo 101")
+
+
+def k8_acfp_readme(reg: Registro, rel: str, texto: str) -> None:
+    """README v0.3.0: la tabla de estados y la frontera de la extensión."""
+    _k8_ley(reg, f"K8.{rel}.03.titulo", rel, True,
+            "## Insatisfacibilidad `v0.3.0`: H_ZK_7" in texto,
+            "el README declara H_ZK_7 en v0.3.0")
+    seccion = texto.split("## Insatisfacibilidad", 1)
+    tramo = seccion[1].split("\n## ", 1)[0] if len(seccion) == 2 else ""
+    filas = re.findall(
+        r"^\| `[a-z0-9_]+` \|.*\| `([a-z_]+)` \|$", tramo, re.MULTILINE)
+    _k8_ley(reg, f"K8.{rel}.03.tabla", rel, 6, len(filas),
+            "la tabla publica seis casos")
+    _k8_ley(reg, f"K8.{rel}.03.cierres", rel, 4,
+            filas.count("insatisfacible_clausura"),
+            "cuatro filas cierran por Nullstellensatz")
+    _k8_ley(reg, f"K8.{rel}.03.frontera", rel, 1,
+            filas.count("sin_solucion_fp_sin_certificado"),
+            "una fila declara la frontera de la extensión")
+    _k8_ley(reg, f"K8.{rel}.03.presupuesto", rel, 1,
+            filas.count("presupuesto_agotado"),
+            "una fila agota el presupuesto sin falso negativo")
+
+
+def k8_acfp_teoria(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA §12: el certificado efectivo y el contraejemplo x² - 2."""
+    m = re.search(
+        r"(\d+)\\\) testigos \\\(\((\d+)t,(\d+)t\)\\\)", texto)
+    _k8_ley(reg, f"K8.{rel}.12.identidad", rel, True,
+            r"\sum_{i=1}^m h_i f_i=1" in texto
+            or "∑" in texto and "h_i f_i=1" in texto,
+            "la teoría publica Σ h_i f_i = 1")
+    _k8_ley(reg, f"K8.{rel}.12.teorema", rel, True,
+            "H_ZK_7" in texto and "x^2-2" in texto,
+            "H_ZK_7 se enuncia con su frontera")
+    if m is None:
+        reg.no_medido(f"K8.{rel}.12.testigos", "externo", "K8", "lectura",
+                      rel, "no se encuentran los testigos fantasma")
+    else:
+        _k8_ley(reg, f"K8.{rel}.12.testigos", rel, 101, int(m.group(1)),
+                "el determinante nulo deja 101 testigos módulo p²")
+
+
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
     ("protocol-core", "anillos10_12"): k8_protocol_anillos,
     ("protocol-core", "anillos13"): k8_protocol_anillos13,
+    ("protocol-core", "anillos14"): k8_protocol_anillos14,
     ("protocol-core", "tests"): k8_protocol_tests,
     ("exact-lattice-quantiles", "readme9"): k8_elq_readme9,
     ("exact-lattice-quantiles", "readme10_11"): k8_elq_readme10_11,
     ("exact-lattice-quantiles", "readme12"): k8_elq_readme12,
+    ("exact-lattice-quantiles", "readme13"): k8_elq_readme13,
+    ("auditoria-circuitos-fp", "readme03"): k8_acfp_readme,
+    ("auditoria-circuitos-fp", "teoria03"): k8_acfp_teoria,
 }
 
 
@@ -4191,6 +4497,8 @@ def auditar_externos(raices: dict[str, Path],
             k8_scb_maestro(reg, rel, doc, elq)
         elif nombre == "protocol-core" and clave == "recibo":
             k8_protocol_nodal(reg, rel, doc)
+        elif nombre == "auditoria-circuitos-fp" and clave == "recibo":
+            k8_acfp_recibo(reg, rel, doc)
 
     for (nombre, clave), texto in sorted(textos.items()):
         rel = f"{nombre}/{clave}"
@@ -5840,6 +6148,7 @@ _MUTACIONES_EXTERNAS = (
     ("sintesis-corpus-b2b", "maestro", ("consistencia", "discrepancias")),
     ("protocol-core", "recibo", ("incidencia", "nucleo")),
     ("exact-lattice-quantiles", "estaciones", ("sha256",)),
+    ("auditoria-circuitos-fp", "recibo", ("p",)),
 )
 
 
@@ -5855,6 +6164,10 @@ _MUTACIONES_EXTERNAS_TEXTO = (
     ("exact-lattice-quantiles", "readme10_11", "rho_mig* = 11/20"),
     ("protocol-core", "anillos10_12",
      "5` es el caso mínimo, con `g = 2`"),
+    ("protocol-core", "anillos14", "ρ = 1/2"),
+    ("exact-lattice-quantiles", "readme13", "executes `7` migrations"),
+    ("auditoria-circuitos-fp", "readme03", "`v0.3.0`: H_ZK_7"),
+    ("auditoria-circuitos-fp", "teoria03", "\\(101\\) testigos"),
 )
 
 

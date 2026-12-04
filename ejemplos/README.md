@@ -1305,6 +1305,92 @@ sigue `RC 1` (`2/10`: `investigacion-espectral-fibracion` declarado
 declarado `beb9e3a7808c/0` / actual `030702a963dc/7`); es **bloqueo externo**,
 no se repina. `__pycache__` y `*.pyc`: cero.
 
+### Acto 27 · dividendos de Harsanyi, brecha dual Weber–Núcleo y `K8` Anillo 14
+
+**H27_1 · inversión de Möbius y obstrucción de segundo orden.** El reparto de
+Shapley se puede leer sin marginales, invirtiendo la función de conjuntos:
+`Δ(T) = Σ_{R⊆T} (−1)^{|T|−|R|} c(R)` con `c(∅) = 0`, reconstrucción exacta
+`c(S) = Σ_{∅≠T⊆S} Δ(T)` y `φ_i = Σ_{T∋i} Δ(T)/|T|`. El kernel añade
+`dividendos_harsanyi` a `acoplamiento_k`: el espectro por orden (términos, suma,
+suma absoluta, positivos, negativos, ceros, máximo y mínimo), los coeficientes
+positivos de orden `≥ 2` y la reconstrucción sobre los `2^k` subconjuntos.
+
+La corrección que impone la matemática es precisa: `Δ(T) > 0` para `|T| ≥ 2`
+**no** prueba no-submodularidad. La obstrucción exacta es la segunda diferencia
+`δ₂(R; i, j) = c(R∪{i,j}) + c(R) − c(R∪{i}) − c(R∪{j})`, y `δ₂ ≤ 0` sobre todo
+par y todo `R` disjunto caracteriza la submodularidad. El bloque publica
+`delta_segundo_orden`, su testigo `(R; i, j)` y `submodular`. Por Weber–Derks,
+para estos juegos, «los `k!` marginales caen en el núcleo» equivale a
+submodularidad; el barrido lo comprueba, no lo postula.
+
+El banco determinista de `120` juegos cierra con `0` fallos: `60` submodulares
+con `24/24` marginales en el núcleo y `60` no submodulares, todos con algún
+marginal fuera (`0/24` en `50` de ellos); `60` tienen algún dividendo positivo
+de orden `≥ 2` y `60` alguna segunda diferencia positiva. La implicación
+recíproca —dividendo positivo `⟹` no submodular— falla en los `60`
+submodulares con sinergia de orden superior. El contraejemplo mínimo
+submodular tiene `Δ({a,b,c}) = +1` y `6/6` marginales dentro; el no submodular
+tiene `δ₂ = 5`, `0/6` dentro y exceso `5/1`. El self-test del kernel sube a
+`38/38`.
+
+**H27_2 · propagación a los tres paquetes.** `dividendos_harsanyi` viaja dentro
+de `acoplamiento_k` y la plantilla autónoma rehace la inversión de Möbius desde
+`delta_g_subconjuntos`: recalcula dividendos, Shapley por dividendos, espectro,
+segundas diferencias y brecha dual, y rechaza el bloque si un solo racional no
+coincide. Los tres paquetes se regeneraron en sus commits fijados, conservan
+cuatro ficheros, pasan `shasum -a 256 -c` y no tienen rutas absolutas:
+
+| cliente | `δ₂` | submodular | pos. orden ≥ 2 | `φ` (cli, doc, núcleo, pruebas) | en núcleo | exc. máx | digesto | veredicto | `RC` |
+|---|---:|---|---:|---|---:|---:|---|---|---:|
+| `agent-browser` | 2 | no | 1 | `−1/3, −1/3, 2/3, 0` | `16/24` | `2/1` | `571918ce7f738de9` | `APTO` | 0 |
+| `formalizacion-monotile` | 0 | sí | 0 | `−35/2, 11/2, 12, 0` | `24/24` | `0/1` | `0e3fb024bf86ab15` | `APTO_CON_FRONTERA` | 0 |
+| `ace-step-ui` | 0 | sí | 0 | `0, 2, 4, 0` | `24/24` | `0/1` | `7aaa0bb6a95bfe8f` | `NO_APTO` | 1 |
+
+En `agent-browser` la sinergia positiva `Δ({cli, doc, núcleo}) = 2` convive con
+`δ₂ = 2` sobre `R = {núcleo, pruebas}`: el juego no es submodular y `8` de los
+`24` marginales quedan fuera del núcleo, así que el reparto de Shapley no es
+estable. En los otros dos el juego es submodular y los `24` marginales caen
+dentro. La plantilla contra el paquete del Acto 26, que no trae el bloque,
+devuelve `RC 3` por «claves» y «nucleolo: bloques ausentes»; contra los
+paquetes del Acto 27 cierra en `RC 0/0/1`.
+
+**H27_3 · `K8` Anillo 14, `H_ELQ_13` y `auditoria-circuitos-fp v0.3.0`.** Los
+pines suben a `protocol-core f8a17d52`, `exact-lattice-quantiles 6ba3c8f9` y
+se añade `auditoria-circuitos-fp 23e42791`. Las `43` leyes nuevas atan:
+
+- **Anillo 14** (`15`): caja `2·2·1 = 4` con `P_Z = {(1,0,0),(0,1,0)}` y
+  `ρ = 1/2` (acoplamiento `(0,1)`); brecha `3/2` racional en `(1, 1/2, 0)`
+  contra `11` entero en `(0, 1, 1)`, `19/2`; reparación L1 de
+  `12x₁ + 10x₂ = 24` en `(1, 1)` con residuo `−2` y distancia `2`; y
+  `3x₁ + 2x₂ = 5`, `3x₁ + 3x₂ ≤ 9` con `(1, 1)` exige bajar la capacidad a
+  `5`, decremento mínimo `4`.
+- **`H_ELQ_13`** (`10`): `7` migraciones, `385` minutos brutos, `0`
+  regresiones, `17 920 = 385 + 17 535`; el trío miope gana `+55` y pierde
+  `15 + 45 = 60`, de modo que `385 = 380 + 5`; el piso minimax sigue `4/9`.
+- **`auditoria-circuitos-fp v0.3.0`** (`18`): `6` casos, `4`
+  `insatisfacible_clausura`, la frontera `falso_unsat_x2_menos_2` en
+  `sin_solucion_fp_sin_certificado` y `presupuesto_control` en
+  `presupuesto_agotado`; cada identidad `Σ h_i·f_i ≡ 1` se rehace con
+  polinomios dispersos módulo `101`, sin ejecutar Buchberger; `pow(2, 50, 101)
+  = 100` prueba que `x² − 2` no tiene raíz en `F_101` y sí en `F_101²`; y los
+  `101` testigos fantasma `(101t, 101t)` de `x² = 0, y − x = 0` se leen del
+  texto.
+
+Corrida real: `K8 · leyes=292 conformes=292 divergentes=0 no_medidas=0
+no_aplica=0`, `RC 0`; `43` nuevas = `15` de Anillo 14, `10` de `H_ELQ_13` y
+`18` de `v0.3.0`. Canario externo: `22/22` mutantes caen con `RC 1`, el limpio
+queda en `RC 0` y ninguna ley `NO_APLICA`.
+
+**H27_4 · cierre.** Batería: `verify_all --self-test` `24/24`,
+`custodia-audit --self-test` `8/8`, `empaquetar --self-test` `92/92`,
+`recibo_unificado --self-test` `38/38`, `auditar_conservacion --self-test`
+`68/68` y `--externos` `292/292`. Los tres verificadores de paquete dan `RC 0`,
+`RC 0` y `RC 1`, con sus tres digestos. `verify_all --handoff-check` sigue
+`RC 1` (`2/10`: `investigacion-espectral-fibracion` declarado
+`5e038ff92c6e/0` / actual `10ea7aee46a8/0`, y `formalizacion-monotile`
+declarado `beb9e3a7808c/0` / actual `030702a963dc/8`); es **bloqueo externo**,
+no se repina. `__pycache__` y `*.pyc`: cero.
+
 ## Lo que este índice no dice
 
 - No re-mide los sujetos: los conteos son los de cada dictamen, con su fecha y

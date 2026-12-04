@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `b02704e9c1e32a39` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `5da0be2c067b4bb6` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `13a8e50c00b6af43` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `2d44d4e388060a07` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `8e483014fe1c2353` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `404c5ae29de7e7f5` |
 
 - materia medida: 14
 - identidad entre aristas: cierra
@@ -212,6 +212,29 @@ se escribe cuando es racional.
 - asimetría ℓ1 al nucleolo: baricentro 0/1 · centro 0/1 · relativa —
 - Weber: 24 marginales · ν dentro: sí · vértices dentro: 1/1
 
+
+### Dividendos de Harsanyi y brecha dual
+
+Inversión de Möbius sobre `2^N`: `Δ(T) = Σ_{R⊆T}(-1)^{|T|-|R|}c(R)`
+con `c(∅)=0`. El espectro por orden separa lo aditivo (`|T|=1`),
+los pares (`|T|=2`) y la sinergia de orden `≥ 3`. Un dividendo
+positivo de orden alto **no** basta para romper la submodularidad:
+la obstrucción exacta es la segunda diferencia
+`c(R∪{i,j})+c(R)-c(R∪{i})-c(R∪{j}) > 0`. Por Weber–Derks, los `k!`
+marginales caen todos en el núcleo si y solo si el juego es
+submodular.
+
+- método: `harsanyi-mobius-v1` · reconstrucción: 16 subconjuntos · cierra
+- Shapley desde dividendos: cierra (0 discrepancias)
+- δ de segundo orden: 2 (testigo `nucleo+pruebas` · par `cli_ejemplos` · `documentacion`) · submodular: no
+- marginales en el núcleo: 16/24 · exceso máximo: 2/1 · sinergias submodulares (Δ<0, |T|≥2): 2
+
+| orden | términos | Σ Δ | Σ |Δ| | Δ>0 | Δ<0 | máx | mín |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 4 | 2 | 2 | 1 | 0 | 2 | 0 |
+| 2 | 6 | -4 | 4 | 0 | 2 | 0 | -2 |
+| 3 | 4 | 2 | 2 | 1 | 0 | 2 | 0 |
+| 4 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;
 κ = 0 indica que las dos partes se sostienen por separado. El término

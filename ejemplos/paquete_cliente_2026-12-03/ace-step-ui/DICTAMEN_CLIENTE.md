@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 1 | 5 | 0 | `4e583608c421553a` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `c6cfdab808ef56d7` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `cfe1c78a392533d6` |
+| `D` | deriva declarativa | sí | 1 | 5 | 0 | `82aba4cb74bf15e5` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `83bbdfe27a9dde84` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `33d56b3f1097b402` |
 
 - materia medida: 17
 - identidad entre aristas: cierra
@@ -231,6 +231,29 @@ se escribe cuando es racional.
 - asimetría ℓ1 al nucleolo: baricentro 0/1 · centro 0/1 · relativa 0/1
 - Weber: 24 marginales · ν dentro: sí · vértices dentro: 2/2
 
+
+### Dividendos de Harsanyi y brecha dual
+
+Inversión de Möbius sobre `2^N`: `Δ(T) = Σ_{R⊆T}(-1)^{|T|-|R|}c(R)`
+con `c(∅)=0`. El espectro por orden separa lo aditivo (`|T|=1`),
+los pares (`|T|=2`) y la sinergia de orden `≥ 3`. Un dividendo
+positivo de orden alto **no** basta para romper la submodularidad:
+la obstrucción exacta es la segunda diferencia
+`c(R∪{i,j})+c(R)-c(R∪{i})-c(R∪{j}) > 0`. Por Weber–Derks, los `k!`
+marginales caen todos en el núcleo si y solo si el juego es
+submodular.
+
+- método: `harsanyi-mobius-v1` · reconstrucción: 16 subconjuntos · cierra
+- Shapley desde dividendos: cierra (0 discrepancias)
+- δ de segundo orden: 0 (testigo `pruebas` · par `cli_ejemplos` · `nucleo`) · submodular: sí
+- marginales en el núcleo: 24/24 · exceso máximo: 0/1 · sinergias submodulares (Δ<0, |T|≥2): 1
+
+| orden | términos | Σ Δ | Σ |Δ| | Δ>0 | Δ<0 | máx | mín |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 4 | 10 | 10 | 2 | 0 | 6 | 0 |
+| 2 | 6 | -4 | 4 | 0 | 1 | 0 | -4 |
+| 3 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 4 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;
 κ = 0 indica que las dos partes se sostienen por separado. El término

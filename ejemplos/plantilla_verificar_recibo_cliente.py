@@ -688,6 +688,18 @@ CRITERIO_METRICAS = (
     "convexo de los k! vectores marginales, medido y no postulado")
 
 
+CRITERIO_DIVIDENDOS = (
+    "dividendos de Harsanyi por inversion de Mobius sobre 2^N: "
+    "Delta(T) = sum_{R sub T} (-1)^(|T|-|R|) c(R), c(vacio)=0; "
+    "reconstruccion exacta c(S) = sum_{vacio != T sub S} Delta(T); "
+    "Shapley phi_i = sum_{T contiene i} Delta(T)/|T|; "
+    "espectro = suma, peso l1 y rango por orden de interaccion; "
+    "obstruccion exacta = segunda diferencia positiva (delta submodular); "
+    "un dividendo positivo de orden >= 2 no basta para romper submodularidad; "
+    "brecha Weber-Nucleo = exceso maximo de los k! marginales y cuantos "
+    "quedan fuera del nucleo")
+
+
 def _nk_det(matriz: list) -> Fraction:
     """Determinante por eliminación de Gauss sobre `Fraction`, sin `float`."""
     n = len(matriz)
@@ -1107,12 +1119,126 @@ def _nk_metricas(g, clases, x_nu, vertices, eps, delta_union):
     }
 
 
+def _nk_bloque_dividendos(g, clases, phi):
+    """Dividendos de Harsanyi y brecha dual Weber-Nucleo, exactos."""
+    from itertools import combinations
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    pot = _pot(clases)
+    gv = lambda s: g(s)  # noqa: E731
+    mob = _mobius_de({"+".join(t): gv(t) for t in pot if t}, clases)
+    div = {t: mob["+".join(t)] for t in pot if t}
+
+    discrepancias = 0
+    for sub in pot:
+        reconstruido = sum(div.get(t, 0) for t in _pot(sub) if t)
+        if reconstruido != gv(sub):
+            discrepancias += 1
+
+    phi_div = {c: Fraction(0) for c in clases}
+    for t, valor in div.items():
+        for c in t:
+            phi_div[c] += Fraction(valor, len(t))
+    discrepancias_phi = sum(1 for c in clases if phi_div[c] != phi[c])
+
+    por_orden = []
+    for orden in range(1, k + 1):
+        vals = [div[t] for t in pot if len(t) == orden]
+        positivos = [v for v in vals if v > 0]
+        negativos = [v for v in vals if v < 0]
+        por_orden.append({
+            "orden": orden,
+            "terminos": len(vals),
+            "suma": sum(vals),
+            "suma_absoluta": sum(abs(v) for v in vals),
+            "positivos": len(positivos),
+            "negativos": len(negativos),
+            "ceros": len(vals) - len(positivos) - len(negativos),
+            "maximo": max(vals),
+            "minimo": min(vals),
+        })
+
+    segundas = []
+    for i, j in combinations(clases, 2):
+        resto = [c for c in clases if c not in (i, j)]
+        for n in range(len(resto) + 1):
+            for r in combinations(resto, n):
+                valor = (gv(set(r) | {i, j}) + gv(r)
+                         - gv(set(r) | {i}) - gv(set(r) | {j}))
+                segundas.append((valor, r, i, j))
+    delta, r_testigo, i_testigo, j_testigo = max(segundas)
+
+    indices = _nk_indices(clases)
+    marginales = _nk_marginales(gv, clases)
+    en_nucleo = 0
+    exceso_max = None
+    testigo_exceso = None
+    for marginal in marginales:
+        peor = None
+        peor_sub = ()
+        for sub in pot:
+            carga = sum((marginal[i] for i in indices.get(sub, ())),
+                        Fraction(0))
+            exceso = carga - gv(sub)
+            if peor is None or exceso > peor:
+                peor, peor_sub = exceso, sub
+        if peor <= 0:
+            en_nucleo += 1
+        if exceso_max is None or peor > exceso_max:
+            exceso_max, testigo_exceso = peor, peor_sub
+
+    positivos_sup = [{"clases": list(t), "orden": len(t), "valor": div[t]}
+                     for t in pot if len(t) >= 2 and div[t] > 0]
+    negativos_sup = [t for t in pot if len(t) >= 2 and div[t] < 0]
+
+    return {
+        "metodo": "harsanyi-mobius-v1",
+        "criterio": CRITERIO_DIVIDENDOS,
+        "clases": list(clases),
+        "dividendos": [{"clases": list(t), "orden": len(t),
+                        "valor": div[t]} for t in pot if t],
+        "por_orden": por_orden,
+        "sinergias_submodulares": len(negativos_sup),
+        "coeficientes_positivos_orden_superior": len(positivos_sup),
+        "positivos_orden_superior": positivos_sup,
+        "reconstruccion": {
+            "subconjuntos": len(pot),
+            "discrepancias": discrepancias,
+            "cierra": discrepancias == 0,
+        },
+        "shapley_dividendos": {
+            "valores": [{"clase": c, "valor": _nk_rat(phi_div[c])}
+                        for c in clases],
+            "discrepancias": discrepancias_phi,
+            "cierra": discrepancias_phi == 0,
+        },
+        "obstruccion_segundo_orden": {
+            "delta_segundo_orden": delta,
+            "testigo_r": list(r_testigo),
+            "testigo_par": [i_testigo, j_testigo],
+            "segundas_positivas": sum(1 for v, _r, _i, _j in segundas
+                                      if v > 0),
+            "submodular": delta <= 0,
+        },
+        "marginales": {
+            "total": len(marginales),
+            "distintos": len({tuple(m) for m in marginales}),
+            "en_nucleo": en_nucleo,
+            "fuera_nucleo": len(marginales) - en_nucleo,
+            "exceso_max": _nk_rat(exceso_max),
+            "testigo_exceso": list(testigo_exceso),
+            "weber_igual_nucleo": en_nucleo == len(marginales),
+        },
+    }
+
+
 def nucleolo_k(ak, g, clases, phi, e):
     """Rehace el nucleolo y exige que los bloques geometricos coincidan."""
     n = len(clases)
     nombres = ("nucleolo", "epsilon_least_core", "kohlberg",
                "divergencia_shapley_nucleolo", "nucleo_vertices",
-               "intervalos_nucleo", "valor_tau", "metricas_nucleo")
+               "intervalos_nucleo", "valor_tau", "metricas_nucleo",
+               "dividendos_harsanyi")
     if n > 5:
         chk(e, all(ak.get(k) is None for k in nombres),
             "nucleolo: bloque inesperado")
@@ -1142,6 +1268,9 @@ def nucleolo_k(ak, g, clases, phi, e):
     if ak.get("metricas_nucleo") != _nk_metricas(
             g, clases, x, vertices, eps, g(clases)):
         e.append("metricas_nucleo: no coincide")
+    if ak.get("dividendos_harsanyi") != _nk_bloque_dividendos(
+            g, clases, phi):
+        e.append("dividendos_harsanyi: no coincide")
 
 
 def acop_k(c, e):
@@ -1166,7 +1295,8 @@ def acop_k(c, e):
     chk(e, clases == sorted(clases), "acoplamiento_k: orden de clases")
     extra = {"nucleolo", "epsilon_least_core", "kohlberg",
              "divergencia_shapley_nucleolo", "nucleo_vertices",
-             "intervalos_nucleo", "valor_tau", "metricas_nucleo"}
+             "intervalos_nucleo", "valor_tau", "metricas_nucleo",
+             "dividendos_harsanyi"}
     chk(e, set(ak) == claves | (extra if len(clases) <= 5 else set()),
         "acoplamiento_k: claves")
     from itertools import combinations, permutations
