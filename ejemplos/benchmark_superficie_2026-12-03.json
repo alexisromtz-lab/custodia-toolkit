@@ -1,0 +1,106 @@
+{
+  "columnas": [
+    "sujeto",
+    "commit",
+    "archivos",
+    "lineas",
+    "declarada",
+    "sostenida",
+    "delta_g",
+    "cobertura_frac",
+    "estado"
+  ],
+  "esquema": "benchmark-superficie-v1",
+  "fecha": "2026-12-03",
+  "no_monotono": true,
+  "sujetos": [
+    {
+      "archivos": 21,
+      "cobertura_frac": "25/33",
+      "commit": "0af927d24b4f",
+      "declarada": 33,
+      "delta_g": 8,
+      "estado": "NO_APTO",
+      "lineas": 4402,
+      "sostenida": 25,
+      "sujeto": "sintesis-corpus-b2b"
+    },
+    {
+      "archivos": 77,
+      "cobertura_frac": "1/1",
+      "commit": "3293291abc59",
+      "declarada": 139,
+      "delta_g": 0,
+      "estado": "APTO",
+      "lineas": 64641,
+      "sostenida": 139,
+      "sujeto": "formalizacion-monotile"
+    },
+    {
+      "archivos": 350,
+      "cobertura_frac": "1/1",
+      "commit": "6323df571ffd",
+      "declarada": 43,
+      "delta_g": 0,
+      "estado": "APTO",
+      "lineas": 158877,
+      "sostenida": 43,
+      "sujeto": "agent-browser"
+    },
+    {
+      "archivos": 64,
+      "cobertura_frac": "85/89",
+      "commit": "7395faf56473",
+      "declarada": 178,
+      "delta_g": 8,
+      "estado": "APTO",
+      "lineas": 24775,
+      "sostenida": 170,
+      "sujeto": "exact-lattice-quantiles"
+    },
+    {
+      "archivos": 211,
+      "cobertura_frac": "6/7",
+      "commit": "a1fdf91829ec",
+      "declarada": 42,
+      "delta_g": 6,
+      "estado": "NO_APTO",
+      "lineas": 259385,
+      "sostenida": 36,
+      "sujeto": "ace-step-ui"
+    },
+    {
+      "archivos": 178,
+      "cobertura_frac": "122/127",
+      "commit": "da176f06d304",
+      "declarada": 127,
+      "delta_g": 5,
+      "estado": "NO_APTO",
+      "lineas": 53832,
+      "sostenida": 122,
+      "sujeto": "protocol-core"
+    },
+    {
+      "archivos": 78,
+      "cobertura_frac": "165/197",
+      "commit": "da70226c18ab",
+      "declarada": 197,
+      "delta_g": 32,
+      "estado": "APTO",
+      "lineas": 32236,
+      "sostenida": 165,
+      "sujeto": "investigacion-espectral-fibracion"
+    },
+    {
+      "archivos": 327,
+      "cobertura_frac": "1/1",
+      "commit": "e2fa4b66d944",
+      "declarada": 33,
+      "delta_g": 0,
+      "estado": "APTO",
+      "lineas": 70922,
+      "sostenida": 33,
+      "sujeto": "free-claude-code"
+    }
+  ]
+}

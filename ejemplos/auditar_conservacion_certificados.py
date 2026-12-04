@@ -8,7 +8,7 @@ el resumen está *forzado* por las partes. Ese es el invariante que este auditor
 mide, y es independiente del hash: un hash demuestra que el texto no cambió;
 una ley de conservación demuestra que el texto no se contradice.
 
-Cuatro aristas, todas exactas (`int` y `fractions.Fraction`, cero `float`):
+Siete aristas, todas exactas (`int` y `fractions.Fraction`, cero `float`):
 
   K1 · agregación      `resumen.chequeos == Σ teoremas[].chequeos`, etc.
   K2 · homónimos       una clave con parámetros en el nombre (`*_q3_n3`) que
@@ -35,6 +35,17 @@ Cuatro aristas, todas exactas (`int` y `fractions.Fraction`, cero `float`):
                        convencion propia de cada esquema; las identidades se
                        comprueban aparte para que un sello recompuesto no
                        tape una particion rota.
+  K7 · capacidad       `recibo_capacidad.json` se reconstruye desde su propio
+                       `modelo` (ciclos, Apery, capacidad del retículo,
+                       capacidad de la rejilla, minutos muertos y gamma). El
+                       resultado no se declara: se calcula. Un `float`, un
+                       Apery con un hueco de más o una capacidad inventada
+                       divergen aunque el sello se recomponga.
+  K7 · caudal tipado   `recibo-red/1` con `flujo_tipado` se mide por fibra
+                       `(sku, unidad)`: cada partida cierra, las partidas se
+                       agregan al `por_tipo`, y los totales son la suma de las
+                       partidas. Un +5 en `sku-A` no puede compensar un -5 en
+                       `sku-B`: `cierra` exige que *cada* partida cierre.
 
 `cita externa`. Un manifiesto puede anclar tablas de un acta que vive en otro
 repositorio: declara `source.path` y `source.blob`. Si el blob no está en el ODB
@@ -60,6 +71,7 @@ from __future__ import annotations
 import argparse
 import ast
 import hashlib
+import heapq
 import json
 import os
 import re
@@ -80,6 +92,7 @@ VEREDICTOS_BUENOS = frozenset({"OK", "PASA", "APTO", "DEMOSTRADO"})
 HASH_SCOPE = "canonical JSON of this object without the sha256 field"
 RECIBO_VEREDICTO = re.compile(r"^[A-Z][A-Z0-9_]*$")
 FORMATO_RED = "recibo-red/1"
+ALCANCE_CAPACIDAD = "suma no negativa de ciclos"
 ESQUEMA_LAYOUT = "b2b-layout-v1"
 ESQUEMA_MAESTRO = "recibo-maestro-corpus-v2"
 SOSTIENEN_RED = frozenset({"intacta", "reubicada"})
@@ -1357,6 +1370,288 @@ def k6_esquemas(reg: Registro, raiz: Path, tracked: list[str],
             medir(reg, rel, doc)
 
 
+# --------------------------------------------------------------------------
+# K7 · capacidad y caudal tipado
+# --------------------------------------------------------------------------
+
+def _texto_canon(obj: object) -> str:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=True)
+
+
+def _ciclos_capacidad(catalogo: list[int], transicion: int) -> tuple[int, ...]:
+    """`{d + tau}` sin repetidos: el ciclo completo de una reserva."""
+    return tuple(sorted({d + transicion for d in catalogo}))
+
+
+def _apery_capacidad(ciclos: tuple[int, ...]) -> tuple[int | None, ...]:
+    """Menor total alcanzable de cada clase modulo `min(ciclos)`.
+
+    Caminos minimos sobre las `m` clases con pesos enteros; sin tabla de
+    monedas de tamano `W` y sin `float`.
+    """
+    m = min(ciclos)
+    dist: list[int | None] = [None] * m
+    dist[0] = 0
+    cola: list[tuple[int, int]] = [(0, 0)]
+    while cola:
+        d, r = heapq.heappop(cola)
+        if dist[r] != d:
+            continue
+        for a in ciclos:
+            nr, nd = (r + a) % m, d + a
+            if dist[nr] is None or nd < dist[nr]:
+                dist[nr] = nd
+                heapq.heappush(cola, (nd, nr))
+    return tuple(dist)
+
+
+def _cuenta_hasta(ventana: int, apery: tuple[int | None, ...]) -> int:
+    if ventana < 0:
+        return 0
+    m, total = len(apery), 0
+    for r, w in enumerate(apery):
+        if w is None:
+            continue
+        ultimo = ventana - ((ventana - r) % m)
+        if ultimo >= w:
+            total += (ultimo - w) // m + 1
+    return total
+
+
+def _max_hasta(ventana: int, apery: tuple[int | None, ...]) -> int:
+    if ventana < 0:
+        return 0
+    m, mejor = len(apery), 0
+    for r, w in enumerate(apery):
+        if w is None:
+            continue
+        ultimo = ventana - ((ventana - r) % m)
+        if ultimo >= w and ultimo > mejor:
+            mejor = ultimo
+    return mejor
+
+
+def _gamma(ventana: int, apery: tuple[int | None, ...]) -> int:
+    if ventana < 0:
+        return 0
+    return ventana + 1 - _cuenta_hasta(ventana, apery)
+
+
+def _uniforme_hasta(ventana: int, ciclos: tuple[int, ...]) -> tuple[int, int]:
+    mejor, hueco = 0, min(ciclos)
+    for h in sorted(ciclos):
+        valor = (ventana // h) * h
+        if valor > mejor:
+            mejor, hueco = valor, h
+    return mejor, hueco
+
+
+def es_recibo_capacidad(doc: object) -> bool:
+    return (isinstance(doc, dict)
+            and doc.get("hash_scope") == HASH_SCOPE
+            and isinstance(doc.get("modelo"), dict)
+            and isinstance(doc.get("reticulo_acoplado"), dict)
+            and isinstance(doc.get("uniforme"), dict))
+
+
+def k7_capacidad(reg: Registro, rel: str, doc: dict) -> None:
+    """`recibo_capacidad.json`: el modelo reconstruye todas sus cifras."""
+    clase = "capacidad"
+    reg.ley(f"K7.{rel}.exactitud", clase, "K7", "cero_float", rel,
+            f"{rel}#*", 0, _flotantes(doc),
+            nota="la capacidad es entera; un float es una perdida")
+
+    modelo = doc.get("modelo")
+    crudo_catalogo = modelo.get("catalogo") if isinstance(modelo, dict) else None
+    catalogo = ([x for x in crudo_catalogo]
+                if isinstance(crudo_catalogo, list) else [])
+    transicion = _entero(modelo.get("transicion")) if isinstance(modelo, dict) else None
+    ventana = _entero(modelo.get("ventana")) if isinstance(modelo, dict) else None
+    valido = (bool(catalogo)
+              and all(_entero(d) is not None and d > 0 for d in catalogo)
+              and transicion is not None and transicion >= 0
+              and ventana is not None and ventana >= 0)
+    if not valido:
+        reg.no_medido(f"K7.{rel}.modelo", clase, "K7", "modelo", rel,
+                      "catalogo/transicion/ventana no son tres enteros validos")
+        return
+    catalogo = [int(d) for d in catalogo]
+
+    ciclos = _ciclos_capacidad(catalogo, transicion)
+    apery = _apery_capacidad(ciclos)
+    capacidad = _max_hasta(ventana, apery)
+    uniforme, hueco = _uniforme_hasta(ventana, ciclos)
+    recuperado = capacidad - uniforme
+    gamma = _gamma(ventana, apery)
+    cuota = Fraction(recuperado, ventana) if ventana else Fraction(0, 1)
+    cuota_texto = f"{cuota.numerator}/{cuota.denominator}"
+
+    reg.ley(f"K7.{rel}.modelo.catalogo", clase, "K7", "orden", rel,
+            f"{rel}#modelo.catalogo", _texto_canon(sorted(catalogo)),
+            _texto_canon(modelo.get("catalogo")),
+            nota="el recibo publica el catalogo ordenado")
+    reg.ley(f"K7.{rel}.modelo.ciclos", clase, "K7", "ciclos", rel,
+            f"{rel}#modelo.ciclos", _texto_canon(list(ciclos)),
+            _texto_canon(modelo.get("ciclos")),
+            nota="ciclos = {d + transicion} sin repetidos")
+    reg.ley(f"K7.{rel}.modelo.paso_uniforme", clase, "K7", "rejilla", rel,
+            f"{rel}#modelo.paso_uniforme", hueco,
+            modelo.get("paso_uniforme"),
+            nota="el hueco que maximiza la capacidad uniforme")
+
+    acoplado = doc.get("reticulo_acoplado") or {}
+    reg.ley(f"K7.{rel}.acoplado.apery", clase, "K7", "apery", rel,
+            f"{rel}#reticulo_acoplado.apery", _texto_canon(list(apery)),
+            _texto_canon(acoplado.get("apery")),
+            nota="menor total alcanzable por clase modulo min(ciclos)")
+    reg.ley(f"K7.{rel}.acoplado.capacidad", clase, "K7", "capacidad", rel,
+            f"{rel}#reticulo_acoplado.capacidad", capacidad,
+            acoplado.get("capacidad"))
+    reg.ley(f"K7.{rel}.acoplado.muertos", clase, "K7", "resta", rel,
+            f"{rel}#reticulo_acoplado.minutos_muertos", ventana - capacidad,
+            acoplado.get("minutos_muertos"))
+
+    bloque_uniforme = doc.get("uniforme") or {}
+    reg.ley(f"K7.{rel}.uniforme.capacidad", clase, "K7", "capacidad", rel,
+            f"{rel}#uniforme.capacidad", uniforme,
+            bloque_uniforme.get("capacidad"))
+    reg.ley(f"K7.{rel}.uniforme.muertos", clase, "K7", "resta", rel,
+            f"{rel}#uniforme.minutos_muertos", ventana - uniforme,
+            bloque_uniforme.get("minutos_muertos"))
+
+    bloque_recuperado = doc.get("recuperado") or {}
+    reg.ley(f"K7.{rel}.recuperado.minutos", clase, "K7", "resta", rel,
+            f"{rel}#recuperado.minutos", recuperado,
+            bloque_recuperado.get("minutos"))
+    reg.ley(f"K7.{rel}.recuperado.fraccion", clase, "K7", "fraccion", rel,
+            f"{rel}#recuperado.capacidad_recuperada_pct", cuota_texto,
+            bloque_recuperado.get("capacidad_recuperada_pct"),
+            nota=f"{recuperado}/{ventana}")
+    reg.ley(f"K7.{rel}.no_alcanzables", clase, "K7", "gamma", rel,
+            f"{rel}#totales_no_alcanzables", gamma,
+            doc.get("totales_no_alcanzables"),
+            nota=f"ventana+1 - alcanzables = {ventana + 1} - "
+                 f"{_cuenta_hasta(ventana, apery)}")
+    reg.ley(f"K7.{rel}.veredicto", clase, "K7", "veredicto", rel,
+            f"{rel}#veredicto",
+            "RETICULO_DOMINA" if recuperado > 0 else "EMPATE",
+            doc.get("veredicto"))
+    reg.ley(f"K7.{rel}.digest", clase, "K7", "digest_canonico", rel,
+            f"{rel}#sha256", _digesto_sujeto(doc), doc.get("sha256"),
+            nota="sha256(canonico sin sha256, ASCII escapado)")
+
+
+def _normalizar_partidas(partidas: list) -> tuple[list[dict], int]:
+    """Partidas validas normalizadas y cuantas no lo son."""
+    validas: list[dict] = []
+    malas = 0
+    for p in partidas:
+        if not (isinstance(p, dict)
+                and all(isinstance(p.get(k), str) and p[k].strip()
+                        for k in ("etiqueta", "sku", "unidad"))
+                and _entero(p.get("cantidad_declarada")) is not None
+                and _entero(p.get("cantidad_entregada")) is not None):
+            malas += 1
+            continue
+        validas.append({
+            "etiqueta": p["etiqueta"],
+            "sku": p["sku"],
+            "unidad": p["unidad"],
+            "cantidad_declarada": p["cantidad_declarada"],
+            "cantidad_entregada": p["cantidad_entregada"],
+            "delta": p["cantidad_entregada"] - p["cantidad_declarada"],
+        })
+    return validas, malas
+
+
+def _por_tipo(partidas: list[dict]) -> list[dict]:
+    acumulado: dict[tuple[str, str], list[int]] = {}
+    for p in partidas:
+        montos = acumulado.setdefault((p["sku"], p["unidad"]), [0, 0])
+        montos[0] += p["cantidad_declarada"]
+        montos[1] += p["cantidad_entregada"]
+    return [
+        {"sku": sku, "unidad": unidad,
+         "cantidad_declarada": montos[0],
+         "cantidad_entregada": montos[1],
+         "delta_flujo": montos[1] - montos[0],
+         "cierra": montos[1] == montos[0]}
+        for (sku, unidad), montos in sorted(acumulado.items())
+    ]
+
+
+def k7_red_tipado(reg: Registro, rel: str, doc: dict) -> None:
+    """`recibo-red/1` con `flujo_tipado`: cada fibra `(sku, unidad)` cierra."""
+    clase = "red_tipado"
+    flujo = doc.get("flujo_tipado")
+    if not isinstance(flujo, dict):
+        reg.no_medido(f"K7.{rel}.flujo_tipado", clase, "K7", "estructura",
+                      rel, f"{rel}#flujo_tipado ausente")
+        return
+    reg.ley(f"K7.{rel}.exactitud", clase, "K7", "cero_float", rel,
+            f"{rel}#flujo_tipado.*", 0, _flotantes(flujo),
+            nota="las cantidades son enteras; un float es una perdida")
+
+    crudas = flujo.get("partidas")
+    if not isinstance(crudas, list) or not crudas:
+        reg.no_medido(f"K7.{rel}.partidas", clase, "K7", "estructura", rel,
+                      f"{rel}#flujo_tipado.partidas vacio o ausente")
+        return
+    partidas, malas = _normalizar_partidas(crudas)
+    reg.ley(f"K7.{rel}.partidas.estructura", clase, "K7", "estructura", rel,
+            f"{rel}#flujo_tipado.partidas", 0, malas,
+            nota="etiqueta/sku/unidad no vacios y cantidades enteras")
+    if malas:
+        return
+
+    claves = [(p["etiqueta"], p["sku"], p["unidad"]) for p in partidas]
+    reg.ley(f"K7.{rel}.partidas.orden", clase, "K7", "orden", rel,
+            f"{rel}#flujo_tipado.partidas", _texto_canon(sorted(claves)),
+            _texto_canon(claves),
+            nota="orden canonico por (etiqueta, sku, unidad)")
+    reg.ley(f"K7.{rel}.partidas.unicas", clase, "K7", "cardinalidad", rel,
+            f"{rel}#flujo_tipado.partidas", len(set(claves)), len(claves),
+            nota="una partida por (etiqueta, sku, unidad)")
+    unidades: dict[str, set[str]] = {}
+    for p in partidas:
+        unidades.setdefault(p["sku"], set()).add(p["unidad"])
+    mezclados = sum(1 for u in unidades.values() if len(u) > 1)
+    reg.ley(f"K7.{rel}.unidad_por_sku", clase, "K7", "unidad", rel,
+            f"{rel}#flujo_tipado.partidas[*].unidad", 0, mezclados,
+            nota="un SKU no puede aparecer en dos unidades")
+
+    for i, p in enumerate(partidas):
+        etiqueta = f"{p['etiqueta']}/{p['sku']}/{p['unidad']}"
+        reg.ley(f"K7.{rel}.partida.{etiqueta}.delta", clase, "K7", "resta",
+                rel, f"{rel}#flujo_tipado.partidas[{i}].delta",
+                p["delta"], crudas[i].get("delta"),
+                nota="delta = entregada - declarada")
+
+    esperado_tipo = _por_tipo(partidas)
+    declarado_tipo = flujo.get("por_tipo")
+    reg.ley(f"K7.{rel}.por_tipo", clase, "K7", "agregacion", rel,
+            f"{rel}#flujo_tipado.por_tipo", _texto_canon(esperado_tipo),
+            _texto_canon(declarado_tipo),
+            nota="cada fibra (sku, unidad) suma sus partidas")
+
+    declarada = sum(p["cantidad_declarada"] for p in partidas)
+    entregada = sum(p["cantidad_entregada"] for p in partidas)
+    delta = entregada - declarada
+    reg.ley(f"K7.{rel}.total.declarada", clase, "K7", "suma", rel,
+            f"{rel}#flujo_tipado.cantidad_declarada", declarada,
+            flujo.get("cantidad_declarada"))
+    reg.ley(f"K7.{rel}.total.entregada", clase, "K7", "suma", rel,
+            f"{rel}#flujo_tipado.cantidad_entregada", entregada,
+            flujo.get("cantidad_entregada"))
+    reg.ley(f"K7.{rel}.total.delta", clase, "K7", "resta", rel,
+            f"{rel}#flujo_tipado.delta_flujo", delta,
+            flujo.get("delta_flujo"))
+    reg.ley(f"K7.{rel}.total.cierra", clase, "K7", "conjuncion", rel,
+            f"{rel}#flujo_tipado.cierra", all(p["delta"] == 0 for p in partidas),
+            flujo.get("cierra"),
+            nota="cierra exige que cada partida cierre, no que el total lo haga")
+
 
 # --------------------------------------------------------------------------
 # orquestación
@@ -1408,6 +1703,13 @@ def detectar(raiz: Path, tracked: list[str]) -> dict[str, list[str]]:
         clase = _clase_b2b(doc)
         if clase is not None:
             clases.setdefault(clase, []).append(rel)
+    capacidades = []
+    for rel in manifiestos:
+        doc, _ = _leer_json(raiz, rel)
+        if es_recibo_capacidad(doc):
+            capacidades.append(rel)
+    if capacidades:
+        clases["capacidad"] = sorted(capacidades)
     return clases
 
 
@@ -1462,6 +1764,21 @@ def auditar(raiz: Path) -> dict:
     if any(k in clases for k in ("red", "layout", "maestro")):
         k6_esquemas(reg, raiz, tracked, clases)
 
+    # K7 · capacidad y caudal tipado
+    for rel in clases.get("capacidad", []):
+        doc, err = _leer_json(raiz, rel)
+        if doc is None:
+            reg.no_medido(f"K7.{rel}.lectura", "capacidad", "K7", "lectura",
+                          rel, err or "ilegible")
+            continue
+        k7_capacidad(reg, rel, doc)
+    for rel in clases.get("red", []):
+        doc, err = _leer_json(raiz, rel)
+        if not isinstance(doc, dict) or not isinstance(doc.get("flujo_tipado"),
+                                                       dict):
+            continue
+        k7_red_tipado(reg, rel, doc)
+
     criticos = sum(1 for l in reg.leyes if l["estado"] == "DIVERGENTE")
     no_medidos = sum(1 for l in reg.leyes if l["estado"] == "NO_MEDIDO")
     conformes = sum(1 for l in reg.leyes if l["estado"] == "CONFORME")
@@ -1469,7 +1786,7 @@ def auditar(raiz: Path) -> dict:
     rc = 1 if criticos else (2 if no_medidos else 0)
 
     aristas = {}
-    for a in ("K1", "K2", "K3", "K4", "K5", "K6"):
+    for a in ("K1", "K2", "K3", "K4", "K5", "K6", "K7"):
         propias = [l for l in reg.leyes if l["arista"] == a]
         aristas[a] = {
             "leyes": len(propias),
@@ -1521,7 +1838,7 @@ def imprimir(r: dict) -> None:
     print(f"SUJETO {r['raiz']}")
     print(f"HEAD {e['commit']} · arbol={e['arbol']} · sucias={e['sucias']} · h16={e['h16']}")
     print(f"CLASES     · " + ", ".join(f"{k}={v}" for k, v in sorted(r["clases"].items())))
-    for a in ("K1", "K2", "K3", "K4", "K5", "K6"):
+    for a in ("K1", "K2", "K3", "K4", "K5", "K6", "K7"):
         d = r["aristas"][a]
         print(f"{a}         · leyes={d['leyes']} conformes={d['conformes']} "
               f"divergentes={d['divergentes']} no_medidas={d['no_medidas']} "
@@ -1738,6 +2055,109 @@ def _fixture_maestro(base: Path, mutacion: str | None = None) -> None:
         encoding="utf-8")
 
 
+def _fixture_capacidad(base: Path, mutacion: str | None = None) -> None:
+    """Recibo de capacidad minimo: catalogo 30/45/60/90, ventana 475."""
+    catalogo = [30, 45, 60, 90]
+    transicion, ventana = 10, 475
+    ciclos = _ciclos_capacidad(catalogo, transicion)
+    apery = _apery_capacidad(ciclos)
+    capacidad = _max_hasta(ventana, apery)
+    uniforme, hueco = _uniforme_hasta(ventana, ciclos)
+    recuperado = capacidad - uniforme
+    cuota = Fraction(recuperado, ventana) if ventana else Fraction(0, 1)
+    doc = {
+        "hash_scope": HASH_SCOPE,
+        "modelo": {"alcance": ALCANCE_CAPACIDAD,
+                   "catalogo": sorted(catalogo), "ciclos": list(ciclos),
+                   "paso_uniforme": hueco, "transicion": transicion,
+                   "ventana": ventana},
+        "uniforme": {"capacidad": uniforme,
+                     "minutos_muertos": ventana - uniforme},
+        "reticulo_acoplado": {"apery": list(apery), "capacidad": capacidad,
+                              "minutos_muertos": ventana - capacidad},
+        "recuperado": {"capacidad_recuperada_pct":
+                       f"{cuota.numerator}/{cuota.denominator}",
+                       "minutos": recuperado,
+                       "nota": "porcentaje exacto como fraccion num/den"},
+        "totales_no_alcanzables": _gamma(ventana, apery),
+        "veredicto": "RETICULO_DOMINA" if recuperado > 0 else "EMPATE",
+    }
+    if mutacion == "capacidad":
+        doc["reticulo_acoplado"]["capacidad"] += 1
+    if mutacion == "apery":
+        doc["reticulo_acoplado"]["apery"][5] = 126
+    if mutacion == "uniforme":
+        doc["uniforme"]["capacidad"] -= 1
+    if mutacion == "digest":
+        doc["sha256"] = "0" * 64
+    else:
+        doc["sha256"] = _digesto_sujeto(doc)
+    (base / "recibo_capacidad.json").write_text(
+        json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+
+
+def _fixture_red_tipado(base: Path, mutacion: str | None = None) -> None:
+    """Red minima con caudal tipado: dos SKU, una unidad, cierre por fibra."""
+    _fixture_red(base)
+    ruta = base / "recibo.json"
+    doc = json.loads(ruta.read_text(encoding="utf-8"))
+    partidas = [
+        {"etiqueta": "bodega->canal", "sku": "sku-001", "unidad": "pieza",
+         "cantidad_declarada": 35, "cantidad_entregada": 35,
+         "actor_declarante": "bodega", "actor_receptor": "canal"},
+        {"etiqueta": "bodega->canal", "sku": "sku-002", "unidad": "pieza",
+         "cantidad_declarada": 25, "cantidad_entregada": 25,
+         "actor_declarante": "bodega", "actor_receptor": "canal"},
+    ]
+    flujo = {
+        "cantidad_declarada": sum(p["cantidad_declarada"] for p in partidas),
+        "cantidad_entregada": sum(p["cantidad_entregada"] for p in partidas),
+        "delta_flujo": sum(p["cantidad_entregada"] - p["cantidad_declarada"]
+                           for p in partidas),
+        "cierra": all(p["cantidad_entregada"] == p["cantidad_declarada"]
+                      for p in partidas),
+        "partidas": [dict(p, delta=p["cantidad_entregada"]
+                          - p["cantidad_declarada"]) for p in partidas],
+        "por_tipo": _por_tipo(partidas),
+    }
+    if mutacion == "partida":
+        # Se rompe una partida *despues* de calcular el agregado: el total y
+        # `por_tipo` siguen diciendo 35, la partida dice 36.
+        flujo["partidas"][0]["cantidad_entregada"] += 1
+    doc["flujo_tipado"] = flujo
+    cuerpo = {k: v for k, v in doc.items()
+              if k not in ("digest_red", "limite")}
+    doc["digest_red"] = _sha256(_canon(cuerpo))
+    ruta.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+
+
+def _rutas_enteras(obj: object, prefijo: tuple = ()):
+    if isinstance(obj, bool):
+        return
+    if isinstance(obj, int):
+        yield prefijo, obj
+    elif isinstance(obj, dict):
+        for clave in sorted(obj):
+            yield from _rutas_enteras(obj[clave], prefijo + (clave,))
+    elif isinstance(obj, list):
+        for i, valor in enumerate(obj):
+            yield from _rutas_enteras(valor, prefijo + (i,))
+
+
+def _mutar_entero(valor: int) -> int:
+    """Cambia exactamente un digito decimal de `valor`."""
+    texto = str(abs(valor))
+    ultimo = texto[-1]
+    nuevo = "8" if ultimo == "9" else str(int(ultimo) + 1)
+    return int(texto[:-1] + nuevo) * (-1 if valor < 0 else 1)
+
+
+def _asignar(obj: object, camino: tuple, valor: object) -> None:
+    for clave in camino[:-1]:
+        obj = obj[clave]
+    obj[camino[-1]] = valor
+
+
 def _git_init(base: Path) -> None:
     for args in (["init", "-q"], ["config", "user.email", "t@t"],
                  ["config", "user.name", "t"]):
@@ -1814,6 +2234,90 @@ def _self_test() -> int:
         correr("maestro_conforme", _fixture_maestro, 0, "CONFORME")
         correr("maestro_resumen", lambda b: _fixture_maestro(b, "resumen"), 1,
                "DIVERGENTE")
+        # K7: capacidad y caudal tipado se reconstruyen, no se creen.
+        correr("capacidad_conforme", _fixture_capacidad, 0, "CONFORME")
+        correr("capacidad_apery", lambda b: _fixture_capacidad(b, "apery"), 1,
+               "DIVERGENTE")
+        correr("capacidad_capacidad",
+               lambda b: _fixture_capacidad(b, "capacidad"), 1, "DIVERGENTE")
+        correr("capacidad_digest", lambda b: _fixture_capacidad(b, "digest"), 1,
+               "DIVERGENTE")
+        correr("red_tipado_conforme", _fixture_red_tipado, 0, "CONFORME")
+        correr("red_tipado_partida",
+               lambda b: _fixture_red_tipado(b, "partida"), 1, "DIVERGENTE")
+
+        # H20_3 · 100% de mutaciones de un digito en cada hoja entera, sin
+        # re-sellar. El limpio debe dar RC 0 (cero falsos positivos) y cada
+        # mutante RC 1 (cero falsos negativos).
+        fallos_k7: list[str] = []
+        total_k7 = 0
+        for nombre, preparar, campo in (
+                ("cap", _fixture_capacidad, "recibo_capacidad.json"),
+                ("tip", _fixture_red_tipado, "recibo.json")):
+            limpio = raiz / ("k7-limpio-" + nombre)
+            limpio.mkdir()
+            preparar(limpio)
+            _git_init(limpio)
+            if auditar(limpio)["rc"] != 0:
+                fallos_k7.append(f"{nombre}: limpio rc!=0")
+            doc = json.loads((limpio / campo).read_text(encoding="utf-8"))
+            objetivo = doc if nombre == "cap" else doc["flujo_tipado"]
+            for i, (camino, valor) in enumerate(_rutas_enteras(objetivo)):
+                mutado = raiz / f"k7-mut-{nombre}-{i}"
+                shutil.copytree(limpio, mutado)
+                cuerpo = json.loads((mutado / campo).read_text(encoding="utf-8"))
+                raiz_obj = cuerpo if nombre == "cap" else cuerpo["flujo_tipado"]
+                _asignar(raiz_obj, camino, _mutar_entero(valor))
+                (mutado / campo).write_text(
+                    json.dumps(cuerpo, ensure_ascii=False), encoding="utf-8")
+                subprocess.run(["git", "-C", str(mutado), "add", "-A"],
+                               capture_output=True)
+                subprocess.run(["git", "-C", str(mutado), "-c",
+                                "user.email=t@t", "-c", "user.name=t",
+                                "commit", "-qm", "mutacion"],
+                               capture_output=True)
+                total_k7 += 1
+                if auditar(mutado)["rc"] != 1:
+                    fallos_k7.append(f"{nombre}:{camino}")
+        # La fraccion exacta y el sello tambien son hojas de un solo digito.
+        for nombre, preparar, campo, camino in (
+                ("frac", _fixture_capacidad, "recibo_capacidad.json",
+                 ("recuperado", "capacidad_recuperada_pct")),
+                ("sello", _fixture_capacidad, "recibo_capacidad.json",
+                 ("sha256",))):
+            limpio = raiz / ("k7-limpio-" + nombre)
+            limpio.mkdir()
+            preparar(limpio)
+            _git_init(limpio)
+            mutado = raiz / ("k7-mut-" + nombre)
+            shutil.copytree(limpio, mutado)
+            cuerpo = json.loads((mutado / campo).read_text(encoding="utf-8"))
+            viejo = str(cuerpo["recuperado"]["capacidad_recuperada_pct"]) \
+                if nombre == "frac" else cuerpo["sha256"]
+            i = 0
+            digito = viejo[i]
+            nuevo = "8" if digito == "9" else str(int(digito) + 1)
+            texto = viejo[:i] + nuevo + viejo[i + 1:]
+            if nombre == "frac":
+                cuerpo["recuperado"]["capacidad_recuperada_pct"] = texto
+            else:
+                cuerpo["sha256"] = texto
+            (mutado / campo).write_text(
+                json.dumps(cuerpo, ensure_ascii=False), encoding="utf-8")
+            subprocess.run(["git", "-C", str(mutado), "add", "-A"],
+                           capture_output=True)
+            subprocess.run(["git", "-C", str(mutado), "-c",
+                            "user.email=t@t", "-c", "user.name=t",
+                            "commit", "-qm", "mutacion"],
+                           capture_output=True)
+            total_k7 += 1
+            if auditar(mutado)["rc"] != 1:
+                fallos_k7.append(nombre)
+        casos.append(("k7_mutaciones_un_digito",
+                      total_k7 > 0 and not fallos_k7,
+                      f"{total_k7 - len(fallos_k7)}/{total_k7}"
+                      + ("" if not fallos_k7 else " fallos="
+                         + ",".join(fallos_k7[:3]))))
         texto = '{"masa": 2}'
         nuevo, _ = _mutar_un_byte(texto, "red")
         casos.append(("byte_unico", nuevo is not None

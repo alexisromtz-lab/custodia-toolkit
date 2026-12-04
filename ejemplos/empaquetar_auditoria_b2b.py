@@ -1469,6 +1469,93 @@ def _self_test() -> int:
                            "custodia-gate.yml").is_file(),
                       f"rc={res_a['rc']} sarif={res_a['sarif']['resultados']} "
                       f"ci={res_a['ci']['cadena']}"))
+
+        # --- H20_2 · el gate corre aislado, junto al sujeto, sin importar la
+        # cadena desde custodia-toolkit. El workspace es un sujeto completo
+        # con `custodia/` y `.github/` copiados desde `ci/`, tal como los ve
+        # el workflow tras el checkout.
+        aislado = raiz / "gate-aislado"
+        origen_aislado = aislado / "sujeto"
+        origen_aislado.mkdir(parents=True)
+        _preparar_frontera(origen_aislado)
+        emitir_gate_ci(origen_aislado, aislado / "ci")
+
+        def montar_workspace(nombre: str) -> Path:
+            destino = aislado / nombre
+            shutil.copytree(origen_aislado, destino)
+            shutil.copytree(aislado / "ci" / "custodia",
+                            destino / "custodia")
+            shutil.copytree(aislado / "ci" / ".github", destino / ".github")
+            return destino
+
+        entorno_aislado = dict(os.environ)
+        entorno_aislado.pop("PYTHONPATH", None)
+        entorno_aislado["PYTHONPATH"] = ""
+        entorno_aislado["PYTHONDONTWRITEBYTECODE"] = "1"
+
+        def correr_aislado(destino: Path) -> subprocess.CompletedProcess:
+            return subprocess.run(
+                [sys.executable, "-I", "-B",
+                 "custodia/verificar_politica.py",
+                 "--sujeto", ".",
+                 "--politica", "custodia/politica_frontera.json"],
+                cwd=destino, env=entorno_aislado,
+                capture_output=True, text=True)
+
+        intacto = montar_workspace("intacto")
+        verde = correr_aislado(intacto)
+        casos.append(("gate_aislado_verde", verde.returncode == 0
+                      and "GATE VERDE" in verde.stdout,
+                      f"rc={verde.returncode}"))
+
+        workspace_deriva = montar_workspace("deriva")
+        lean = workspace_deriva / "FormalizacionMonotile" / "Hat" / "P0.lean"
+        lean.write_text(lean.read_text(encoding="utf-8")
+                        + "-- deriva real\n", encoding="utf-8")
+        rojo = correr_aislado(workspace_deriva)
+        casos.append(("gate_aislado_deriva",
+                      rojo.returncode == 1 and "GATE_AUDITORIA" in rojo.stdout,
+                      f"rc={rojo.returncode}"))
+
+        umbral = montar_workspace("umbral")
+        ruta_pol = umbral / "custodia" / "politica_frontera.json"
+        pol = json.loads(ruta_pol.read_text(encoding="utf-8"))
+        pol["umbrales"]["delta_g"] = -1
+        cuerpo_pol = {k: v for k, v in pol.items() if k != "digesto"}
+        pol["digesto"]["sha256"] = _sha(_canon(cuerpo_pol))
+        ruta_pol.write_text(_linea(pol), encoding="utf-8")
+        rojo_dg = correr_aislado(umbral)
+        casos.append(("gate_aislado_delta_g",
+                      rojo_dg.returncode == 1
+                      and "GATE_DELTA_G" in rojo_dg.stdout,
+                      f"rc={rojo_dg.returncode}"))
+
+        # La cadena no debe importar un paquete `custodia` del entorno: con
+        # `-I` y cwd en el workspace, `import custodia` no resuelve.
+        importado = subprocess.run(
+            [sys.executable, "-I", "-B", "-c", "import custodia"],
+            cwd=intacto, env=entorno_aislado, capture_output=True, text=True)
+        casos.append(("gate_aislado_sin_paquete",
+                      importado.returncode != 0, "import falla como debe"))
+
+        # H20_1 · benchmark determinista: dos sujetos, misma foto byte a byte
+        # y las nueve columnas prometidas.
+        bench_a = raiz / "bench-a"
+        bench_b = raiz / "bench-b"
+        for destino in (bench_a, bench_b):
+            destino.mkdir()
+            _preparar_frontera(destino)
+        uno = benchmark_superficie([bench_a, bench_b], "2026-12-03")
+        dos = benchmark_superficie([bench_b, bench_a], "2026-12-03")
+        determinista = (_linea(uno) == _linea(dos))
+        columnas = ("sujeto", "commit", "archivos", "lineas", "declarada",
+                    "sostenida", "delta_g", "cobertura_frac", "estado")
+        forma = (len(uno["sujetos"]) == 2
+                 and all(set(f) == set(columnas) and len(f) == len(columnas)
+                         for f in uno["sujetos"]))
+        casos.append(("benchmark_determinista", determinista, "byte a byte"))
+        casos.append(("benchmark_nueve_columnas", forma,
+                      f"filas={len(uno['sujetos'])}"))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
@@ -1623,6 +1710,95 @@ def auditar_trayectoria(ruta: Path, n_commits: int) -> dict:
         "sha256": _sha(_canon(carga)),
     }
     return salida
+
+
+ESQUEMA_BENCHMARK = "benchmark-superficie-v1"
+
+
+def _lineas_de(base: Path) -> int:
+    """Lineas fisicas del arbol materializado, sin `.git` ni enlaces."""
+    total = 0
+    for ruta in sorted(base.rglob("*")):
+        if not ruta.is_file() or ruta.is_symlink():
+            continue
+        if ".git" in ruta.relative_to(base).parts:
+            continue
+        datos = ruta.read_bytes()
+        if datos:
+            total += datos.count(b"\n") + (0 if datos.endswith(b"\n") else 1)
+    return total
+
+
+def _etiqueta_unica(nombre: str, vistos: dict[str, int]) -> str:
+    vistos[nombre] = vistos.get(nombre, 0) + 1
+    if vistos[nombre] == 1:
+        return nombre
+    return f"{nombre}~{vistos[nombre]}"
+
+
+def benchmark_superficie(sujetos: list[Path], fecha: str) -> dict:
+    """Mide HEAD de cada sujeto y tabula tamano frente a `ΔG`.
+
+    La tabla demuestra o refuta la monotonia: si el tamano gobernara la
+    frontera, el sujeto mas grande tendria el `ΔG` mayor. Cada fila es
+    `(sujeto, commit, archivos, lineas, S_decl, S_sost, ΔG, cobertura_frac,
+    estado)`. Los sujetos se leen con `git archive HEAD`, de modo que un arbol
+    sucio no cambia la foto; el orden es canonico por commit y etiqueta.
+    """
+    if not sujetos:
+        raise ValueError("--benchmark-superficie exige al menos un --sujeto")
+    raiz_copias = Path(tempfile.gettempdir()) / "custodia-benchmark"
+    if raiz_copias.exists():
+        shutil.rmtree(raiz_copias)
+    filas: list[dict] = []
+    vistos: dict[str, int] = {}
+    try:
+        for ruta in sujetos:
+            raiz = ruta.expanduser().resolve()
+            head = _git_det(raiz, ["rev-parse", "HEAD"])
+            if head.returncode != 0:
+                raise ValueError(f"sin HEAD legible: {raiz}")
+            commit = head.stdout.decode().strip()
+            base = raiz_copias / commit[:12]
+            _materializar(raiz, commit, base)
+            archivos = len(_lineas_ficheros(base))
+            lineas = _lineas_de(base)
+            m = unificado.medir(base, [], origen={
+                "raiz": raiz, "commit": commit,
+                "arbol": _arbol_de(raiz, commit)})
+            sup = m["superficie_frontera"]
+            filas.append({
+                "sujeto": _etiqueta_unica(raiz.name, vistos),
+                "commit": commit[:12],
+                "archivos": archivos,
+                "lineas": lineas,
+                "declarada": sup["declarada"],
+                "sostenida": sup["sostenida"],
+                "delta_g": sup["brecha_delta_g"],
+                "cobertura_frac": sup["cobertura_frac"],
+                "estado": m["dictamen"],
+            })
+            shutil.rmtree(base, ignore_errors=True)
+    finally:
+        shutil.rmtree(raiz_copias, ignore_errors=True)
+    filas.sort(key=lambda f: (f["commit"], f["sujeto"]))
+    no_monotono = any(a["lineas"] > b["lineas"]
+                      and a["delta_g"] < b["delta_g"]
+                      for a in filas for b in filas)
+    return {
+        "esquema": ESQUEMA_BENCHMARK,
+        "fecha": fecha,
+        "sujetos": filas,
+        "no_monotono": no_monotono,
+        "columnas": ["sujeto", "commit", "archivos", "lineas", "declarada",
+                     "sostenida", "delta_g", "cobertura_frac", "estado"],
+    }
+
+
+def _lineas_ficheros(base: Path) -> list[Path]:
+    return [ruta for ruta in base.rglob("*")
+            if ruta.is_file() and not ruta.is_symlink()
+            and ".git" not in ruta.relative_to(base).parts]
 
 
 ESQUEMA_POLITICA = "politica-frontera-v1"
@@ -1926,6 +2102,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="emite workflow + politica de frontera para RUTA")
     p.add_argument("--diagnostico-completo", metavar="RUTA", default=None,
                    help="emite cliente/ + diagnostico.sarif + ci/ para RUTA")
+    p.add_argument("--benchmark-superficie", metavar="RUTA.json", default=None,
+                   help="tabula HEAD de los --sujeto: tamano frente a ΔG")
     p.add_argument("--alcance", default=None,
                    help="nota de alcance para el dictamen")
     p.add_argument("--self-test", action="store_true", help="canarios sinteticos")
@@ -1933,6 +2111,34 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.self_test:
         return _self_test()
+
+    if args.benchmark_superficie:
+        if (args.sujeto_unico or args.emitir_gate_ci or args.comparar_recibos
+                or args.auditar_trayectoria or args.sarif
+                or args.diagnostico_completo):
+            p.error("--benchmark-superficie solo se combina con --sujeto")
+        if not args.sujeto:
+            p.error("--benchmark-superficie exige al menos un --sujeto")
+        try:
+            bench = benchmark_superficie(
+                [Path(s) for s in args.sujeto], args.fecha)
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 3
+        destino = Path(args.benchmark_superficie).expanduser()
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        texto = json.dumps(bench, sort_keys=True, indent=2,
+                           ensure_ascii=False) + "\n"
+        destino.write_text(texto, encoding="utf-8")
+        print(f"BENCHMARK SUPERFICIE {destino.resolve()}")
+        print(f"  sujetos={len(bench['sujetos'])} "
+              f"no_monotono={bench['no_monotono']}")
+        for f in bench["sujetos"]:
+            print(f"  {f['sujeto']:<29} {f['commit']} "
+                  f"arch={f['archivos']:<5} lin={f['lineas']:<7} "
+                  f"ΔG={f['delta_g']:<4} cob={f['cobertura_frac']:<7} "
+                  f"{f['estado']}")
+        return 0
 
     if args.diagnostico_completo:
         if (args.sujeto or args.sujeto_unico or args.emitir_gate_ci

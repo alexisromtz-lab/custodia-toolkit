@@ -11,7 +11,9 @@ frontera axiomática declarada) y el Acto 17 (superficie de frontera `ΔG`,
 comparador de progresión entre fotos y ficha de superficie en el dictamen de
 cliente), el Acto 18 (trayectoria de commits, recibos autocontenidos `K5` y gate
 de CI) y el Acto 19 (calibración estructural de `D1`/`D2`/`D3`, leyes `K6` para
-los esquemas B2B y diagnóstico completo en una orden). Cada dictamen es la
+los esquemas B2B y diagnóstico completo en una orden), y el Acto 20 (benchmark
+de tamaño frente a `ΔG`, gate `ci/` ejecutado aislado y leyes `K7` de capacidad
+y caudal tipado). Cada dictamen es la
 autoridad; este índice solo lo localiza y resume lo que ya está medido.
 
 Regla de la casa: aquí no hay veredictos nuevos. Si una fila de este índice
@@ -683,6 +685,60 @@ canarios nuevos de contexto, SARIF y diagnóstico: determinismo byte a byte,
 `RC 1` (`2/10`: espectral y monotile, con escrituras ajenas); no se repina.
 `__pycache__ = 0`, temporales borrados y `git status` limpio tras el commit.
 
+### Acto 20 · el tamaño no gobierna la frontera
+
+El Acto 20 pone a prueba una intuición cómoda: que un repositorio más grande
+declara más obligaciones y, por tanto, tiene más frontera. La intuición es
+falsa. El benchmark mide el `HEAD` de ocho sujetos con `git archive` y tabula
+`(sujeto, commit, archivos, lineas, S_decl, S_sost, ΔG, cobertura_frac,
+estado)`. Dos corridas sobre los mismos `HEAD` dan el mismo fichero byte a byte
+(`cmp`) y el documento no cita rutas absolutas.
+
+| sujeto | commit | líneas | `S_decl` | `S_sost` | `ΔG` | cobertura | estado |
+|---|---|---:|---:|---:|---:|---|---|
+| `ace-step-ui` | `a1fdf91829ec` | 259 385 | 42 | 36 | 6 | `6/7` | `NO_APTO` |
+| `agent-browser` | `6323df571ffd` | 158 877 | 43 | 43 | 0 | `1/1` | `APTO` |
+| `free-claude-code` | `e2fa4b66d944` | 70 922 | 33 | 33 | 0 | `1/1` | `APTO` |
+| `formalizacion-monotile` | `3293291abc59` | 64 641 | 139 | 139 | 0 | `1/1` | `APTO` |
+| `protocol-core` | `da176f06d304` | 53 832 | 127 | 122 | 5 | `122/127` | `NO_APTO` |
+| `investigacion-espectral-fibracion` | `da70226c18ab` | 32 236 | 197 | 165 | 32 | `165/197` | `APTO` |
+| `exact-lattice-quantiles` | `7395faf56473` | 24 775 | 178 | 170 | 8 | `85/89` | `APTO` |
+| `sintesis-corpus-b2b` | `0af927d24b4f` | 4 402 | 33 | 25 | 8 | `25/33` | `NO_APTO` |
+
+`sintesis-corpus-b2b` tiene `4 402` líneas y `ΔG = 8`; `free-claude-code` tiene
+`70 922` y `ΔG = 0`. El sujeto más grande, `ace-step-ui`, tiene menos brecha
+(`6`) que el sexto (`32`). La foto está en
+`ejemplos/benchmark_superficie_2026-12-03.json` y se reproduce con
+`--benchmark-superficie SALIDA --sujeto R…`.
+
+**Gate aislado.** El `--self-test` de `empaquetar_b2b` copia `ci/custodia/` y
+`ci/.github/` junto a un sujeto temporal, ejecuta
+`python -I -B custodia/verificar_politica.py --sujeto .` con `cwd` en el
+workspace y `PYTHONPATH` vacío, y exige cuatro cosas: árbol íntegro `RC 0` con
+`GATE VERDE`; una línea añadida a `P0.lean` `RC 1` con `GATE_AUDITORIA`; una
+política re-sellada con `umbrales.delta_g = -1` `RC 1` con `GATE_DELTA_G`; y que
+`import custodia` falle, para probar que la cadena no depende del paquete del
+auditor.
+
+**`K7` · capacidad y caudal tipado.** El recibo de capacidad se reconstruye
+desde su `modelo` con `int` y `Fraction`: ciclos, `Apery` por Dijkstra sobre
+residuos, capacidad máxima de la ventana, rejilla uniforme, minutos muertos y
+`gamma`. El caudal de `recibo-red/1` se mide por fibra `(sku, unidad)`: cada
+partida cierra y un `+5` en un SKU no compensa un `-5` en otro. Medición real en
+`HEAD` (ambos árboles estaban sucios): `exact-lattice-quantiles` `7395faf56473`
+cierra `14/14` leyes `K7` con `RC 0`; `protocol-core` `da176f06d304` cierra
+`26/26` con `RC 0`. Los canarios de un dígito sin re-sellar dan `RC 1`:
+capacidad `+1` → `2` leyes divergentes; `sha256` mutado → `1`; partida `+1` →
+`5`. El `--self-test` barre cada hoja entera de las fixtures y detecta `42/42`
+mutaciones con cero falsos positivos.
+
+**Cierre.** `empaquetar_auditoria_b2b.py --self-test` `RC 0` (`69/69`),
+`auditar_conservacion_certificados.py --self-test` `RC 0` (`29/29`),
+`recibo_unificado_custodia.py` `RC 0` (`8/8`), `auditar_atestacion_lean.py`
+`RC 0` (`4/4`), `verify_all.py --self-test` `RC 0` (`24/24`) y
+`custodia-audit --self-test` `RC 0` (`8/8`). `verify_all --handoff-check` sigue
+`RC 1` (`2/10`, escrituras ajenas); no se repina.
+
 ## Lo que este índice no dice
 
 - No re-mide los sujetos: los conteos son los de cada dictamen, con su fecha y
@@ -732,6 +788,14 @@ canarios nuevos de contexto, SARIF y diagnóstico: determinismo byte a byte,
   teoremas: un axioma declarado sigue siendo deuda, y un `RC 1` por `ΔG` pide
   revisión, no certifica un fallo. `protocol-core` se movió durante la sesión;
   la foto es la de `0bdada1f`.
+- El Acto 20 mide **superficie contra tamaño**, no las dos cosas a la vez: el
+  benchmark congela el `HEAD` de cada sujeto en una fecha y no prueba que el
+  `ΔG` se mantenga; `no_monotono` es una propiedad de esa foto, no una ley. El
+  gate aislado re-sella la política del caso `delta_g` para probar que el umbral
+  se aplica, así que no demuestra detección de una política manipulada. `K7`
+  reconstruye cifras declaradas, no valida que el modelo de capacidad sea el
+  adecuado para el negocio; una capacidad aritméticamente coherente puede
+  seguir siendo una mala decisión.
 - `verify_all.py --handoff-check` sigue en `RC 1` (`2/10` desfasadas por
   escrituras ajenas). Este índice no repina ese snapshot; los valores de cada
   corrida quedan en `journal/2026-12-03.md`.
