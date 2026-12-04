@@ -1,0 +1,36 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "policies": [
+    { "action": "tool.use", "resource": "edit:/Users/marlene/platino-labs", "effect": "deny" },
+    { "action": "tool.use", "resource": "edit:/Users/marlene/platino-labs/*", "effect": "deny" },
+    { "action": "tool.use", "resource": "edit:/Users/marlene/plan-ingresos-30d", "effect": "deny" },
+    { "action": "tool.use", "resource": "edit:/Users/marlene/plan-ingresos-30d/*", "effect": "deny" }
+  ],
+  "references": {
+    "platino-labs": {
+      "path": "~/platino-labs",
+      "description": "Perímetro sellado b8c71ef7 con 25 sucias previas; solo lectura, jamás escribir",
+      "hidden": true
+    },
+    "plan-ingresos-30d": {
+      "path": "~/plan-ingresos-30d",
+      "description": "11/11 hashes en MANIFIESTO.sha256; solo lectura",
+      "hidden": true
+    },
+    "exact-lattice-quantiles": {
+      "path": "~/exact-lattice-quantiles",
+      "description": "Fuente de K8: recibos de capacidad y estaciones; leer por commit con git show",
+      "hidden": true
+    },
+    "investigacion-espectral-fibracion": {
+      "path": "~/investigacion-espectral-fibracion",
+      "description": "Fuente de K8: EVIDENCIA_M9 y cadena de refinamiento; leer por commit",
+      "hidden": true
+    },
+    "sintesis-corpus-b2b": {
+      "path": "~/sintesis-corpus-b2b",
+      "description": "Fuente de K8: RECIBO_MAESTRO_CORPUS y sus 15 reglas; leer por commit",
+      "hidden": true
+    }
+  }
+}

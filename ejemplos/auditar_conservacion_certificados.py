@@ -8,7 +8,7 @@ el resumen está *forzado* por las partes. Ese es el invariante que este auditor
 mide, y es independiente del hash: un hash demuestra que el texto no cambió;
 una ley de conservación demuestra que el texto no se contradice.
 
-Siete aristas, todas exactas (`int` y `fractions.Fraction`, cero `float`):
+Ocho aristas, todas exactas (`int` y `fractions.Fraction`, cero `float`):
 
   K1 · agregación      `resumen.chequeos == Σ teoremas[].chequeos`, etc.
   K2 · homónimos       una clave con parámetros en el nombre (`*_q3_n3`) que
@@ -46,6 +46,22 @@ Siete aristas, todas exactas (`int` y `fractions.Fraction`, cero `float`):
                        agregan al `por_tipo`, y los totales son la suma de las
                        partidas. Un +5 en `sku-A` no puede compensar un -5 en
                        `sku-B`: `cierra` exige que *cada* partida cierre.
+  K8 · lecturas        `H_ELQ_6` (estaciones heterogeneas) y `H13` (parche de
+                       77 fichas): el recibo heterogeneo no puede declarar una
+                       ganancia del optimo sobre la regla miope, ni un rescate
+                       negativo, ni una agenda que no quepa; el barrido contra
+                       el oraculo no puede declarar discrepancias; y el layout
+                       sellado no puede diferir de la geometria que lo sostiene
+                       (`LAYOUT_*.json`): misma `caso`, mismos poligonos, mismo
+                       `n`, `vertices` y `escala`, con aridad uniforme.
+                       Con `--externos`, K8 se mide además sobre los artefactos
+                       fijados por commit en `exact-lattice-quantiles`,
+                       `investigacion-espectral-fibracion` y
+                       `sintesis-corpus-b2b`: se leen del ODB con `git show`,
+                       sin checkout ni red, y se contrastan contra la aritmética
+                       que declaran (ventana, capacidades, cadena M9.3, reglas
+                       del corpus). Una identidad sin artefacto commiteado se
+                       registra `NO_APLICA`; no se finge medida.
 
 `cita externa`. Un manifiesto puede anclar tablas de un acta que vive en otro
 repositorio: declara `source.path` y `source.blob`. Si el blob no está en el ODB
@@ -78,6 +94,7 @@ import re
 import subprocess
 import sys
 from fractions import Fraction
+from math import comb
 from pathlib import Path
 
 ESQUEMA = "recibo-conservacion-certificados-v1"
@@ -97,6 +114,8 @@ ESQUEMA_LAYOUT = "b2b-layout-v1"
 ESQUEMA_MAESTRO = "recibo-maestro-corpus-v2"
 SOSTIENEN_RED = frozenset({"intacta", "reubicada"})
 ESTADOS_MAESTRO = frozenset({"SELLADO", "SELLADO_METADATA", "EN_CURSO"})
+CLASE_HETEROGENEO = "heterogeneo"
+CLASE_BARRIDO = "hetero_sweep"
 
 
 class ErrorSujeto(Exception):
@@ -1654,6 +1673,1064 @@ def k7_red_tipado(reg: Registro, rel: str, doc: dict) -> None:
 
 
 # --------------------------------------------------------------------------
+# K8 · lecturas heterogeneas (H_ELQ_6) y layout H13
+# --------------------------------------------------------------------------
+
+def es_recibo_heterogeneo(doc: object) -> bool:
+    """Recibo autocontenido de `H_ELQ_6`: modelo de estaciones y cotas leidas."""
+    return (isinstance(doc, dict)
+            and doc.get("hash_scope") == HASH_SCOPE
+            and isinstance(doc.get("modelo"), dict)
+            and isinstance(doc["modelo"].get("estaciones"), list)
+            and isinstance(doc.get("cotas"), dict)
+            and isinstance(doc.get("agenda"), dict)
+            and isinstance(doc.get("ventanas"), dict))
+
+
+def _modelo_hetero(modelo: object) -> dict | None:
+    """Normaliza el modelo del recibo; `None` si no es un caso legible."""
+    if not isinstance(modelo, dict):
+        return None
+    catalogo = []
+    for d in modelo.get("catalogo") or []:
+        n = _entero(d)
+        if n is None or n <= 0:
+            return None
+        catalogo.append(n)
+    if not catalogo:
+        return None
+    catalogo = sorted(set(catalogo))
+    transicion = _entero(modelo.get("transicion"))
+    ventana = _entero(modelo.get("ventana"))
+    if (transicion is None or transicion < 0
+            or ventana is None or ventana < 0):
+        return None
+    estaciones = []
+    for estacion in modelo.get("estaciones") or []:
+        if not (isinstance(estacion, list) and len(estacion) == 2
+                and isinstance(estacion[0], str)
+                and isinstance(estacion[1], list) and estacion[1]):
+            return None
+        propia = []
+        for d in estacion[1]:
+            n = _entero(d)
+            if n is None or n not in catalogo:
+                return None
+            propia.append(n)
+        estaciones.append((estacion[0], tuple(sorted(set(propia)))))
+    if not estaciones:
+        return None
+    citas = []
+    for cita in modelo.get("citas") or []:
+        if not (isinstance(cita, list) and len(cita) == 3
+                and all(_entero(x) is not None for x in cita)):
+            return None
+        d, a, b = (int(x) for x in cita)
+        if d not in catalogo or a < 0 or b < a or b > ventana:
+            return None
+        citas.append((d, a, b))
+    plan = []
+    for entrada in modelo.get("plan") or []:
+        if not (isinstance(entrada, list) and len(entrada) == 5
+                and all(_entero(x) is not None for x in entrada)):
+            return None
+        d, a, b, estacion, inicio = (int(x) for x in entrada)
+        if not 0 <= estacion < len(estaciones):
+            return None
+        if d not in estaciones[estacion][1]:
+            return None
+        if not a <= inicio <= b or inicio + d + transicion > ventana:
+            return None
+        plan.append((d, a, b, estacion, inicio))
+    cancelacion = modelo.get("cancelacion")
+    if cancelacion is not None:
+        if not isinstance(cancelacion, dict):
+            return None
+        indice = _entero(cancelacion.get("cita"))
+        momento = _entero(cancelacion.get("en"))
+        orden = _entero(cancelacion.get("plan"))
+        if indice is None or not 0 <= indice < len(citas):
+            return None
+        if momento is None or not 0 <= momento <= ventana:
+            return None
+        if orden is not None and not 0 <= orden < len(plan):
+            return None
+        cancelacion = {"cita": indice, "en": momento, "plan": orden}
+    return {"catalogo": catalogo, "transicion": transicion,
+            "ventana": ventana, "estaciones": estaciones, "citas": citas,
+            "plan": plan, "cancelacion": cancelacion}
+
+
+def _k8_agenda(reg: Registro, rel: str, modelo: dict) -> None:
+    """La agenda impresa es un plan factible de las citas pedidas."""
+    clase = CLASE_HETEROGENEO
+    plan = modelo["plan"]
+    citas = modelo["citas"]
+    transicion = modelo["transicion"]
+    ventana = modelo["ventana"]
+
+    ocupadas: dict[int, list[tuple[int, int]]] = {}
+    for d, _, _, estacion, inicio in plan:
+        ocupadas.setdefault(estacion, []).append((inicio, d))
+    solapes = 0
+    for estacion in sorted(ocupadas):
+        tramos = sorted(ocupadas[estacion])
+        for (inicio, d), (siguiente, _) in zip(tramos, tramos[1:]):
+            if inicio + d + transicion > siguiente:
+                solapes += 1
+    reg.ley(f"K8.{rel}.agenda.sin_solape", clase, "K8", "particion", rel,
+            f"{rel}#modelo.plan", 0, solapes,
+            nota="cada estacion encadena ciclo = servicio + transicion")
+
+    restantes: dict[tuple[int, int, int], int] = {}
+    for cita in citas:
+        restantes[cita] = restantes.get(cita, 0) + 1
+    fantasmas = 0
+    for d, a, b, _, _ in plan:
+        if restantes.get((d, a, b), 0) <= 0:
+            fantasmas += 1
+        else:
+            restantes[(d, a, b)] -= 1
+    reg.ley(f"K8.{rel}.agenda.citas", clase, "K8", "identidad", rel,
+            f"{rel}#modelo.plan[*]", 0, fantasmas,
+            nota="la agenda solo coloca citas pedidas, sin duplicarlas")
+
+    minutos = sum(d + transicion for d, _, _, _, _ in plan)
+    reg.ley(f"K8.{rel}.agenda.minutos_ciclo", clase, "K8", "suma", rel,
+            f"{rel}#agenda.minutos_ciclo", minutos, modelo.get("agenda", {}).get("minutos_ciclo"))
+    reg.ley(f"K8.{rel}.agenda.citas_total", clase, "K8", "cardinalidad", rel,
+            f"{rel}#agenda.citas", len(plan),
+            (modelo.get("agenda") or {}).get("citas"))
+
+
+def k8_heterogeneo(reg: Registro, rel: str, doc: dict) -> None:
+    """`H_ELQ_6`: las lecturas del recibo se sostienen entre si."""
+    clase = CLASE_HETEROGENEO
+    modelo = _modelo_hetero(doc.get("modelo"))
+    reg.ley(f"K8.{rel}.exactitud", clase, "K8", "cero_float", rel,
+            f"{rel}#*", 0, _flotantes(doc),
+            nota="la aritmetica es entera; un float es una perdida")
+    if modelo is None:
+        reg.no_medido(f"K8.{rel}.modelo", clase, "K8", "modelo", rel,
+                      "catalogo/estaciones/citas/plan no forman un caso valido")
+        return
+
+    modelo["agenda"] = doc.get("agenda") or {}
+    _k8_agenda(reg, rel, modelo)
+
+    transicion = modelo["transicion"]
+    citas = modelo["citas"]
+    ventana = modelo["ventana"]
+    plan = modelo["plan"]
+
+    solicitado = doc.get("solicitado") or {}
+    reg.ley(f"K8.{rel}.solicitado.citas", clase, "K8", "cardinalidad", rel,
+            f"{rel}#solicitado.citas", len(citas), solicitado.get("citas"))
+    reg.ley(f"K8.{rel}.solicitado.servicio", clase, "K8", "suma", rel,
+            f"{rel}#solicitado.minutos_servicio", sum(d for d, _, _ in citas),
+            solicitado.get("minutos_servicio"))
+    reg.ley(f"K8.{rel}.solicitado.ciclo", clase, "K8", "suma", rel,
+            f"{rel}#solicitado.minutos_ciclo",
+            sum(d + transicion for d, _, _ in citas),
+            solicitado.get("minutos_ciclo"))
+
+    cotas = doc.get("cotas") or {}
+    exacto = cotas.get("empaquetado_exacto") or {}
+    miope = cotas.get("miope_primero_encaja") or {}
+    cap_opt = _entero(exacto.get("minutos"))
+    cap_miope = _entero(miope.get("minutos"))
+    if cap_opt is None or cap_miope is None:
+        reg.no_medido(f"K8.{rel}.cotas", clase, "K8", "cotas", rel,
+                      "empaquetado_exacto.minutos y miope_primero_encaja.minutos "
+                      "no son enteros")
+    else:
+        reg.ley(f"K8.{rel}.cotas.optimo_domina", clase, "K8", "orden", rel,
+                f"{rel}#cotas.miope_primero_encaja.minutos", True,
+                cap_opt >= cap_miope,
+                nota="el optimo exacto no puede perder contra la regla miope")
+        reg.ley(f"K8.{rel}.cotas.exacto.citas", clase, "K8", "cardinalidad",
+                rel, f"{rel}#cotas.empaquetado_exacto.citas", len(citas),
+                exacto.get("citas"),
+                nota="el empaquetado exacto sirve la demanda pedida")
+        reg.ley(f"K8.{rel}.cotas.miope.citas", clase, "K8", "cota", rel,
+                f"{rel}#cotas.miope_primero_encaja.citas", True,
+                _entero(miope.get("citas")) is not None
+                and 0 <= int(miope["citas"]) <= len(citas),
+                nota="la regla miope no inventa citas")
+
+        asignacion = doc.get("asignacion") or {}
+        perdida = _entero(asignacion.get("perdida"))
+        esperada = cap_opt - cap_miope
+        reg.ley(f"K8.{rel}.asignacion.perdida", clase, "K8", "resta", rel,
+                f"{rel}#asignacion.perdida", esperada, asignacion.get("perdida"),
+                nota="perdida = cap_opt - cap_miope")
+        reg.ley(f"K8.{rel}.asignacion.no_negativa", clase, "K8", "orden", rel,
+                f"{rel}#asignacion.perdida", True,
+                _entero(asignacion.get("perdida")) is not None
+                and int(asignacion["perdida"]) >= 0,
+                nota="una perdida negativa seria una ganancia miope")
+        cuota = Fraction(esperada, cap_opt) if cap_opt else Fraction(0, 1)
+        reg.ley(f"K8.{rel}.asignacion.fraccion", clase, "K8", "fraccion", rel,
+                f"{rel}#asignacion.fraccion_perdida",
+                f"{cuota.numerator}/{cuota.denominator}",
+                asignacion.get("fraccion_perdida"),
+                nota=f"{esperada}/{cap_opt}")
+
+    ventanas = doc.get("ventanas") or {}
+    minutos_agenda = sum(d + transicion for d, _, _, _, _ in plan)
+    reg.ley(f"K8.{rel}.ventanas.citas", clase, "K8", "cardinalidad", rel,
+            f"{rel}#ventanas.citas", len(plan), ventanas.get("citas"))
+    reg.ley(f"K8.{rel}.ventanas.minutos", clase, "K8", "suma", rel,
+            f"{rel}#ventanas.minutos", minutos_agenda, ventanas.get("minutos"))
+    if cap_opt is not None:
+        perdida_ventanas = cap_opt - minutos_agenda
+        reg.ley(f"K8.{rel}.ventanas.perdida", clase, "K8", "resta", rel,
+                f"{rel}#ventanas.perdida_vs_empaquetado", perdida_ventanas,
+                ventanas.get("perdida_vs_empaquetado"),
+                nota="perdida = cap_opt - agenda")
+        reg.ley(f"K8.{rel}.ventanas.no_negativa", clase, "K8", "orden", rel,
+                f"{rel}#ventanas.perdida_vs_empaquetado", True,
+                perdida_ventanas >= 0,
+                nota="la agenda no puede superar al optimo sin ventanas")
+        cuota = (Fraction(perdida_ventanas, cap_opt) if cap_opt
+                 else Fraction(0, 1))
+        reg.ley(f"K8.{rel}.ventanas.fraccion", clase, "K8", "fraccion", rel,
+                f"{rel}#ventanas.fraccion_perdida",
+                f"{cuota.numerator}/{cuota.denominator}",
+                ventanas.get("fraccion_perdida"),
+                nota=f"{perdida_ventanas}/{cap_opt}")
+
+    cancelacion = doc.get("cancelacion") or {}
+    congelado = _entero(cancelacion.get("congelado"))
+    reubicado = _entero(cancelacion.get("reubicado"))
+    rescate = _entero(cancelacion.get("rescate"))
+    if congelado is None or reubicado is None or rescate is None:
+        reg.no_medido(f"K8.{rel}.cancelacion", clase, "K8", "cancelacion", rel,
+                      "congelado/reubicado/rescate no son enteros")
+    else:
+        reg.ley(f"K8.{rel}.cancelacion.congelado", clase, "K8", "orden", rel,
+                f"{rel}#cancelacion.congelado", True,
+                congelado <= minutos_agenda,
+                nota="lo congelado es un subconjunto de la agenda impresa")
+        reg.ley(f"K8.{rel}.cancelacion.reubicado", clase, "K8", "orden", rel,
+                f"{rel}#cancelacion.reubicado", True,
+                reubicado <= minutos_agenda,
+                nota="reoptimizar no puede superar la agenda original")
+        reg.ley(f"K8.{rel}.cancelacion.rescate", clase, "K8", "resta", rel,
+                f"{rel}#cancelacion.rescate", reubicado - congelado,
+                cancelacion.get("rescate"),
+                nota="rescate = reubicado - congelado")
+        reg.ley(f"K8.{rel}.cancelacion.no_negativo", clase, "K8", "orden", rel,
+                f"{rel}#cancelacion.rescate", True, rescate >= 0,
+                nota="lo congelado es factible: el optimo no puede perder")
+        cuota = Fraction(rescate, reubicado) if reubicado else Fraction(0, 1)
+        reg.ley(f"K8.{rel}.cancelacion.fraccion", clase, "K8", "fraccion", rel,
+                f"{rel}#cancelacion.fraccion_rescate",
+                f"{cuota.numerator}/{cuota.denominator}",
+                cancelacion.get("fraccion_rescate"),
+                nota=f"{rescate}/{reubicado}")
+        esperado = ("REUBICACION_RECUPERA" if rescate > 0
+                    else "SIN_RESCATE")
+        reg.ley(f"K8.{rel}.cancelacion.veredicto", clase, "K8", "veredicto",
+                rel, f"{rel}#cancelacion.veredicto", esperado,
+                cancelacion.get("veredicto"))
+
+    if cap_opt is not None and cap_miope is not None:
+        perdida = cap_opt - cap_miope
+        perdida_ventanas = cap_opt - minutos_agenda
+        esperado = ("ASIGNACION_RESTRINGE" if perdida > 0
+                    else "VENTANAS_RESTRINGEN" if perdida_ventanas > 0
+                    else "CAPACIDAD_COMPATIBLE")
+        reg.ley(f"K8.{rel}.veredicto", clase, "K8", "veredicto", rel,
+                f"{rel}#veredicto", esperado, doc.get("veredicto"))
+
+    declarada = _entero(doc.get("discrepancias"))
+    verificacion = doc.get("verificacion")
+    if declarada is None and isinstance(verificacion, dict):
+        declarada = _entero(verificacion.get("discrepancias"))
+    if declarada is None:
+        reg.no_aplica(f"K8.{rel}.discrepancias", clase, "K8", "discrepancias",
+                      rel, "el recibo no declara discrepancias; el barrido "
+                            "(K8) las mide contra el oraculo")
+    else:
+        reg.ley(f"K8.{rel}.discrepancias", clase, "K8", "discrepancias", rel,
+                f"{rel}#discrepancias", 0, declarada,
+                nota="un recibo conforme no declara discrepancias")
+
+    reg.ley(f"K8.{rel}.digest", clase, "K8", "digest_canonico", rel,
+            f"{rel}#sha256", _digesto_sujeto(doc), doc.get("sha256"),
+            nota="sha256(canonico sin sha256, ASCII escapado)")
+
+
+def _discrepancias(doc: dict) -> int | None:
+    """`hetero-sweep` nombra la discrepancia de dos formas segun el bloque."""
+    valor = _entero(doc.get("discrepancias"))
+    if valor is None:
+        valor = _entero(doc.get("discrepancias_contra_oraculo_exacto"))
+    return valor
+
+
+def _es_adjudicacion(doc: object) -> bool:
+    """Barrido para oraculo: `discrepancias` o su nombre largo."""
+    return (isinstance(doc, dict)
+            and _entero(doc.get("casos")) is not None
+            and _discrepancias(doc) is not None
+            and isinstance(doc.get("veredicto"), str))
+
+
+def es_barrido_hetero(doc: object) -> bool:
+    """Barrido heterogeneo: adjudicacion suelta o el JSON de `hetero-sweep`."""
+    if not isinstance(doc, dict):
+        return False
+    if "empaquetado" in doc or "rescate" in doc:
+        return any(_es_adjudicacion(doc.get(k))
+                   for k in ("empaquetado", "rescate"))
+    return _es_adjudicacion(doc)
+
+
+def _multiconjuntos(tamano: int, maximo: int) -> int:
+    """Numero de multiconjuntos de 1..maximo elementos de un catalogo."""
+    return sum(comb(tamano + k - 1, k) for k in range(1, maximo + 1))
+
+
+def _k8_testigo(reg: Registro, cid: str, rel: str,
+                testigo: object, rescate: bool) -> None:
+    clase = CLASE_BARRIDO
+    if not isinstance(testigo, dict):
+        reg.no_medido(cid, clase, "K8", "testigo", rel,
+                      "testigo ausente o no es un objeto")
+        return
+    citas = testigo.get("citas")
+    ventana = _entero(testigo.get("ventana"))
+    vacio = isinstance(citas, list) and not citas
+    citas_ok = (isinstance(citas, list)
+                and all(_entero(x) is not None and int(x) > 0 for x in citas))
+    reg.ley(f"{cid}.citas", clase, "K8", "cardinalidad", cid,
+            f"{cid}#citas", True, citas_ok,
+            nota="citas de duracion positiva; vacio = testigo nulo")
+    reg.ley(f"{cid}.ventana", clase, "K8", "orden", cid,
+            f"{cid}#ventana", True,
+            ventana == 0 if vacio else ventana is not None and ventana > 0,
+            nota="un testigo nulo no abre ventana")
+    if not rescate:
+        perdida = _entero(testigo.get("perdida"))
+        reg.ley(f"{cid}.perdida", clase, "K8", "orden", cid,
+                f"{cid}#perdida", True,
+                perdida is not None and perdida >= 0
+                and (perdida == 0 if vacio else True),
+                nota="una perdida testigo no puede ser negativa; "
+                     "el testigo nulo pierde cero")
+        return
+    antes = _entero(testigo.get("antes"))
+    congelado = _entero(testigo.get("congelado"))
+    reubicado = _entero(testigo.get("reubicado"))
+    rescate_min = _entero(testigo.get("rescate"))
+    if None in (antes, congelado, reubicado, rescate_min):
+        reg.no_medido(f"{cid}.rescate", clase, "K8", "testigo", cid,
+                      "antes/congelado/reubicado/rescate no son enteros")
+        return
+    reg.ley(f"{cid}.rescate", clase, "K8", "resta", cid,
+            f"{cid}#rescate", reubicado - congelado,
+            testigo.get("rescate"), nota="rescate = reubicado - congelado")
+    if vacio:
+        reg.ley(f"{cid}.testigo_nulo", clase, "K8", "identidad", cid,
+                f"{cid}#antes", 0,
+                antes + congelado + reubicado + rescate_min,
+                nota="sin citas no hay agenda que rescatar")
+    reg.ley(f"{cid}.no_negativo", clase, "K8", "orden", cid,
+            f"{cid}#rescate", True, rescate_min >= 0,
+            nota="lo congelado es factible")
+    reg.ley(f"{cid}.congelado", clase, "K8", "orden", cid,
+            f"{cid}#congelado", True, congelado <= antes,
+            nota="congelar no puede superar la agenda previa")
+    cuota = (Fraction(rescate_min, reubicado) if reubicado
+             else Fraction(0, 1))
+    reg.ley(f"{cid}.fraccion", clase, "K8", "fraccion", cid,
+            f"{cid}#fraccion_rescate",
+            f"{cuota.numerator}/{cuota.denominator}",
+            testigo.get("fraccion_rescate"), nota=f"{rescate_min}/{reubicado}")
+
+
+def _k8_adjudicacion(reg: Registro, rel: str, etiqueta: str | None,
+                     doc: object) -> None:
+    clase = CLASE_BARRIDO
+    cid = f"K8.{rel}" + (f".{etiqueta}" if etiqueta else "")
+    if not isinstance(doc, dict):
+        reg.no_medido(f"{cid}.forma", clase, "K8", "forma", rel,
+                      "la adjudicacion no es un objeto")
+        return
+    catalogo = []
+    for d in doc.get("catalogo") or []:
+        n = _entero(d)
+        if n is None or n <= 0:
+            catalogo = []
+            break
+        catalogo.append(n)
+    catalogo = sorted(set(catalogo))
+    perfiles = doc.get("perfiles")
+    ventanas = doc.get("ventanas")
+    maximo = _entero(doc.get("citas_maximas"))
+    valido = (bool(catalogo) and isinstance(perfiles, list) and bool(perfiles)
+              and isinstance(ventanas, list) and len(ventanas) == 3
+              and all(_entero(x) is not None for x in ventanas)
+              and maximo is not None and maximo > 0)
+    if not valido:
+        reg.no_medido(f"{cid}.forma", clase, "K8", "forma", rel,
+                      "catalogo/perfiles/ventanas/citas_maximas ilegibles")
+        return
+    primero, ultimo, paso = (int(x) for x in ventanas)
+    if paso <= 0 or ultimo < primero:
+        reg.no_medido(f"{cid}.ventanas", clase, "K8", "forma", rel,
+                      "ventanas no es un rango con paso positivo")
+        return
+
+    estaciones_ok = 0
+    for perfil in perfiles:
+        if not isinstance(perfil, list) or not perfil:
+            continue
+        propio = True
+        for estacion in perfil:
+            if (isinstance(estacion, list) and len(estacion) == 2
+                    and isinstance(estacion[0], str)
+                    and isinstance(estacion[1], list)):
+                duraciones = estacion[1]
+            elif isinstance(estacion, list):
+                duraciones = estacion
+            else:
+                propio = False
+                break
+            if not duraciones:
+                propio = False
+                break
+            for d in duraciones:
+                n = _entero(d)
+                if n is None or n not in catalogo:
+                    propio = False
+                    break
+            if not propio:
+                break
+        if propio:
+            estaciones_ok += 1
+    reg.ley(f"{cid}.perfiles", clase, "K8", "estructura", rel,
+            f"{cid}#perfiles", len(perfiles), estaciones_ok,
+            nota="cada perfil es una lista de estaciones del catalogo")
+
+    casos = _entero(doc.get("casos"))
+    discrepancias = _discrepancias(doc)
+    esperados = (len(range(primero, ultimo + 1, paso))
+                 * len(perfiles)
+                 * _multiconjuntos(len(catalogo), maximo))
+    reg.ley(f"{cid}.casos", clase, "K8", "cardinalidad", rel,
+            f"{cid}#casos", esperados, doc.get("casos"),
+            nota="ventanas x perfiles x multiconjuntos del catalogo")
+    reg.ley(f"{cid}.discrepancias", clase, "K8", "discrepancias", rel,
+            f"{cid}#discrepancias", 0, discrepancias,
+            nota="el barrido se contrasta contra el oraculo exacto")
+
+    rescate = "casos_con_rescate" in doc
+    if rescate:
+        rescatados = _entero(doc.get("casos_con_rescate"))
+        cancelaciones = _entero(doc.get("cancelaciones"))
+        reg.ley(f"{cid}.rescates", clase, "K8", "cota", rel,
+                f"{cid}#casos_con_rescate", True,
+                rescatados is not None and 0 <= rescatados <= (cancelaciones or 0),
+                nota="un rescate exige una cancelacion")
+        reg.ley(f"{cid}.cancelaciones", clase, "K8", "cota", rel,
+                f"{cid}#cancelaciones", True,
+                cancelaciones is not None
+                and 0 <= cancelaciones <= (casos or 0) * maximo,
+                nota="cada caso cancela como mucho sus citas")
+        minutos_rescatados = _entero(doc.get("minutos_rescatados"))
+        minutos_reubicados = _entero(doc.get("minutos_reubicados"))
+        reg.ley(f"{cid}.minutos_rescatados", clase, "K8", "orden", rel,
+                f"{cid}#minutos_rescatados", True,
+                minutos_rescatados is not None and minutos_rescatados >= 0)
+        reg.ley(f"{cid}.rescate_global", clase, "K8", "cota", rel,
+                f"{cid}#minutos_rescatados", True,
+                minutos_rescatados is not None
+                and minutos_reubicados is not None
+                and 0 <= minutos_rescatados <= minutos_reubicados,
+                nota="no se rescata mas de lo reubicado")
+        cuota = (Fraction(minutos_rescatados, minutos_reubicados)
+                 if minutos_rescatados is not None and minutos_reubicados
+                 else Fraction(0, 1))
+        reg.ley(f"{cid}.fraccion_global", clase, "K8", "fraccion", rel,
+                f"{cid}#fraccion_rescate_global",
+                f"{cuota.numerator}/{cuota.denominator}",
+                doc.get("fraccion_rescate_global"),
+                nota=f"{minutos_rescatados}/{minutos_reubicados}")
+        esperado = ("CONFIRMADA"
+                    if casos and discrepancias == 0 and rescatados
+                    else "REFUTADA")
+    else:
+        con_perdida = _entero(doc.get("casos_con_perdida"))
+        reg.ley(f"{cid}.perdidas", clase, "K8", "cota", rel,
+                f"{cid}#casos_con_perdida", True,
+                con_perdida is not None and 0 <= con_perdida <= (casos or 0),
+                nota="un caso con perdida es un caso del barrido")
+        contra = _entero(doc.get("casos_contra_oraculo"))
+        reg.ley(f"{cid}.oraculo", clase, "K8", "cota", rel,
+                f"{cid}#casos_contra_oraculo", True,
+                contra is not None and 0 <= contra <= (casos or 0),
+                nota="el oraculo no mide mas casos de los que existen")
+        minutos_perdidos = _entero(doc.get("minutos_perdidos"))
+        minutos_pedidos = _entero(doc.get("minutos_pedidos"))
+        reg.ley(f"{cid}.minutos_perdidos", clase, "K8", "orden", rel,
+                f"{cid}#minutos_perdidos", True,
+                minutos_perdidos is not None and minutos_perdidos >= 0)
+        reg.ley(f"{cid}.perdida_global", clase, "K8", "cota", rel,
+                f"{cid}#minutos_perdidos", True,
+                minutos_perdidos is not None and minutos_pedidos is not None
+                and 0 <= minutos_perdidos <= minutos_pedidos,
+                nota="no se pierde mas de lo pedido en los casos con perdida")
+        cuota = (Fraction(minutos_perdidos, minutos_pedidos)
+                 if minutos_perdidos is not None and minutos_pedidos
+                 else Fraction(0, 1))
+        reg.ley(f"{cid}.fraccion_global", clase, "K8", "fraccion", rel,
+                f"{cid}#fraccion_perdida_global",
+                f"{cuota.numerator}/{cuota.denominator}",
+                doc.get("fraccion_perdida_global"),
+                nota=f"{minutos_perdidos}/{minutos_pedidos}")
+        esperado = ("CONFIRMADA"
+                    if casos and discrepancias == 0 and con_perdida
+                    else "REFUTADA")
+
+    reg.ley(f"{cid}.veredicto", clase, "K8", "veredicto", rel,
+            f"{cid}#veredicto", esperado, doc.get("veredicto"))
+    _k8_testigo(reg, f"{cid}.testigo", rel, doc.get("testigo_minimo"),
+                rescate)
+    _k8_testigo(reg, f"{cid}.mejor", rel,
+                doc.get("mejor_rescate" if rescate else "mejor_perdida"),
+                rescate)
+
+
+def k8_barrido_hetero(reg: Registro, rel: str, doc: dict) -> None:
+    """`hetero-sweep`: el barrido contra el oraculo no admite discrepancias."""
+    if "empaquetado" in doc or "rescate" in doc:
+        for etiqueta in ("empaquetado", "rescate"):
+            if etiqueta in doc:
+                _k8_adjudicacion(reg, rel, etiqueta, doc.get(etiqueta))
+    else:
+        _k8_adjudicacion(reg, rel, None, doc)
+
+
+def k8_layout(reg: Registro, rel: str, doc: dict,
+              geometrias: dict[str, list[tuple[str, dict]]]) -> None:
+    """`H13`: el layout sellado es la geometria que lo sostiene, con aridad fija."""
+    clase = "layout"
+    poligonos = doc.get("poligonos")
+    if not (isinstance(poligonos, list) and poligonos
+            and all(isinstance(p, list) and p for p in poligonos)):
+        reg.no_medido(f"K8.{rel}.forma", clase, "K8", "forma", rel,
+                      "poligonos ausente o vacio")
+        return
+    aridades = sorted({len(p) for p in poligonos})
+    reg.ley(f"K8.{rel}.uniformidad", clase, "K8", "cardinalidad", rel,
+            f"{rel}#poligonos[*]", 1, len(aridades),
+            nota=f"aridades={aridades}")
+    n = _entero(doc.get("n"))
+    if len(aridades) == 1 and n is not None:
+        aridad = aridades[0]
+        reg.ley(f"K8.{rel}.vertices_aridad", clase, "K8", "producto", rel,
+                f"{rel}#vertices", n * aridad, doc.get("vertices"),
+                nota=f"n * aridad = {n} * {aridad}")
+
+    caso = doc.get("caso")
+    pares = geometrias.get(caso) if isinstance(caso, str) else None
+    if not pares:
+        reg.no_aplica(f"K8.{rel}.geometria", clase, "K8", "companion", rel,
+                      "no hay LAYOUT_*.json con el mismo 'caso' en el sujeto")
+        return
+    for companero, geometria in sorted(pares):
+        reg.ley(f"K8.{rel}.geometria", clase, "K8", "identidad", rel,
+                f"{rel}#poligonos", _texto_canon(poligonos),
+                _texto_canon(geometria.get("poligonos")),
+                nota=f"companero {companero}")
+        for campo in ("n", "vertices", "escala"):
+            reg.ley(f"K8.{rel}.geometria.{campo}", clase, "K8", "identidad",
+                    rel, f"{rel}#{campo}", doc.get(campo),
+                    geometria.get(campo), nota=f"companero {companero}")
+
+
+def k8_esquemas(reg: Registro, raiz: Path, tracked: list[str],
+                clases: dict[str, list[str]]) -> None:
+    geometrias: dict[str, list[tuple[str, dict]]] = {}
+    for rel in tracked:
+        if not rel.endswith(".json"):
+            continue
+        doc, _ = _leer_json(raiz, rel)
+        if (isinstance(doc, dict) and doc.get("esquema") == ESQUEMA_LAYOUT
+                and "sha256" not in doc and isinstance(doc.get("caso"), str)):
+            geometrias.setdefault(doc["caso"], []).append((rel, doc))
+    for rel in clases.get("layout", []):
+        doc, err = _leer_json(raiz, rel)
+        if not isinstance(doc, dict):
+            reg.no_medido(f"K8.{rel}.lectura", "layout", "K8", "lectura", rel,
+                          err or "ilegible")
+            continue
+        k8_layout(reg, rel, doc, geometrias)
+
+
+# --------------------------------------------------------------------------
+# K8 · corpus externo fijado por commit (solo lectura, sin checkout)
+# --------------------------------------------------------------------------
+
+RAICES_K8_EXTERNAS = {
+    "exact-lattice-quantiles": "~/exact-lattice-quantiles",
+    "investigacion-espectral-fibracion": "~/investigacion-espectral-fibracion",
+    "sintesis-corpus-b2b": "~/sintesis-corpus-b2b",
+}
+
+PINES_K8_EXTERNOS: dict[str, dict] = {
+    "exact-lattice-quantiles": {
+        "commit": "6cdaa7fa2db572d9ef0aed2460b6250ef1afa81c",
+        "artefactos": {
+            "capacidad": "src/exact_lattice_quantiles/manifests/"
+                         "recibo_capacidad_20261203.json",
+            "estaciones": "src/exact_lattice_quantiles/manifests/"
+                          "recibo_estaciones_20261203.json",
+        },
+    },
+    "investigacion-espectral-fibracion": {
+        "commit": "da70226c18ab315068e08c69011c764feb480c89",
+        "artefactos": {"m9": "EVIDENCIA_M9.json"},
+    },
+    "sintesis-corpus-b2b": {
+        "commit": "fd59ee09c5ffebc33c5e11a2047c1c87af0513a4",
+        "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
+    },
+}
+
+# Cadena publicada de M9.3: grupos/ambiguos por nivel. La ley la contrasta
+# contra las ramas `conmutan` y `no_conmutan` del propio recibo.
+CADENA_M9 = {
+    "par": (351, 0),
+    "reticulo": (65, 10),
+    "marginal": (1305, 412),
+    "algebra": (6, 6),
+}
+
+REGLAS_SCB = (
+    "custodia_conteo_cierra", "custodia_superficie_cierra",
+    "custodia_dictamen_cierra", "protocol_fronteras_cierran",
+    "protocol_conservacion_cierra", "monotile_poda_cierra",
+    "monotile_h10_refutacion", "monotile_lean_exacto",
+    "espectral_veredicto", "elq_estaciones_acople",
+    "elq_demanda_indivisibilidad", "elq_rotacion_recurso",
+    "elq_capacidad_reticulo", "origenes_hashes_64", "commits_vigentes",
+)
+
+
+def _git_mostrar_json(raiz: Path, commit: str, rel: str) -> tuple[dict | None, str | None]:
+    """Lee un JSON del ODB sin checkout ni red; nunca escribe en el sujeto."""
+    hecho = _git(raiz, ["show", f"{commit}:{rel}"])
+    if hecho.returncode != 0:
+        return None, (hecho.stderr or "git show falló").strip()[:160]
+    try:
+        return json.loads(hecho.stdout), None
+    except ValueError as exc:
+        return None, f"JSON ilegible: {exc}"
+
+
+def _k8_ley(reg: Registro, cid: str, rel: str, esperado: object,
+            real: object, nota: str = "") -> None:
+    # `hoja` vacía: el corpus externo no declara hojas propias; los grados de
+    # libertad se miden dentro de cada sujeto, no aquí.
+    reg.ley(cid, "externo", "K8", "identidad", rel, "", esperado, real,
+            nota=nota or None)
+
+
+def k8_sello(reg: Registro, rel: str, doc: dict) -> None:
+    """El `sha256` del artefacto recomputado desde su propio contenido."""
+    if doc.get("hash_scope") != HASH_SCOPE:
+        return
+    sello = doc.get("sha256")
+    if not isinstance(sello, str):
+        reg.no_medido(f"K8.{rel}.sha256", "externo", "K8", "lectura", rel,
+                      "el artefacto no declara sha256")
+        return
+    cuerpo = {k: v for k, v in doc.items() if k != "sha256"}
+    _k8_ley(reg, f"K8.{rel}.sha256", rel, sello,
+            _sha256(_canon(cuerpo)), "sha256(cuerpo sin sha256)")
+
+
+def k8_elq_capacidad(reg: Registro, rel: str, doc: dict) -> None:
+    """`recibo_capacidad`: la rejilla y el retículo cierran contra la ventana."""
+    modelo = doc.get("modelo") if isinstance(doc.get("modelo"), dict) else {}
+    uniforme = doc.get("uniforme") if isinstance(doc.get("uniforme"), dict) else {}
+    reticulo = (doc.get("reticulo_acoplado")
+                if isinstance(doc.get("reticulo_acoplado"), dict) else {})
+    recuperado = (doc.get("recuperado")
+                  if isinstance(doc.get("recuperado"), dict) else {})
+    ventana = _entero(modelo.get("ventana"))
+    cap_u = _entero(uniforme.get("capacidad"))
+    muertos_u = _entero(uniforme.get("minutos_muertos"))
+    cap_r = _entero(reticulo.get("capacidad"))
+    muertos_r = _entero(reticulo.get("minutos_muertos"))
+    minutos = _entero(recuperado.get("minutos"))
+    if None in (ventana, cap_u, muertos_u, cap_r, muertos_r, minutos):
+        reg.no_medido(f"K8.{rel}.campos", "externo", "K8", "lectura", rel,
+                      "ventana/capacidades/minutos no son enteros")
+        return
+    _k8_ley(reg, f"K8.{rel}.uniforme", rel, ventana, cap_u + muertos_u,
+            "uniforme.capacidad + muertos = ventana")
+    _k8_ley(reg, f"K8.{rel}.reticulo", rel, ventana, cap_r + muertos_r,
+            "reticulo.capacidad + muertos = ventana")
+    _k8_ley(reg, f"K8.{rel}.recuperado", rel, cap_r - cap_u, minutos,
+            "reticulo - uniforme = recuperado")
+    cuota = Fraction(minutos, cap_r) if cap_r else Fraction(0, 1)
+    _k8_ley(reg, f"K8.{rel}.fraccion", rel, cuota,
+            _racional(recuperado.get("capacidad_recuperada_pct")),
+            f"{minutos}/{cap_r}")
+    # El veredicto es una función de las partes, no una etiqueta libre.
+    _k8_ley(reg, f"K8.{rel}.veredicto", rel,
+            cap_r > cap_u and muertos_r == 0,
+            doc.get("veredicto") == "RETICULO_DOMINA",
+            "RETICULO_DOMINA ⇔ reticulo > uniforme y sin muertos")
+
+
+def k8_elq_estaciones(reg: Registro, rel: str, doc: dict) -> None:
+    """`recibo_estaciones`: acoplar recupera exactamente los muertos evitados."""
+    acoplado = doc.get("acoplado") if isinstance(doc.get("acoplado"), dict) else {}
+    indep = (doc.get("independiente")
+             if isinstance(doc.get("independiente"), dict) else {})
+    modelo = doc.get("modelo") if isinstance(doc.get("modelo"), dict) else {}
+    cap_a = _entero(acoplado.get("capacidad"))
+    muertos_a = _entero(acoplado.get("minutos_muertos"))
+    cap_i = _entero(indep.get("capacidad"))
+    muertos_i = _entero(indep.get("minutos_muertos"))
+    recuperada = _entero(doc.get("capacidad_recuperada_minutos"))
+    estaciones = _entero(doc.get("estaciones"))
+    estaciones_modelo = _entero(modelo.get("estaciones"))
+    if None in (cap_a, muertos_a, cap_i, muertos_i, recuperada, estaciones,
+                estaciones_modelo):
+        reg.no_medido(f"K8.{rel}.campos", "externo", "K8", "lectura", rel,
+                      "capacidades/muertos/estaciones no son enteros")
+        return
+    _k8_ley(reg, f"K8.{rel}.capacidad", rel, cap_a - cap_i, recuperada,
+            "acoplado - independiente = recuperada")
+    _k8_ley(reg, f"K8.{rel}.muertos", rel, muertos_i - muertos_a, recuperada,
+            "muertos evitados = capacidad recuperada")
+    _k8_ley(reg, f"K8.{rel}.muertos.acoplado", rel, acoplado.get("minutos_muertos"),
+            doc.get("minutos_muertos_acoplado"), "campo duplicado")
+    _k8_ley(reg, f"K8.{rel}.muertos.independiente", rel,
+            indep.get("minutos_muertos"),
+            doc.get("minutos_muertos_independiente"), "campo duplicado")
+    _k8_ley(reg, f"K8.{rel}.estaciones", rel, estaciones_modelo, estaciones,
+            "modelo.estaciones = estaciones")
+    cuota = Fraction(recuperada, cap_a) if cap_a else Fraction(0, 1)
+    _k8_ley(reg, f"K8.{rel}.fraccion", rel, cuota,
+            _racional(doc.get("capacidad_recuperada_frac")),
+            f"{recuperada}/{cap_a}")
+    _k8_ley(reg, f"K8.{rel}.veredicto", rel,
+            cap_a == cap_i + recuperada and muertos_a == 0,
+            doc.get("veredicto") == "ACOPLADO_DOMINA",
+            "ACOPLADO_DOMINA ⇔ recupera todo el hueco sin muertos")
+    _k8_ley(reg, f"K8.{rel}.frontera", rel, cap_a > cap_i,
+            doc.get("frontera_global") is False,
+            "frontera_global falsa si el acople es local")
+
+
+def k8_ief_m9(reg: Registro, rel: str, doc: dict) -> None:
+    """`EVIDENCIA_M9`: resumen y cadena M9.3 forzados por las partes."""
+    teoremas = doc.get("teoremas")
+    resumen = doc.get("resumen") if isinstance(doc.get("resumen"), dict) else {}
+    if not isinstance(teoremas, list) or not teoremas \
+            or not all(isinstance(t, dict) for t in teoremas):
+        reg.no_medido(f"K8.{rel}.teoremas", "externo", "K8", "lectura", rel,
+                      "teoremas ausente o mal formado")
+        return
+    chequeos = sum(_entero(t.get("chequeos")) or 0 for t in teoremas)
+    fallos = sum(_entero(t.get("fallos")) or 0 for t in teoremas)
+    filas = sum(len(t.get("filas") or []) for t in teoremas)
+    _k8_ley(reg, f"K8.{rel}.resumen.chequeos", rel,
+            resumen.get("chequeos"), chequeos, "resumen = Σ teoremas")
+    _k8_ley(reg, f"K8.{rel}.resumen.filas", rel, chequeos, filas,
+            "un chequeo por fila")
+    _k8_ley(reg, f"K8.{rel}.resumen.fallos", rel, resumen.get("fallos"),
+            fallos, "resumen = Σ fallos")
+    _k8_ley(reg, f"K8.{rel}.resumen.teoremas", rel,
+            resumen.get("teoremas"), len(teoremas), "cardinalidad")
+    _k8_ley(reg, f"K8.{rel}.resumen.veredicto", rel, resumen.get("veredicto"),
+            "OK" if fallos == 0 else "FALLO", "cero fallos ⇒ OK")
+
+    cadena = None
+    for teorema in teoremas:
+        medidas = teorema.get("medidas")
+        if isinstance(medidas, dict) and isinstance(medidas.get("cadena"), dict):
+            cadena = medidas["cadena"]
+            break
+    if cadena is None:
+        reg.no_medido(f"K8.{rel}.cadena", "externo", "K8", "lectura", rel,
+                      "ningún teorema declara medidas.cadena")
+        return
+    for nivel, (grupos_esp, ambiguos_esp) in sorted(CADENA_M9.items()):
+        nodo = cadena.get(nivel) if isinstance(cadena.get(nivel), dict) else {}
+        grupos = 0
+        ambiguos = 0
+        for rama in ("conmutan", "no_conmutan"):
+            parte = nodo.get(rama) if isinstance(nodo.get(rama), dict) else {}
+            grupos += _entero(parte.get("grupos")) or 0
+            ambiguos += _entero(parte.get("ambiguos")) or 0
+        _k8_ley(reg, f"K8.{rel}.cadena.{nivel}.grupos", rel, grupos_esp,
+                grupos, f"conmutan + no_conmutan de {nivel}")
+        _k8_ley(reg, f"K8.{rel}.cadena.{nivel}.ambiguos", rel, ambiguos_esp,
+                ambiguos, f"ambiguos de {nivel}")
+
+    # La cadena no es un relato aparte: sus dos primeros niveles se cuentan en
+    # los teoremas 2 y 3. Si divergen, el orden de refinamiento es ficción.
+    if len(teoremas) >= 3:
+        med2 = teoremas[1].get("medidas")
+        med3 = teoremas[2].get("medidas")
+        med2 = med2 if isinstance(med2, dict) else {}
+        med3 = med3 if isinstance(med3, dict) else {}
+        f32 = med2.get("f3_2") if isinstance(med2.get("f3_2"), dict) else {}
+        f33 = med2.get("f3_3") if isinstance(med2.get("f3_3"), dict) else {}
+        nc32 = (med2.get("no_conmutan_f3_2")
+                if isinstance(med2.get("no_conmutan_f3_2"), dict) else {})
+        par = cadena.get("par") if isinstance(cadena.get("par"), dict) else {}
+        par_c = par.get("conmutan") if isinstance(par.get("conmutan"), dict) else {}
+        par_n = par.get("no_conmutan") if isinstance(par.get("no_conmutan"), dict) else {}
+        _k8_ley(reg, f"K8.{rel}.cadena.par.conmutan", rel,
+                _entero(f32.get("clases")), par_c.get("grupos"),
+                "clases de f3_2 = grupos de par/conmutan")
+        _k8_ley(reg, f"K8.{rel}.cadena.par.no_conmutan", rel,
+                _entero(nc32.get("clases")), par_n.get("grupos"),
+                "clases de f3_2 no conmutativo = grupos de par/no_conmutan")
+        ambiguas = (_entero(f32.get("ambiguas")) or 0) \
+            + (_entero(f33.get("ambiguas")) or 0)
+        _k8_ley(reg, f"K8.{rel}.cadena.par.ambiguas", rel, ambiguas,
+                (_entero(par_c.get("ambiguos")) or 0),
+                "ambiguas de f3_2 + f3_3 = ambiguos de par/conmutan")
+        gc = med3.get("grupos_conmutativos")
+        gn = med3.get("grupos_no_conmutativos")
+        alg = cadena.get("algebra") if isinstance(cadena.get("algebra"), dict) else {}
+        alg_c = alg.get("conmutan") if isinstance(alg.get("conmutan"), dict) else {}
+        alg_n = alg.get("no_conmutan") if isinstance(alg.get("no_conmutan"), dict) else {}
+        _k8_ley(reg, f"K8.{rel}.cadena.algebra.conmutan", rel,
+                len(gc) if isinstance(gc, list) else None, alg_c.get("grupos"),
+                "grupos conmutativos del teorema 3")
+        _k8_ley(reg, f"K8.{rel}.cadena.algebra.no_conmutan", rel,
+                len(gn) if isinstance(gn, list) else None, alg_n.get("grupos"),
+                "grupos no conmutativos del teorema 3")
+
+
+def k8_scb_maestro(reg: Registro, rel: str, doc: dict,
+                   elq: dict[str, dict] | None = None) -> None:
+    """`RECIBO_MAESTRO_CORPUS`: 15 reglas y las magnitudes que las sostienen."""
+    consistencia = (doc.get("consistencia")
+                    if isinstance(doc.get("consistencia"), dict) else {})
+    detalle = consistencia.get("detalle")
+    if not isinstance(detalle, list) \
+            or not all(isinstance(d, dict) for d in detalle):
+        reg.no_medido(f"K8.{rel}.detalle", "externo", "K8", "lectura", rel,
+                      "consistencia.detalle ausente o mal formado")
+        return
+    ids = [d.get("id") for d in detalle]
+    fallos = sum(1 for d in detalle if d.get("ok") is not True)
+    _k8_ley(reg, f"K8.{rel}.reglas", rel, consistencia.get("reglas"),
+            len(detalle), "reglas = cardinalidad de detalle")
+    _k8_ley(reg, f"K8.{rel}.ids", rel, list(REGLAS_SCB), ids,
+            "las 15 reglas declaradas, en orden")
+    _k8_ley(reg, f"K8.{rel}.discrepancias", rel,
+            consistencia.get("discrepancias"), fallos,
+            "discrepancias = reglas no ok")
+    _k8_ley(reg, f"K8.{rel}.todas_ok", rel, 0, fallos,
+            "ninguna regla puede quedar falsa")
+
+    resumen = doc.get("resumen") if isinstance(doc.get("resumen"), dict) else {}
+    dominios = doc.get("dominios") if isinstance(doc.get("dominios"), list) else []
+    medidas = sum(len(d.get("medidas") or []) for d in dominios
+                  if isinstance(d, dict))
+    origenes = sum(len(d.get("origenes") or []) for d in dominios
+                   if isinstance(d, dict))
+    _k8_ley(reg, f"K8.{rel}.dominios", rel, resumen.get("dominios"),
+            len(dominios), "resumen = cardinalidad de dominios")
+    _k8_ley(reg, f"K8.{rel}.medidas", rel, resumen.get("medidas"), medidas,
+            "resumen = Σ medidas de los dominios")
+    _k8_ley(reg, f"K8.{rel}.origenes", rel, resumen.get("origenes"), origenes,
+            "resumen = Σ origenes de los dominios")
+
+    por_id = {d.get("id"): d.get("valores") or {} for d in detalle}
+    superficie = por_id.get("custodia_superficie_cierra") or {}
+    declarada = _entero(superficie.get("declarada"))
+    sostenida = _entero(superficie.get("sostenida"))
+    if declarada is not None and sostenida is not None:
+        _k8_ley(reg, f"K8.{rel}.superficie", rel,
+                superficie.get("brecha"), declarada - sostenida,
+                "brecha = declarada - sostenida")
+
+    poda = por_id.get("monotile_poda_cierra") or {}
+    pares = _entero(poda.get("pares"))
+    proj = _entero(poda.get("poda_proj1"))
+    if pares is not None and proj is not None:
+        _k8_ley(reg, f"K8.{rel}.poda.podados", rel, pares,
+                poda.get("podados"), "podados = pares")
+        _k8_ley(reg, f"K8.{rel}.poda.proj1", rel, True, proj <= pares,
+                "poda_proj1 ≤ pares")
+        _k8_ley(reg, f"K8.{rel}.poda.contactos", rel, 0,
+                poda.get("contactos"), "contactos = 0")
+
+    h10 = por_id.get("monotile_h10_refutacion") or {}
+    par = h10.get("par")
+    if isinstance(par, list):
+        _k8_ley(reg, f"K8.{rel}.h10.colisiones", rel, len(par),
+                h10.get("colisiones_parche"), "una colisión por ficha del par")
+
+    if not elq:
+        return
+    estaciones = elq.get("estaciones") or {}
+    acoplado = (estaciones.get("acoplado")
+                if isinstance(estaciones.get("acoplado"), dict) else {})
+    regla_est = por_id.get("elq_estaciones_acople") or {}
+    if acoplado:
+        _k8_ley(reg, f"K8.{rel}.elq.capacidad", rel,
+                acoplado.get("capacidad"),
+                regla_est.get("capacidad_acoplada"),
+                "la regla cruzada cita el recibo de estaciones")
+        _k8_ley(reg, f"K8.{rel}.elq.recuperado", rel,
+                estaciones.get("capacidad_recuperada_minutos"),
+                regla_est.get("recuperado"), "cita el recibo de estaciones")
+        _k8_ley(reg, f"K8.{rel}.elq.estaciones", rel,
+                estaciones.get("estaciones"), regla_est.get("estaciones"),
+                "cita el recibo de estaciones")
+    capacidad = elq.get("capacidad") or {}
+    reticulo = (capacidad.get("reticulo_acoplado")
+                if isinstance(capacidad.get("reticulo_acoplado"), dict) else {})
+    uniforme = (capacidad.get("uniforme")
+                if isinstance(capacidad.get("uniforme"), dict) else {})
+    recuperado = (capacidad.get("recuperado")
+                  if isinstance(capacidad.get("recuperado"), dict) else {})
+    regla_ret = por_id.get("elq_capacidad_reticulo") or {}
+    if reticulo:
+        _k8_ley(reg, f"K8.{rel}.elq.reticulo", rel,
+                reticulo.get("capacidad"), regla_ret.get("capacidad_reticulo"),
+                "cita el recibo de capacidad")
+        _k8_ley(reg, f"K8.{rel}.elq.muertos", rel,
+                uniforme.get("minutos_muertos"),
+                regla_ret.get("muertos_uniforme"), "cita el recibo de capacidad")
+        _k8_ley(reg, f"K8.{rel}.elq.reticulo.recuperado", rel,
+                recuperado.get("minutos"), regla_ret.get("recuperado"),
+                "cita el recibo de capacidad")
+
+
+def auditar_externos(raices: dict[str, Path],
+                     pines: dict[str, dict] | None = None) -> dict:
+    """Mide el corpus externo en los commits declarados, sin checkout."""
+    pines = pines or PINES_K8_EXTERNOS
+    reg = Registro()
+    docs: dict[tuple[str, str], dict] = {}
+    leidos: dict[str, str] = {}
+    for nombre in sorted(pines):
+        pin = pines[nombre]
+        raiz = raices.get(nombre)
+        if raiz is None or not Path(raiz).is_dir():
+            reg.no_medido(f"K8.{nombre}.sujeto", "externo", "K8", "lectura",
+                          nombre, "repositorio ausente")
+            continue
+        for clave in sorted(pin["artefactos"]):
+            rel = pin["artefactos"][clave]
+            doc, err = _git_mostrar_json(Path(raiz), pin["commit"], rel)
+            if doc is None:
+                reg.no_medido(f"K8.{nombre}.{clave}", "externo", "K8",
+                              "lectura", f"{nombre}/{clave}", err or "ilegible")
+                continue
+            docs[(nombre, clave)] = doc
+            leidos[f"{nombre}/{clave}"] = _sha256(_canon(doc))
+
+    elq = {clave: doc for (nombre, clave), doc in docs.items()
+           if nombre == "exact-lattice-quantiles"}
+    for (nombre, clave), doc in sorted(docs.items()):
+        rel = f"{nombre}/{clave}"
+        k8_sello(reg, rel, doc)
+        if nombre == "exact-lattice-quantiles" and clave == "capacidad":
+            k8_elq_capacidad(reg, rel, doc)
+        elif nombre == "exact-lattice-quantiles" and clave == "estaciones":
+            k8_elq_estaciones(reg, rel, doc)
+        elif nombre == "investigacion-espectral-fibracion" and clave == "m9":
+            k8_ief_m9(reg, rel, doc)
+        elif nombre == "sintesis-corpus-b2b" and clave == "maestro":
+            k8_scb_maestro(reg, rel, doc, elq)
+
+    # Identidad declarada sin artefacto commiteado: se registra como no
+    # aplicable, no se finge medida. `cascada_perdida` no vive en ningún JSON
+    # fijado por commit en los tres sujetos.
+    reg.no_aplica("K8.cascada_perdida", "externo", "K8", "identidad",
+                  "cascada_perdida",
+                  "sin recibo commiteado en los pines: no se mide")
+
+    criticos = sum(1 for l in reg.leyes if l["estado"] == "DIVERGENTE")
+    no_medidos = sum(1 for l in reg.leyes if l["estado"] == "NO_MEDIDO")
+    conformes = sum(1 for l in reg.leyes if l["estado"] == "CONFORME")
+    no_aplica = sum(1 for l in reg.leyes if l["estado"] == "NO_APLICA")
+    propias = [l for l in reg.leyes if l["arista"] == "K8"]
+    return {
+        "pines": {n: p["commit"] for n, p in sorted(pines.items())},
+        "leidos": leidos,
+        "leyes": reg.leyes,
+        "aristas": {"K8": {
+            "leyes": len(propias),
+            "conformes": sum(1 for l in propias if l["estado"] == "CONFORME"),
+            "divergentes": sum(1 for l in propias if l["estado"] == "DIVERGENTE"),
+            "no_medidas": sum(1 for l in propias if l["estado"] == "NO_MEDIDO"),
+            "no_aplica": sum(1 for l in propias if l["estado"] == "NO_APLICA"),
+        }},
+        "grados_de_libertad": reg.grados(),
+        "criticos": criticos,
+        "no_medidos": no_medidos,
+        "conformes": conformes,
+        "no_aplica": no_aplica,
+        "rc": 1 if criticos else (2 if no_medidos else 0),
+    }
+
+
+def recibo_externo(r: dict) -> dict:
+    """Recibo canónico del corpus externo; no emite rutas absolutas."""
+    carga = {
+        "esquema": "recibo-conservacion-externa-v1",
+        "pines": r["pines"],
+        "leidos": r["leidos"],
+        "aristas": r["aristas"],
+        "grados_de_libertad": r["grados_de_libertad"],
+        "leyes": r["leyes"],
+        "hallazgos": [l for l in r["leyes"]
+                      if l["estado"] in ("DIVERGENTE", "NO_MEDIDO")],
+        "criticos": r["criticos"],
+        "no_medidos": r["no_medidos"],
+        "rc": r["rc"],
+    }
+    carga["digesto"] = {
+        "algoritmo": "sha256(utf8(json_canonico_sin_digesto))",
+        "sha256": _sha256(_canon(carga)),
+    }
+    return carga
+
+
+def imprimir_externo(r: dict) -> None:
+    print("CORPUS EXTERNO")
+    for nombre, commit in sorted(r["pines"].items()):
+        print(f"  {nombre} @ {commit}")
+    for nombre, digesto in sorted(r["leidos"].items()):
+        print(f"  leido {nombre} sha256={digesto[:16]}")
+    d = r["aristas"]["K8"]
+    print(f"K8         · leyes={d['leyes']} conformes={d['conformes']} "
+          f"divergentes={d['divergentes']} no_medidas={d['no_medidas']} "
+          f"no_aplica={d['no_aplica']}")
+    for l in r["leyes"]:
+        if l["estado"] == "DIVERGENTE":
+            print(f"  DIVERGENTE  {l['id']} :: esperado={l['esperado']!r} "
+                  f"real={l['real']!r} {l['nota'] or ''}")
+    for l in r["leyes"]:
+        if l["estado"] == "NO_MEDIDO":
+            print(f"  NO_MEDIDO   {l['id']} :: {l['nota'] or ''}")
+    g = r["grados_de_libertad"]
+    print(f"GRADOS     · declaradas={g['declaradas']} atadas={g['atadas']} "
+          f"libres={g['libres']}")
+    print(f"RESUMEN criticos={r['criticos']} no_medidos={r['no_medidos']} "
+          f"rc={r['rc']}")
+
+
+# --------------------------------------------------------------------------
 # orquestación
 # --------------------------------------------------------------------------
 
@@ -1710,6 +2787,18 @@ def detectar(raiz: Path, tracked: list[str]) -> dict[str, list[str]]:
             capacidades.append(rel)
     if capacidades:
         clases["capacidad"] = sorted(capacidades)
+    heterogeneos = []
+    barridos = []
+    for rel in manifiestos:
+        doc, _ = _leer_json(raiz, rel)
+        if es_recibo_heterogeneo(doc):
+            heterogeneos.append(rel)
+        elif es_barrido_hetero(doc):
+            barridos.append(rel)
+    if heterogeneos:
+        clases[CLASE_HETEROGENEO] = sorted(heterogeneos)
+    if barridos:
+        clases[CLASE_BARRIDO] = sorted(barridos)
     return clases
 
 
@@ -1779,6 +2868,24 @@ def auditar(raiz: Path) -> dict:
             continue
         k7_red_tipado(reg, rel, doc)
 
+    # K8 · lecturas heterogeneas y layout H13
+    for rel in clases.get(CLASE_HETEROGENEO, []):
+        doc, err = _leer_json(raiz, rel)
+        if not isinstance(doc, dict):
+            reg.no_medido(f"K8.{rel}.lectura", CLASE_HETEROGENEO, "K8",
+                          "lectura", rel, err or "ilegible")
+            continue
+        k8_heterogeneo(reg, rel, doc)
+    for rel in clases.get(CLASE_BARRIDO, []):
+        doc, err = _leer_json(raiz, rel)
+        if not isinstance(doc, dict):
+            reg.no_medido(f"K8.{rel}.lectura", CLASE_BARRIDO, "K8", "lectura",
+                          rel, err or "ilegible")
+            continue
+        k8_barrido_hetero(reg, rel, doc)
+    if "layout" in clases:
+        k8_esquemas(reg, raiz, tracked, clases)
+
     criticos = sum(1 for l in reg.leyes if l["estado"] == "DIVERGENTE")
     no_medidos = sum(1 for l in reg.leyes if l["estado"] == "NO_MEDIDO")
     conformes = sum(1 for l in reg.leyes if l["estado"] == "CONFORME")
@@ -1786,7 +2893,7 @@ def auditar(raiz: Path) -> dict:
     rc = 1 if criticos else (2 if no_medidos else 0)
 
     aristas = {}
-    for a in ("K1", "K2", "K3", "K4", "K5", "K6", "K7"):
+    for a in ("K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8"):
         propias = [l for l in reg.leyes if l["arista"] == a]
         aristas[a] = {
             "leyes": len(propias),
@@ -1838,7 +2945,7 @@ def imprimir(r: dict) -> None:
     print(f"SUJETO {r['raiz']}")
     print(f"HEAD {e['commit']} · arbol={e['arbol']} · sucias={e['sucias']} · h16={e['h16']}")
     print(f"CLASES     · " + ", ".join(f"{k}={v}" for k, v in sorted(r["clases"].items())))
-    for a in ("K1", "K2", "K3", "K4", "K5", "K6", "K7"):
+    for a in ("K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8"):
         d = r["aristas"][a]
         print(f"{a}         · leyes={d['leyes']} conformes={d['conformes']} "
               f"divergentes={d['divergentes']} no_medidas={d['no_medidas']} "
@@ -2131,6 +3238,146 @@ def _fixture_red_tipado(base: Path, mutacion: str | None = None) -> None:
     ruta.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
 
 
+def _fixture_heterogeneo(base: Path, mutacion: str | None = None) -> None:
+    """`H_ELQ_6`: estacion completa y estacion basica, con una cancelacion."""
+    modelo = {
+        "rotulo": "h_elq_6_testigo",
+        "catalogo": [30, 90],
+        "transicion": 10,
+        "ventana": 140,
+        "estaciones": [["estacion_1", [30, 90]], ["estacion_2", [30]]],
+        "citas": [[30, 0, 100], [30, 0, 100], [90, 0, 40]],
+        "plan": [[90, 0, 40, 0, 0], [30, 0, 100, 1, 0],
+                 [30, 0, 100, 1, 40]],
+        "cancelacion": {"cita": 0, "en": 0, "plan": 1},
+    }
+    doc = {
+        "hash_scope": HASH_SCOPE,
+        "modelo": modelo,
+        "solicitado": {"citas": 3, "minutos_servicio": 150,
+                       "minutos_ciclo": 180},
+        "cotas": {
+            "producto_divisible": {"minutos": 260},
+            "empaquetado_exacto": {"citas": 3, "minutos": 180},
+            "miope_primero_encaja": {"citas": 2, "minutos": 80},
+        },
+        "ventanas": {"citas": 3, "minutos": 180,
+                     "perdida_vs_empaquetado": 0, "fraccion_perdida": "0/1"},
+        "asignacion": {"perdida": 100, "fraccion_perdida": "5/9"},
+        "agenda": {"citas": 3, "minutos_ciclo": 180},
+        "cancelacion": {"cita": 0, "en": 0, "congelado": 140,
+                        "reubicado": 140, "rescate": 0,
+                        "fraccion_rescate": "0/1", "veredicto": "SIN_RESCATE"},
+        "veredicto": "ASIGNACION_RESTRINGE",
+    }
+    if mutacion == "perdida":
+        doc["asignacion"]["perdida"] += 20
+    if mutacion == "rescate":
+        doc["cancelacion"]["rescate"] = -10
+    if mutacion == "cotas":
+        doc["cotas"]["miope_primero_encaja"]["minutos"] = 200
+    if mutacion == "fraccion":
+        doc["asignacion"]["fraccion_perdida"] = "4/9"
+    if mutacion == "ventanas":
+        doc["ventanas"]["minutos"] += 10
+    if mutacion == "veredicto":
+        doc["veredicto"] = "CAPACIDAD_COMPATIBLE"
+    if mutacion == "digest":
+        doc["sha256"] = "0" * 64
+    else:
+        doc["sha256"] = _digesto_sujeto(doc)
+    (base / "recibo_heterogeneo.json").write_text(
+        json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+
+
+def _fixture_barrido(base: Path, mutacion: str | None = None) -> None:
+    """Barrido minimo: nueve casos, una perdida y un rescate."""
+    perfil = [["estacion_1", [30, 90]], ["estacion_2", [30]]]
+    comun = {"catalogo": [30, 90], "transicion": 10, "perfiles": [perfil],
+             "ventanas": [140, 140, 30], "citas_maximas": 3}
+    empaquetado = dict(comun, casos=9, casos_con_perdida=2,
+                       casos_contra_oraculo=9, discrepancias=0,
+                       minutos_perdidos=100, minutos_pedidos=200,
+                       fraccion_perdida_global="1/2",
+                       testigo_minimo={"citas": [30], "estaciones": perfil,
+                                       "ventana": 140, "perdida": 0},
+                       mejor_perdida={"citas": [30, 90], "estaciones": perfil,
+                                      "ventana": 140, "perdida": 100},
+                       veredicto="CONFIRMADA")
+    rescate = dict(comun, casos=9, cancelaciones=5, casos_con_rescate=1,
+                   discrepancias=0, minutos_rescatados=20,
+                   minutos_reubicados=100, fraccion_rescate_global="1/5",
+                   testigo_minimo={"citas": [30], "estaciones": perfil,
+                                   "ventana": 140, "cancelada": 0, "antes": 40,
+                                   "congelado": 40, "reubicado": 60,
+                                   "rescate": 20, "fraccion_rescate": "1/3"},
+                   mejor_rescate={"citas": [30], "estaciones": perfil,
+                                  "ventana": 140, "cancelada": 0, "antes": 40,
+                                  "congelado": 40, "reubicado": 60,
+                                  "rescate": 20, "fraccion_rescate": "1/3"},
+                   veredicto="CONFIRMADA")
+    if mutacion == "discrepancias":
+        empaquetado["discrepancias"] = 1
+    if mutacion == "casos":
+        empaquetado["casos"] = 10
+    if mutacion == "rescate":
+        rescate["testigo_minimo"]["rescate"] = -10
+    if mutacion == "veredicto":
+        empaquetado["veredicto"] = "REFUTADA"
+    doc = {"empaquetado": empaquetado, "rescate": rescate}
+    (base / "barrido_heterogeneo.json").write_text(
+        json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+
+
+def _fixture_layout_h13(base: Path, mutacion: str | None = None) -> None:
+    """Layout sellado y su geometria: tres fichas de cuatro vertices."""
+    poligonos = [
+        [[0, 0, 1, 0], [1, 0, 1, 0], [1, 0, 0, 0], [0, 0, 0, 0]],
+        [[4, 0, 5, 0], [5, 0, 5, 0], [5, 0, 4, 0], [4, 0, 4, 0]],
+        [[8, 0, 9, 0], [9, 0, 9, 0], [9, 0, 8, 0], [8, 0, 8, 0]],
+    ]
+    doc = {
+        "esquema": ESQUEMA_LAYOUT,
+        "caso": "h13-sintetico",
+        "escala": 2,
+        "n": 3,
+        "poligonos": poligonos,
+        "vertices": 12,
+        "pares_ordenados": 6,
+        "conteo": {"COLISION_INTERIOR": 0, "SIN_SOLAPE": 6},
+        "aristas": {"pares": 48, "poda_proj1": 40, "poda_num": 48,
+                    "contactos": 0},
+        "veredicto": "SIN_COLISION",
+        "testigo": None,
+    }
+    geometria = {
+        "esquema": ESQUEMA_LAYOUT,
+        "caso": "h13-sintetico",
+        "escala": 2,
+        "n": 3,
+        "poligonos": [list(p) for p in poligonos],
+        "vertices": 12,
+    }
+    if mutacion == "uniformidad":
+        doc["poligonos"][0].append([0, 0, 2, 0])
+    if mutacion == "vertices":
+        doc["vertices"] = 13
+    if mutacion == "escala":
+        doc["escala"] = 3
+    if mutacion == "companero":
+        geometria["poligonos"][1][0] = [4, 0, 6, 0]
+    if mutacion == "companero_n":
+        geometria["n"] = 4
+    cuerpo = {k: v for k, v in doc.items() if k != "sha256"}
+    doc["sha256"] = _sha256(_canon(cuerpo))
+    (base / "RECIBO_H13.json").write_text(
+        json.dumps(doc, sort_keys=True, separators=(",", ":")),
+        encoding="utf-8")
+    (base / "LAYOUT_H13.json").write_text(
+        json.dumps(geometria, sort_keys=True, separators=(",", ":")),
+        encoding="utf-8")
+
+
 def _rutas_enteras(obj: object, prefijo: tuple = ()):
     if isinstance(obj, bool):
         return
@@ -2165,6 +3412,154 @@ def _git_init(base: Path) -> None:
     subprocess.run(["git", "-C", str(base), "add", "-A"], capture_output=True)
     subprocess.run(["git", "-C", str(base), "commit", "-qm", "fixture"],
                    capture_output=True)
+
+
+# --------------------------------------------------------------------------
+# canario K8 externo: tres repos efimeros, leidos por commit
+# --------------------------------------------------------------------------
+
+def _sellar(doc: dict) -> dict:
+    doc.pop("sha256", None)
+    doc["sha256"] = _sha256(_canon(doc))
+    return doc
+
+
+def _k8_capacidad_doc() -> dict:
+    return {
+        "hash_scope": HASH_SCOPE,
+        "modelo": {"ventana": 475, "catalogo": [30, 45, 60, 90],
+                   "ciclos": [40, 55, 70, 100], "transicion": 10,
+                   "paso_uniforme": 40},
+        "uniforme": {"capacidad": 440, "minutos_muertos": 35},
+        "reticulo_acoplado": {"capacidad": 475, "minutos_muertos": 0},
+        "recuperado": {"minutos": 35, "capacidad_recuperada_pct": "7/95"},
+        "veredicto": "RETICULO_DOMINA",
+    }
+
+
+def _k8_estaciones_doc() -> dict:
+    return {
+        "hash_scope": HASH_SCOPE,
+        "modelo": {"ventana": 475, "estaciones": 2,
+                   "catalogo": [30, 45, 60, 90], "ciclos": [40, 55, 70, 100],
+                   "transicion": 10, "paso_uniforme": 40},
+        "acoplado": {"capacidad": 950, "minutos_muertos": 0},
+        "independiente": {"capacidad": 880, "minutos_muertos": 70},
+        "minutos_muertos_acoplado": 0,
+        "minutos_muertos_independiente": 70,
+        "capacidad_recuperada_minutos": 70,
+        "capacidad_recuperada_frac": "7/95",
+        "estaciones": 2,
+        "frontera_global": False,
+        "veredicto": "ACOPLADO_DOMINA",
+    }
+
+
+def _k8_m9_doc() -> dict:
+    def filas(n: int) -> list[int]:
+        return [0] * n
+
+    cadena = {
+        "par": {"conmutan": {"grupos": 117, "ambiguos": 0},
+                "no_conmutan": {"grupos": 234, "ambiguos": 0}},
+        "reticulo": {"conmutan": {"grupos": 55, "ambiguos": 1},
+                     "no_conmutan": {"grupos": 10, "ambiguos": 9}},
+        "marginal": {"conmutan": {"grupos": 306, "ambiguos": 28},
+                     "no_conmutan": {"grupos": 999, "ambiguos": 384}},
+        "algebra": {"conmutan": {"grupos": 4, "ambiguos": 4},
+                    "no_conmutan": {"grupos": 2, "ambiguos": 2}},
+    }
+    return {
+        "resumen": {"chequeos": 13, "fallos": 0, "teoremas": 5,
+                    "veredicto": "OK"},
+        "teoremas": [
+            {"chequeos": 3, "fallos": 0, "filas": filas(3), "medidas": {}},
+            {"chequeos": 4, "fallos": 0, "filas": filas(4), "medidas": {
+                "f3_2": {"clases": 117, "ambiguas": 0},
+                "f3_3": {"clases": 39, "ambiguas": 0},
+                "no_conmutan_f3_2": {"clases": 234}}},
+            {"chequeos": 3, "fallos": 0, "filas": filas(3), "medidas": {
+                "grupos_conmutativos": [{}, {}, {}, {}],
+                "grupos_no_conmutativos": [{}, {}]}},
+            {"chequeos": 2, "fallos": 0, "filas": filas(2),
+             "medidas": {"cadena": cadena}},
+            {"chequeos": 1, "fallos": 0, "filas": filas(1), "medidas": {}},
+        ],
+    }
+
+
+def _k8_scb_doc() -> dict:
+    valores = {
+        "custodia_superficie_cierra": {"declarada": 503, "sostenida": 458,
+                                       "brecha": 45},
+        "monotile_poda_cierra": {"pares": 12936, "poda_proj1": 12044,
+                                 "podados": 12936, "contactos": 0},
+        "monotile_h10_refutacion": {"par": [55, 57], "colisiones_parche": 2},
+        "elq_estaciones_acople": {"capacidad_acoplada": 950,
+                                  "recuperado": 70, "estaciones": 2},
+        "elq_capacidad_reticulo": {"capacidad_reticulo": 475,
+                                  "muertos_uniforme": 35, "recuperado": 35},
+    }
+    detalle = [{"id": i, "ok": True, "valores": valores.get(i, {})}
+               for i in REGLAS_SCB]
+    medidas = [8, 7, 8, 7, 7]
+    origenes = [2, 2, 2, 2, 2]
+    dominios = [{"dominio": f"d{i}", "medidas": [0] * m,
+                 "origenes": ["o"] * o}
+                for i, (m, o) in enumerate(zip(medidas, origenes))]
+    return {
+        "consistencia": {"reglas": 15, "discrepancias": 0, "detalle": detalle},
+        "dominios": dominios,
+        "resumen": {"dominios": 5, "medidas": 37, "origenes": 10,
+                    "sellados": 5},
+    }
+
+
+def _fixture_k8(mutacion: str | None = None):
+    """Devuelve `(raices, pines)` de tres repos efimeros ya commiteados."""
+    capacidad = _k8_capacidad_doc()
+    estaciones = _k8_estaciones_doc()
+    m9 = _k8_m9_doc()
+    scb = _k8_scb_doc()
+    if mutacion == "capacidad":
+        capacidad["uniforme"]["capacidad"] += 1
+    elif mutacion == "estaciones":
+        estaciones["capacidad_recuperada_minutos"] += 1
+    elif mutacion == "resumen":
+        m9["resumen"]["chequeos"] += 1
+    elif mutacion == "discrepancias":
+        scb["consistencia"]["discrepancias"] = 1
+    for doc in (capacidad, estaciones):
+        if mutacion == "sello":
+            doc.pop("sha256", None)
+            doc["sha256"] = "0" * 64
+        else:
+            _sellar(doc)
+    return {
+        "exact-lattice-quantiles": {"capacidad": capacidad,
+                                    "estaciones": estaciones},
+        "investigacion-espectral-fibracion": {"m9": m9},
+        "sintesis-corpus-b2b": {"maestro": scb},
+    }
+
+
+def _sembrar_k8(base: Path, docs: dict[str, dict[str, dict]]):
+    raices: dict[str, Path] = {}
+    pines: dict[str, dict] = {}
+    for nombre, archivos in sorted(docs.items()):
+        raiz = base / nombre
+        raiz.mkdir(parents=True)
+        for clave, doc in sorted(archivos.items()):
+            (raiz / f"{clave}.json").write_text(
+                json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        _git_init(raiz)
+        commit = subprocess.run(
+            ["git", "-C", str(raiz), "rev-parse", "HEAD"],
+            capture_output=True, text=True).stdout.strip()
+        raices[nombre] = raiz
+        pines[nombre] = {"commit": commit,
+                         "artefactos": {c: f"{c}.json" for c in archivos}}
+    return raices, pines
 
 
 def _self_test() -> int:
@@ -2246,6 +3641,34 @@ def _self_test() -> int:
         correr("red_tipado_partida",
                lambda b: _fixture_red_tipado(b, "partida"), 1, "DIVERGENTE")
 
+        # K8 · H_ELQ_6: el recibo heterogeneo se sostiene entre si; ninguna
+        # lectura puede dar al optimo por debajo de la regla miope ni un
+        # rescate negativo. Las mutaciones se re-sellan: si el auditor solo
+        # mirase el hash, no las veria.
+        correr("hetero_conforme", _fixture_heterogeneo, 0, "CONFORME")
+        for mutacion in ("perdida", "rescate", "cotas", "fraccion",
+                         "ventanas", "veredicto", "digest"):
+            correr("hetero_" + mutacion,
+                   lambda b, m=mutacion: _fixture_heterogeneo(b, m), 1,
+                   "DIVERGENTE")
+
+        # K8 · barrido contra el oraculo exacto: cero discrepancias y los
+        # totales del testigo, sin creerselos.
+        correr("barrido_conforme", _fixture_barrido, 0, "CONFORME")
+        for mutacion in ("discrepancias", "casos", "rescate", "veredicto"):
+            correr("barrido_" + mutacion,
+                   lambda b, m=mutacion: _fixture_barrido(b, m), 1,
+                   "DIVERGENTE")
+
+        # K8 · H13: el layout sellado es la geometria que lo sostiene y la
+        # aridad es uniforme.
+        correr("layout_h13_conforme", _fixture_layout_h13, 0, "CONFORME")
+        for mutacion in ("uniformidad", "vertices", "escala", "companero",
+                         "companero_n"):
+            correr("layout_h13_" + mutacion,
+                   lambda b, m=mutacion: _fixture_layout_h13(b, m), 1,
+                   "DIVERGENTE")
+
         # H20_3 · 100% de mutaciones de un digito en cada hoja entera, sin
         # re-sellar. El limpio debe dar RC 0 (cero falsos positivos) y cada
         # mutante RC 1 (cero falsos negativos).
@@ -2318,12 +3741,91 @@ def _self_test() -> int:
                       f"{total_k7 - len(fallos_k7)}/{total_k7}"
                       + ("" if not fallos_k7 else " fallos="
                          + ",".join(fallos_k7[:3]))))
+
+        # K8 · un digito cambiado y el sello rehecho: la aritmetica tiene que
+        # delatarlo igual. Se cubren las hojas que las leyes atan de verdad,
+        # no las que solo toca el digesto.
+        fallos_k8: list[str] = []
+        total_k8 = 0
+        for nombre, preparar, campo, caminos in (
+                ("hetero", _fixture_heterogeneo, "recibo_heterogeneo.json",
+                 (("solicitado", "minutos_servicio"),
+                  ("cotas", "empaquetado_exacto", "minutos"),
+                  ("cotas", "miope_primero_encaja", "minutos"),
+                  ("asignacion", "perdida"), ("ventanas", "minutos"),
+                  ("agenda", "minutos_ciclo"),
+                  ("cancelacion", "congelado"),
+                  ("cancelacion", "reubicado"))),
+                ("layout", _fixture_layout_h13, "RECIBO_H13.json",
+                 (("vertices",), ("n",), ("escala",),
+                  ("pares_ordenados",)))):
+            limpio = raiz / ("k8-limpio-" + nombre)
+            limpio.mkdir()
+            preparar(limpio)
+            _git_init(limpio)
+            if auditar(limpio)["rc"] != 0:
+                fallos_k8.append(f"{nombre}: limpio rc!=0")
+            for i, camino in enumerate(caminos):
+                mutado = raiz / f"k8-mut-{nombre}-{i}"
+                shutil.copytree(limpio, mutado)
+                cuerpo = json.loads((mutado / campo).read_text(encoding="utf-8"))
+                viejo = cuerpo
+                for clave in camino[:-1]:
+                    viejo = viejo[clave]
+                viejo[camino[-1]] = _mutar_entero(viejo[camino[-1]])
+                if nombre == "hetero":
+                    cuerpo["sha256"] = _digesto_sujeto(cuerpo)
+                else:
+                    sin_sello = {k: v for k, v in cuerpo.items()
+                                 if k != "sha256"}
+                    cuerpo["sha256"] = _sha256(_canon(sin_sello))
+                (mutado / campo).write_text(
+                    json.dumps(cuerpo, ensure_ascii=False), encoding="utf-8")
+                subprocess.run(["git", "-C", str(mutado), "add", "-A"],
+                               capture_output=True)
+                subprocess.run(["git", "-C", str(mutado), "-c",
+                                "user.email=t@t", "-c", "user.name=t",
+                                "commit", "-qm", "mutacion"],
+                               capture_output=True)
+                total_k8 += 1
+                if auditar(mutado)["rc"] != 1:
+                    fallos_k8.append(f"{nombre}:{camino}")
+        casos.append(("k8_mutaciones_un_digito",
+                      total_k8 > 0 and not fallos_k8,
+                      f"{total_k8 - len(fallos_k8)}/{total_k8}"
+                      + ("" if not fallos_k8 else " fallos="
+                         + ",".join(fallos_k8[:3]))))
         texto = '{"masa": 2}'
         nuevo, _ = _mutar_un_byte(texto, "red")
         casos.append(("byte_unico", nuevo is not None
                       and len(nuevo) == len(texto)
                       and sum(a != b for a, b in zip(texto, nuevo)) == 1,
                       f"{texto} -> {nuevo}"))
+
+        # K8 externo: los tres sujetos se leen por commit desde repos
+        # efimeros; un digito mutado en cada grupo de leyes debe divergir.
+        def correr_k8(nombre: str, mutacion: str | None, esperado_rc: int,
+                      conformes_esperados: int | None = None) -> None:
+            base = raiz / f"k8_{nombre}"
+            base.mkdir()
+            raices_k8, pines_k8 = _sembrar_k8(base, _fixture_k8(mutacion))
+            r = auditar_externos(raices_k8, pines_k8)
+            k8 = r["aristas"]["K8"]
+            ok = r["rc"] == esperado_rc
+            if conformes_esperados is not None:
+                ok = ok and k8["conformes"] == conformes_esperados \
+                    and k8["no_aplica"] == 1
+            casos.append((f"k8_{nombre}", ok,
+                          f"rc={r['rc']} leyes={k8['leyes']} "
+                          f"conf={k8['conformes']} div={k8['divergentes']} "
+                          f"n/a={k8['no_aplica']}"))
+
+        correr_k8("conforme", None, 0, 51)
+        correr_k8("capacidad", "capacidad", 1)
+        correr_k8("estaciones", "estaciones", 1)
+        correr_k8("resumen", "resumen", 1)
+        correr_k8("discrepancias", "discrepancias", 1)
+        correr_k8("sello", "sello", 1)
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
@@ -2502,6 +4004,8 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--raiz", help="repositorio sujeto (solo lectura)")
+    p.add_argument("--externos", action="store_true",
+                   help="mide K8 sobre los commits fijados de los sujetos externos")
     p.add_argument("--self-test", action="store_true", help="canario sintetico")
     p.add_argument("--canario-recibos", action="store_true",
                    help="con --raiz: muta los recibos en copia y exige RC 0 / RC 1")
@@ -2513,8 +4017,26 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.self_test:
         return _self_test()
+    if args.externos:
+        raices = {nombre: Path(ruta).expanduser()
+                  for nombre, ruta in RAICES_K8_EXTERNAS.items()}
+        r = auditar_externos(raices)
+        if args.recibo or args.recibo_salida:
+            linea = json.dumps(recibo_externo(r), sort_keys=True,
+                               separators=(",", ":"), ensure_ascii=False)
+            if args.recibo_salida:
+                Path(args.recibo_salida).expanduser().write_text(
+                    linea + "\n", encoding="utf-8")
+            if args.recibo:
+                print(linea)
+        elif args.json:
+            print(json.dumps(recibo_externo(r), sort_keys=True,
+                             ensure_ascii=False, indent=1))
+        else:
+            imprimir_externo(r)
+        return r["rc"]
     if not args.raiz:
-        p.error("--raiz es obligatorio salvo con --self-test")
+        p.error("--raiz es obligatorio salvo con --self-test o --externos")
 
     raiz = Path(args.raiz).expanduser().resolve()
     if args.canario_recibos:

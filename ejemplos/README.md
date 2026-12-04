@@ -11,9 +11,10 @@ frontera axiomática declarada) y el Acto 17 (superficie de frontera `ΔG`,
 comparador de progresión entre fotos y ficha de superficie en el dictamen de
 cliente), el Acto 18 (trayectoria de commits, recibos autocontenidos `K5` y gate
 de CI) y el Acto 19 (calibración estructural de `D1`/`D2`/`D3`, leyes `K6` para
-los esquemas B2B y diagnóstico completo en una orden), y el Acto 20 (benchmark
+los esquemas B2B y diagnóstico completo en una orden), el Acto 20 (benchmark
 de tamaño frente a `ΔG`, gate `ci/` ejecutado aislado y leyes `K7` de capacidad
-y caudal tipado). Cada dictamen es la
+y caudal tipado) y el Acto 21 (defecto de acoplamiento `κ(A,B)`, leyes `K8`
+sobre commits externos fijados y endurecimiento del arnés V2). Cada dictamen es la
 autoridad; este índice solo lo localiza y resume lo que ya está medido.
 
 Regla de la casa: aquí no hay veredictos nuevos. Si una fila de este índice
@@ -738,6 +739,108 @@ mutaciones con cero falsos positivos.
 `RC 0` (`4/4`), `verify_all.py --self-test` `RC 0` (`24/24`) y
 `custodia-audit --self-test` `RC 0` (`8/8`). `verify_all --handoff-check` sigue
 `RC 1` (`2/10`, escrituras ajenas); no se repina.
+
+### Acto 21 · acoplamiento `κ(A,B)`, `K8` externo y arnés V2
+
+Tres frentes que no añaden un veredicto nuevo: convierten una intuición —que la
+documentación y el código se sostienen juntos— en una cantidad exacta, extienden
+las leyes `K8` a los commits externos que el corpus ya cita, y endurecen el arnés
+que audita este repositorio. No se toca ningún archivo sellado, ningún sujeto
+externo ni `HANDOFF_ANTIGRAVITY.md`.
+
+**H21_1 · el defecto de acoplamiento.** La frontera `ΔG` no es aditiva sobre una
+partición: `ΔG(A ∪ B)` no tiene por qué valer `ΔG(A) + ΔG(B)`. La diferencia es
+una cantidad con signo,
+
+`κ(A, B) = ΔG(A ∪ B) − ΔG(A) − ΔG(B)`.
+
+Para medirla se materializa el sujeto completo en un repositorio git efímero y
+se repite la medición sobre dos copias disjuntas de sus ficheros versionados:
+`A = *.md` (documentación) y `B = resto`. Cada copia se convierte en un sujeto
+limpio (`git init` + `commit` local, sin `.git` del original y sin cachés) y se
+mide con las mismas tres aristas. `κ < 0` cuenta obligaciones que solo sostiene
+la unión: exactamente las referencias que cruzan la frontera documental-código y
+que una auditoría por separado contaría como rotas. `κ = 0` indica que cada
+parte se sostiene por separado; `κ > 0` contaría obligaciones que aparecen al
+separar. No se recorta el signo: `κ` es un entero y `cruzadas = −κ` cuando es
+negativo.
+
+Testigo sintético del self-test: `ΔG(unión)=0`, `ΔG(documentación)=1`,
+`ΔG(resto)=0` → `κ = −1` con una referencia cruzada; dos corridas dan el mismo
+recibo byte a byte. Los tres paquetes de cliente se regeneraron con la medición
+nueva:
+
+| sujeto | commit | A (`*.md`) | B (resto) | `ΔG(A)` | `ΔG(B)` | `ΔG(A∪B)` | `κ` | cruzadas | dictamen |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| `agent-browser` | `6323df571ffd` | 25 | 325 | 0 | 0 | 0 | 0 | 0 | `APTO` |
+| `formalizacion-monotile` | `8d36465de411` | 3 | 55 | 11 | 0 | 0 | −11 | 11 | `APTO_CON_FRONTERA` |
+| `ace-step-ui` | `a1fdf91829ec` | 3 | 208 | 4 | 6 | 6 | −4 | 4 | `NO_APTO` |
+
+`agent-browser` está desacoplado: sus 25 documentos y sus 325 ficheros restantes
+cierran cada uno por su cuenta. En `formalizacion-monotile`, la unión cierra
+`ΔG = 0` pero la documentación sola declara `11` obligaciones que el resto no
+sostiene: son exactamente las referencias que cruzan la frontera, y por eso el
+dictamen conserva la frontera. En `ace-step-ui`, la documentación aporta `4` y
+el resto `6`, pero la unión vuelve a `6`: `κ = −4` mide las cuatro obligaciones
+que solo se sostienen al leer documento y código juntos. La copia congelada de
+`formalizacion-monotile` en `8d36465de411` mantiene el veredicto publicado del
+Acto 16; su `HEAD` actual ya es `APTO` y habría cambiado el fixture.
+
+El verificador autónomo del cliente comprueba que el bloque tenga las ocho
+claves, que la partición sea `["documentacion", "resto"]`, que las magnitudes
+sean enteras, que `κ = ΔG(unión) − ΔG(A) − ΔG(B)` y que `cruzadas = −κ` cuando
+`κ < 0`; un recibo manipulado no cierra. Los tres paquetes regenerados dan
+`RC 0`, `RC 0` y `RC 1` (coherentes con `APTO`, `APTO_CON_FRONTERA` y
+`NO_APTO`) y dos corridas de emisión son idénticas byte a byte.
+
+**H21_2 · `K8` sobre `HEAD` externo.** Las leyes no se ejecutan contra el árbol
+vivo del sujeto: se leen los artefactos JSON del commit fijado con
+`git show <commit>:<ruta>`, sin checkout, sin red y sin escribir en el sujeto.
+La ley reconstruye la aritmética desde los propios campos y compara con lo
+declarado; el sello solo se recalcula cuando el documento declara la convención
+`canonical JSON of this object without the sha256 field`.
+
+| fuente | pin | artefacto | lo que cierra |
+|---|---|---|---|
+| `exact-lattice-quantiles` | `6cdaa7fa2db5` | capacidad | `475 = 440 + 35`, `35/475 = 7/95`, `RETICULO_DOMINA` |
+| `exact-lattice-quantiles` | `6cdaa7fa2db5` | estaciones | `950 − 880 = 70`, `70/950 = 7/95`, 2 estaciones, `ACOPLADO_DOMINA`, `frontera_global = false` |
+| `investigacion-espectral-fibracion` | `da70226c18ab` | `EVIDENCIA_M9` | `87 = 20+31+19+9+8`, 0 fallos, 5 teoremas, cadena `351/0`, `65/10`, `1305/412`, `6/6` |
+| `sintesis-corpus-b2b` | `fd59ee09c5ff` | `RECIBO_MAESTRO_CORPUS` | 15 reglas, 0 discrepancias, 37 medidas, 10 orígenes, `12 936` pares |
+
+Corrida real: `K8 · leyes=52 conformes=51 divergentes=0 no_medidas=0
+no_aplica=1`, `RC 0`, digesto `4666f3cc5baf65a4…`. La única `NO_APLICA` es
+`K8.cascada_perdida`: ninguno de los tres pines publica el recibo de la cascada,
+así que no se inventa una ley. Las leyes externas usan hoja vacía y no inflan
+los grados de libertad del sujeto (`declaradas=0 atadas=0 libres=0`). Los cinco
+canarios de un dígito —capacidad, estaciones, resumen de M9, discrepancias del
+maestro y sello— dan `RC 1` con `2`, `5`, `1`, `1` y `2` leyes divergentes; el
+self-test de conservación cierra `55/55`.
+
+**H21_3 · arnés V2.** El subagente auditor sube de `steps: 12` a `steps: 20`,
+recibe permiso para los dos self-tests nuevos y para `--externos`, y acceso de
+solo lectura a las tres raíces `K8`. El contrato de cierre del proyecto vive en
+`.opencode/opencode.jsonc`: cuatro políticas `tool.use` que deniegan `edit` sobre
+`/Users/marlene/platino-labs` y `/Users/marlene/plan-ingresos-30d` (con y sin
+comodín) y cinco referencias de solo lectura. Las políticas son binarias, nunca
+preguntan, y las referencias no conceden permisos por sí mismas: el acceso
+externo sigue pasando por `external_directory`. El arnés se cargó con el propio
+servidor V2 (`debug config --standalone` y `debug agents --standalone`): el
+documento del proyecto se lee sin avisos de validación, el auditor aparece con
+`steps: 20` y los permisos expandidos, y las tres raíces externas quedan
+habilitadas solo para lectura. No se editó ningún fichero sellado por
+`MANIFEST_TOOLKIT.json` (24/24).
+
+**Cierre.** `verify_all.py --self-test` `RC 0` (`24/24`, raíz
+`b4620fd68bff7e86`), `custodia-audit --self-test` `RC 0` (`8/8`),
+`empaquetar_auditoria_b2b.py --self-test` `RC 0` (`72/72`),
+`auditar_conservacion_certificados.py --self-test` `RC 0` (`55/55`),
+`recibo_unificado_custodia.py --self-test` `RC 0` (`13/13`) y
+`auditar_conservacion_certificados.py --externos` `RC 0` (52 leyes). El SARIF de
+la cartera se regeneró con 23 resultados (`6 error`, `17 warning`) y `0` rutas
+absolutas. `verify_all --handoff-check` sigue `RC 1` (`2/10`:
+`investigacion-espectral-fibracion` y `formalizacion-monotile`, con escrituras
+ajenas); es **bloqueo externo**, no se repina. `__pycache__ = 0`, temporales
+borrados y `git status` limpio tras el commit.
 
 ## Lo que este índice no dice
 

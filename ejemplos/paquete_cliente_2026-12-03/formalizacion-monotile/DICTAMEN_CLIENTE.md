@@ -10,15 +10,13 @@ Este paquete mide **un solo sujeto** y no contiene rutas, hashes ni
 recibos de otros repositorios. `D` mide deriva declarativa, `A` mide
 atestación Lean y `K` mide conservación algebraica.
 
-**Alcance declarado.** Copia congelada del commit 8d36465 en árbol limpio: el repositorio original recibe escrituras ajenas durante la sesión.
-
 ## Aristas
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `aff5044f60e49168` |
-| `A` | atestación Lean | sí | 0 | 0 | 0 | `da10bab7d6682b22` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `1cd42ca5138f9ef7` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `f0b9fbd053483a18` |
+| `A` | atestación Lean | sí | 0 | 0 | 0 | `3dec35fc87fb392e` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `63171e4fe0ad0829` |
 
 - materia medida: 59
 - identidad entre aristas: cierra
@@ -56,6 +54,23 @@ sujeto `APTO` puede tener frontera sin tener fallos.
 - **cobertura:** 1/1 · **escala:** M
 - **frontera axiomática declarada:** 1 axioma(s)
 - escala: `S` < 32 unidades · `M` 32–127 · `L` ≥ 128
+
+## Remediación
+
+ΔG = 0: no hay unidades de brecha que remediar.
+
+## Acoplamiento documentación-código
+
+κ(A, B) = ΔG(A ∪ B) − ΔG(A) − ΔG(B), con A = `*.md` y B = resto.
+
+- ΔG unión: 0
+- ΔG documentación: 11 (3 ficheros)
+- ΔG resto: 0 (55 ficheros)
+- **κ = -11** · obligaciones que cruzan: 11
+
+κ negativo significa que separar el sujeto rompe obligaciones que la
+unión sí sostiene: son las referencias que cruzan la frontera. κ = 0
+indica que cada parte se sostiene por separado.
 
 ## Hallazgos
 

@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `c3925a05bc30d1ae` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `b0c04e2c9246fd3d` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `8e318ef137ccae24` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `a0fb8310912752c8` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `e058374aebee561d` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `a3decbb24df2dafa` |
 
 - materia medida: 14
 - identidad entre aristas: cierra
@@ -48,6 +48,23 @@ sujeto `APTO` puede tener frontera sin tener fallos.
 - **cobertura:** 1/1 · **escala:** M
 - **frontera axiomática declarada:** 0 axioma(s)
 - escala: `S` < 32 unidades · `M` 32–127 · `L` ≥ 128
+
+## Remediación
+
+ΔG = 0: no hay unidades de brecha que remediar.
+
+## Acoplamiento documentación-código
+
+κ(A, B) = ΔG(A ∪ B) − ΔG(A) − ΔG(B), con A = `*.md` y B = resto.
+
+- ΔG unión: 0
+- ΔG documentación: 0 (25 ficheros)
+- ΔG resto: 0 (325 ficheros)
+- **κ = 0** · obligaciones que cruzan: 0
+
+κ negativo significa que separar el sujeto rompe obligaciones que la
+unión sí sostiene: son las referencias que cruzan la frontera. κ = 0
+indica que cada parte se sostiene por separado.
 
 ## Hallazgos
 

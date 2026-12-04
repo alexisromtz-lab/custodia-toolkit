@@ -327,6 +327,63 @@ def _superficie_legible(sup: dict) -> list[str]:
     return lineas
 
 
+def _remediacion_legible(rec: dict) -> list[str]:
+    cubos = rec.get("desglose_brecha") or []
+    rems = rec.get("remediaciones") or []
+    sin_ubicar = rec.get("remediaciones_no_ubicables", 0)
+    lineas = ["## Remediación", ""]
+    if not cubos:
+        return lineas + ["ΔG = 0: no hay unidades de brecha que remediar.", ""]
+    lineas += [
+        "Desglose exacto de `ΔG` en cubos enteros, con una remediación por",
+        "unidad ubicada en una ruta relativa del sujeto:",
+        "",
+        "| categoría | unidades |",
+        "| --- | ---: |",
+    ]
+    lineas += [f"| `{c['categoria']}` | {c['unidades']} |" for c in cubos]
+    lineas += [
+        "",
+        f"**Remediaciones ordenadas ({len(rems)}):**",
+        "",
+        "| ubicación | regla | acción sugerida |",
+        "| --- | --- | --- |",
+    ]
+    if rems:
+        lineas += [f"| `{r['ubicacion']}` | `{r['regla']}` | "
+                   f"{r['accion_sugerida']} |" for r in rems]
+    else:
+        lineas.append("| — | — | — |")
+    if sin_ubicar:
+        lineas += ["",
+                   f"- {sin_ubicar} unidad(es) sin ubicación portable: la ley "
+                   "cita un objeto que no es una ruta relativa del sujeto."]
+    return lineas + [""]
+
+
+def _acoplamiento_legible(rec: dict) -> list[str]:
+    ac = rec.get("acoplamiento")
+    if not ac:
+        return []
+    fich = ac.get("ficheros") or {}
+    return [
+        "## Acoplamiento documentación-código",
+        "",
+        "κ(A, B) = ΔG(A ∪ B) − ΔG(A) − ΔG(B), con A = `*.md` y B = resto.",
+        "",
+        f"- ΔG unión: {ac['delta_g_union']}",
+        f"- ΔG documentación: {ac['delta_g_documentacion']} "
+        f"({fich.get('documentacion', 0)} ficheros)",
+        f"- ΔG resto: {ac['delta_g_resto']} ({fich.get('resto', 0)} ficheros)",
+        f"- **κ = {ac['kappa']}** · obligaciones que cruzan: {ac['cruzadas']}",
+        "",
+        "κ negativo significa que separar el sujeto rompe obligaciones que la",
+        "unión sí sostiene: son las referencias que cruzan la frontera. κ = 0",
+        "indica que cada parte se sostiene por separado.",
+        "",
+    ]
+
+
 def dictamen_cliente_md(rec: dict, fecha: str,
                         alcance: str | None = None) -> str:
     su = rec["sujeto"]
@@ -375,6 +432,8 @@ def dictamen_cliente_md(rec: dict, fecha: str,
     ]
     lineas += _frontera_legible(rec.get("frontera") or {})
     lineas += _superficie_legible(rec.get("superficie_frontera") or {})
+    lineas += _remediacion_legible(rec)
+    lineas += _acoplamiento_legible(rec)
     lineas += ["## Hallazgos", ""]
     if rec.get("hallazgos"):
         lineas += [f"- {h}" for h in rec["hallazgos"]]
@@ -451,7 +510,7 @@ def _manifiesto_cliente(contenidos: dict[str, bytes]) -> bytes:
 def empaquetar_cliente(ruta: Path, salida: Path, fecha: str,
                        alcance: str | None = None) -> dict:
     """Paquete autocontenido de un único cliente: exactamente cuatro ficheros."""
-    m = unificado.medir(ruta, [])
+    m = unificado.medir(ruta, [], acoplamiento=True)
     rec = unificado.recibo_cliente(m, ruta.name)
     plantilla = Path(__file__).with_name("plantilla_verificar_recibo_cliente.py")
     verificador_txt = plantilla.read_text(encoding="utf-8")
@@ -757,14 +816,9 @@ def _escribir_sarif(ruta: Path, documento: dict) -> None:
                                  ensure_ascii=False) + "\n").encode("utf-8"))
 
 
-def _combinar_sarif(pares: list[tuple[Path, str]]) -> tuple[dict, int]:
-    resultados = []
-    rcs = []
-    for ruta, etiqueta in pares:
-        documento, rc = sarif_de(ruta, etiqueta)
-        resultados.extend(documento["runs"][0]["results"])
-        rcs.append(rc)
-    resultados.sort(key=lambda x: (
+def _consolidar_sarif(resultados: list[dict], rcs: list[int]) -> tuple[dict, int]:
+    """Un solo run ordenado a partir de los resultados ya medidos."""
+    resultados = sorted(resultados, key=lambda x: (
         x["ruleId"],
         x["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
         x["locations"][0]["physicalLocation"]["region"]["startLine"],
@@ -782,6 +836,16 @@ def _combinar_sarif(pares: list[tuple[Path, str]]) -> tuple[dict, int]:
             "results": resultados,
         }],
     }, rc
+
+
+def _combinar_sarif(pares: list[tuple[Path, str]]) -> tuple[dict, int]:
+    resultados = []
+    rcs = []
+    for ruta, etiqueta in pares:
+        documento, rc = sarif_de(ruta, etiqueta)
+        resultados.extend(documento["runs"][0]["results"])
+        rcs.append(rc)
+    return _consolidar_sarif(resultados, rcs)
 
 
 def _manifiesto(contenidos: dict[str, bytes]) -> bytes:
@@ -1556,6 +1620,39 @@ def _self_test() -> int:
         casos.append(("benchmark_determinista", determinista, "byte a byte"))
         casos.append(("benchmark_nueve_columnas", forma,
                       f"filas={len(uno['sujetos'])}"))
+
+        # H21_3 · cartera con --sujetos y SARIF consolidado: mismo JSON y
+        # mismo SARIF byte a byte, etiquetas por sujeto y cero rutas absolutas.
+        sarif_a = raiz / "cartera-a.sarif"
+        sarif_b = raiz / "cartera-b.sarif"
+        sarif_base2 = raiz / "sujeto-declarativa-b"
+        sarif_base2.mkdir()
+        _preparar_declarativa(sarif_base2)
+        uno_sarif = benchmark_superficie([sarif_base, sarif_base2],
+                                         "2026-12-03", sarif_a)
+        dos_sarif = benchmark_superficie([sarif_base2, sarif_base],
+                                         "2026-12-03", sarif_b)
+        bytes_json = (_linea(uno_sarif) == _linea(dos_sarif))
+        bytes_sarif = sarif_a.read_bytes() == sarif_b.read_bytes()
+        casos.append(("benchmark_sarif_determinista",
+                      bytes_json and bytes_sarif, "JSON y SARIF byte a byte"))
+        datos = sarif_a.read_text(encoding="utf-8") + _linea(uno_sarif)
+        agujas = ("/" + "Users/", "/" + "private/", "/" + "home/",
+                  str(raiz), str(Path.home()))
+        fugas = [m for m in agujas if m in datos]
+        casos.append(("benchmark_sarif_sin_rutas", not fugas,
+                      "0 rutas absolutas" if not fugas else str(fugas)))
+        doc_sarif = json.loads(sarif_a.read_text(encoding="utf-8"))
+        prefijos = {r["locations"][0]["physicalLocation"]
+                    ["artifactLocation"]["uri"].split("/", 1)[0]
+                    for r in doc_sarif["runs"][0]["results"]}
+        casos.append(("benchmark_sarif_etiquetas",
+                      prefijos == {"sujeto-declarativa",
+                                   "sujeto-declarativa-b"}
+                      and uno_sarif["sarif"]["resultados"] > 0
+                      and uno_sarif["sarif"]["resultados"]
+                      == len(doc_sarif["runs"][0]["results"]),
+                      f"prefijos={sorted(prefijos)}"))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
@@ -1736,7 +1833,8 @@ def _etiqueta_unica(nombre: str, vistos: dict[str, int]) -> str:
     return f"{nombre}~{vistos[nombre]}"
 
 
-def benchmark_superficie(sujetos: list[Path], fecha: str) -> dict:
+def benchmark_superficie(sujetos: list[Path], fecha: str,
+                         sarif_salida: Path | None = None) -> dict:
     """Mide HEAD de cada sujeto y tabula tamano frente a `ΔG`.
 
     La tabla demuestra o refuta la monotonia: si el tamano gobernara la
@@ -1744,6 +1842,10 @@ def benchmark_superficie(sujetos: list[Path], fecha: str) -> dict:
     `(sujeto, commit, archivos, lineas, S_decl, S_sost, ΔG, cobertura_frac,
     estado)`. Los sujetos se leen con `git archive HEAD`, de modo que un arbol
     sucio no cambia la foto; el orden es canonico por commit y etiqueta.
+
+    Con `sarif_salida` se consolida un unico SARIF 2.1.0 mientras las copias
+    materializadas siguen vivas: cada resultado lleva el mismo prefijo que su
+    fila y solo rutas relativas al sujeto.
     """
     if not sujetos:
         raise ValueError("--benchmark-superficie exige al menos un --sujeto")
@@ -1752,6 +1854,8 @@ def benchmark_superficie(sujetos: list[Path], fecha: str) -> dict:
         shutil.rmtree(raiz_copias)
     filas: list[dict] = []
     vistos: dict[str, int] = {}
+    resultados_sarif: list[dict] = []
+    rcs_sarif: list[int] = []
     try:
         for ruta in sujetos:
             raiz = ruta.expanduser().resolve()
@@ -1761,14 +1865,19 @@ def benchmark_superficie(sujetos: list[Path], fecha: str) -> dict:
             commit = head.stdout.decode().strip()
             base = raiz_copias / commit[:12]
             _materializar(raiz, commit, base)
+            etiqueta = _etiqueta_unica(raiz.name, vistos)
             archivos = len(_lineas_ficheros(base))
             lineas = _lineas_de(base)
             m = unificado.medir(base, [], origen={
                 "raiz": raiz, "commit": commit,
                 "arbol": _arbol_de(raiz, commit)})
             sup = m["superficie_frontera"]
+            if sarif_salida is not None:
+                documento, rc_sarif = sarif_de(base, etiqueta)
+                resultados_sarif.extend(documento["runs"][0]["results"])
+                rcs_sarif.append(rc_sarif)
             filas.append({
-                "sujeto": _etiqueta_unica(raiz.name, vistos),
+                "sujeto": etiqueta,
                 "commit": commit[:12],
                 "archivos": archivos,
                 "lineas": lineas,
@@ -1785,7 +1894,7 @@ def benchmark_superficie(sujetos: list[Path], fecha: str) -> dict:
     no_monotono = any(a["lineas"] > b["lineas"]
                       and a["delta_g"] < b["delta_g"]
                       for a in filas for b in filas)
-    return {
+    salida = {
         "esquema": ESQUEMA_BENCHMARK,
         "fecha": fecha,
         "sujetos": filas,
@@ -1793,6 +1902,14 @@ def benchmark_superficie(sujetos: list[Path], fecha: str) -> dict:
         "columnas": ["sujeto", "commit", "archivos", "lineas", "declarada",
                      "sostenida", "delta_g", "cobertura_frac", "estado"],
     }
+    if sarif_salida is not None:
+        documento, rc_sarif = _consolidar_sarif(resultados_sarif, rcs_sarif)
+        _escribir_sarif(sarif_salida, documento)
+        salida["sarif"] = {
+            "resultados": len(documento["runs"][0]["results"]),
+            "rc": rc_sarif,
+        }
+    return salida
 
 
 def _lineas_ficheros(base: Path) -> list[Path]:
@@ -2079,6 +2196,8 @@ def main(argv: list[str] | None = None) -> int:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--sujeto", action="append", default=[], metavar="RUTA",
                    help="repositorio sujeto (repetible, solo lectura)")
+    p.add_argument("--sujetos", nargs="+", default=None, metavar="RUTA",
+                   help="cartera de sujetos del benchmark (una o mas rutas)")
     p.add_argument("--odb", action="append", default=[], metavar="RUTA",
                    help="ODB externo visible para D3 (repetible)")
     p.add_argument("--salida", metavar="DIR", default=None,
@@ -2104,6 +2223,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="emite cliente/ + diagnostico.sarif + ci/ para RUTA")
     p.add_argument("--benchmark-superficie", metavar="RUTA.json", default=None,
                    help="tabula HEAD de los --sujeto: tamano frente a ΔG")
+    p.add_argument("--sarif-salida", metavar="RUTA.sarif", default=None,
+                   help="con --benchmark-superficie: SARIF consolidado de la cartera")
     p.add_argument("--alcance", default=None,
                    help="nota de alcance para el dictamen")
     p.add_argument("--self-test", action="store_true", help="canarios sinteticos")
@@ -2112,16 +2233,23 @@ def main(argv: list[str] | None = None) -> int:
     if args.self_test:
         return _self_test()
 
+    if (args.sujetos or args.sarif_salida) and not args.benchmark_superficie:
+        p.error("--sujetos y --sarif-salida exigen --benchmark-superficie")
+
     if args.benchmark_superficie:
         if (args.sujeto_unico or args.emitir_gate_ci or args.comparar_recibos
                 or args.auditar_trayectoria or args.sarif
                 or args.diagnostico_completo):
-            p.error("--benchmark-superficie solo se combina con --sujeto")
-        if not args.sujeto:
-            p.error("--benchmark-superficie exige al menos un --sujeto")
+            p.error("--benchmark-superficie solo se combina con --sujeto/--sujetos")
+        rutas = [Path(s) for s in args.sujeto] + [Path(s) for s in
+                                                  (args.sujetos or [])]
+        if not rutas:
+            p.error("--benchmark-superficie exige al menos un --sujeto/--sujetos")
         try:
             bench = benchmark_superficie(
-                [Path(s) for s in args.sujeto], args.fecha)
+                rutas, args.fecha,
+                Path(args.sarif_salida).expanduser()
+                if args.sarif_salida else None)
         except (ValueError, OSError, subprocess.SubprocessError) as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 3
@@ -2138,6 +2266,9 @@ def main(argv: list[str] | None = None) -> int:
                   f"arch={f['archivos']:<5} lin={f['lineas']:<7} "
                   f"ΔG={f['delta_g']:<4} cob={f['cobertura_frac']:<7} "
                   f"{f['estado']}")
+        if "sarif" in bench:
+            print(f"  sarif resultados={bench['sarif']['resultados']} "
+                  f"rc={bench['sarif']['rc']}")
         return 0
 
     if args.diagnostico_completo:

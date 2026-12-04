@@ -159,6 +159,267 @@ def superficie_frontera(d: dict, a: dict, k: dict,
     }
 
 
+# --------------------------------------------------------------------------
+# H21_1 · desglose de la brecha y remediaciones portables
+# --------------------------------------------------------------------------
+
+ESTADOS_D1 = ("CONTEXTO", "SIN_OBJETO", "FUERA_DE_ARBOL", "DINAMICO",
+              "NO_MEDIDO")
+ESTADOS_D3 = ("DESFASADA", "SIN_ASIGNACION", "DUPLICADA", "NO_MEDIDO",
+              "CITA_EXTERNA")
+ESTADOS_K = ("DIVERGENTE", "NO_MEDIDO", "NO_APLICA")
+ORDEN_CATEGORIAS = (
+    *(f"D1:{e}" for e in ESTADOS_D1),
+    "D2:CRITICA",
+    *(f"D3:{e}" for e in ESTADOS_D3),
+    "A:DERIVA_MODULO", "A:AUSENTE_MODULO",
+    "A:DERIVA_ARTEFACTO", "A:AUSENTE_ARTEFACTO",
+    *(f"K:{e}" for e in ESTADOS_K),
+)
+ACCIONES = {
+    "D1:CONTEXTO": "declarar el artefacto interno o versionar la dependencia",
+    "D1:SIN_OBJETO": "crear el objetivo declarado o corregir su ruta",
+    "D1:FUERA_DE_ARBOL": "sustituir la ruta absoluta por una ruta del árbol",
+    "D1:DINAMICO": "fijar el objetivo en la medición o declararlo",
+    "D1:NO_MEDIDO": "declarar el gestor que resuelve el comando",
+    "D2:CRITICA": "declarar la variable en una plantilla o documentarla",
+    "D3:DESFASADA": "actualizar la línea declarada al fuente citado",
+    "D3:SIN_ASIGNACION": "asignar la tabla citada o retirar el ancla",
+    "D3:DUPLICADA": "dejar una única asignación de la tabla",
+    "D3:NO_MEDIDO": "incluir el blob citado en el sujeto o en un ODB",
+    "D3:CITA_EXTERNA": "versionar el acta citada o adjuntar su blob",
+    "A:DERIVA_MODULO": "actualizar el índice al módulo real",
+    "A:AUSENTE_MODULO": "versionar el módulo declarado",
+    "A:DERIVA_ARTEFACTO": "actualizar la evidencia al artefacto real",
+    "A:AUSENTE_ARTEFACTO": "versionar el artefacto declarado",
+    "K:DIVERGENTE": "reconciliar la ley con el recibo medido",
+    "K:NO_MEDIDO": "aportar el objeto que la ley necesita medir",
+    "K:NO_APLICA": "declarar el dato que la ley necesita o retirar la ley",
+}
+
+
+def ubicacion_portable(ubicacion: object) -> bool:
+    """`archivo:linea` con archivo relativo y linea entera positiva."""
+    if not isinstance(ubicacion, str) or ":" not in ubicacion:
+        return False
+    archivo, _, linea = ubicacion.rpartition(":")
+    if not archivo or not linea.isdigit() or int(linea) < 1:
+        return False
+    if archivo.startswith(("/", "~", "$")) or "\\" in archivo:
+        return False
+    if len(archivo) > 1 and archivo[1] == ":":
+        return False
+    partes = archivo.split("/")
+    return all(p not in ("", ".", "..") for p in partes)
+
+
+def _ruta_existente(raiz: Path, texto: object) -> bool:
+    """Ruta relativa que existe bajo el sujeto; descarta citas y etiquetas."""
+    if not isinstance(texto, str) or not texto or "#" in texto:
+        return False
+    if not ubicacion_portable(f"{texto}:1"):
+        return False
+    return (raiz / texto).exists()
+
+
+def desglose_brecha(raiz: Path, d: dict, a: dict, k: dict,
+                    aplica: dict[str, bool], superficie: dict) -> tuple[
+                        list[dict], list[dict], int]:
+    """Descompone `ΔG` en cubos enteros y una remediación por unidad.
+
+    Cada unidad de brecha procede de un estado concreto de una arista, de modo
+    que la suma de los cubos es exactamente `brecha_delta_g`. Las remediaciones
+    son portables (`archivo:linea` relativo, sin rutas absolutas ni `$HOME`);
+    cuando una ley cita un objeto que no es una ruta del sujeto, la unidad
+    cuenta pero no produce remediación y se declara en `no_ubicables`.
+    """
+    d1, d2, d3 = d["d1_scripts"], d["d2_entorno"], d["d3_anclas"]
+    criticas = set(d2["criticas"])
+    cubos: dict[str, int] = {}
+    remediaciones: list[dict] = []
+    no_ubicables = 0
+
+    def cubo(categoria: str, unidades: int = 1) -> None:
+        cubos[categoria] = cubos.get(categoria, 0) + unidades
+
+    def remediar(categoria: str, ubicacion: str | None) -> None:
+        nonlocal no_ubicables
+        if ubicacion is None or not ubicacion_portable(ubicacion):
+            no_ubicables += 1
+            return
+        remediaciones.append({
+            "ubicacion": ubicacion,
+            "regla": categoria,
+            "accion_sugerida": ACCIONES[categoria],
+        })
+
+    for fila in d1["detalle"]:
+        estado = fila["estado"]
+        if estado in ESTADOS_D1:
+            categoria = f"D1:{estado}"
+            cubo(categoria)
+            remediar(categoria, fila.get("origen"))
+
+    for lectura in d2["detalle"]:
+        if lectura["nombre"] in criticas:
+            cubo("D2:CRITICA")
+            remediar("D2:CRITICA", lectura.get("origen"))
+
+    for fila in d3["detalle"]:
+        estado = fila["estado"]
+        if estado in ESTADOS_D3:
+            categoria = f"D3:{estado}"
+            cubo(categoria)
+            declarada = fila.get("declarada")
+            manifiesto = fila.get("manifiesto")
+            ubicacion = (f"{manifiesto}:{declarada}"
+                         if isinstance(declarada, int)
+                         and not isinstance(declarada, bool)
+                         and isinstance(manifiesto, str) else None)
+            remediar(categoria, ubicacion)
+
+    if aplica["A"]:
+        for fila in a["modulos"]["deriva"]:
+            categoria = "A:DERIVA_MODULO"
+            cubo(categoria)
+            remediar(categoria, f"{fila['modulo']}:1")
+        for rel in a["modulos"]["ausentes"]:
+            categoria = "A:AUSENTE_MODULO"
+            cubo(categoria)
+            remediar(categoria, f"{rel}:1")
+        for fila in a["artefactos"]["deriva"]:
+            categoria = "A:DERIVA_ARTEFACTO"
+            cubo(categoria)
+            remediar(categoria, f"{fila['artefacto']}:1")
+        for rel in a["artefactos"]["ausentes"]:
+            categoria = "A:AUSENTE_ARTEFACTO"
+            cubo(categoria)
+            remediar(categoria, f"{rel}:1")
+
+    if aplica["K"]:
+        for ley in k["leyes"]:
+            estado = ley["estado"]
+            if estado in ESTADOS_K:
+                categoria = f"K:{estado}"
+                cubo(categoria)
+                objeto = ley.get("objeto")
+                ubicacion = (f"{objeto}:1"
+                             if _ruta_existente(raiz, objeto) else None)
+                remediar(categoria, ubicacion)
+
+    resto = superficie["brecha_delta_g"] - sum(cubos.values())
+    if resto < 0:
+        raise ValueError("desglose de brecha excede ΔG")
+    if resto:
+        cubos["RESIDUAL"] = resto
+        no_ubicables += resto
+
+    orden = {c: i for i, c in enumerate(ORDEN_CATEGORIAS)}
+    lista = [{"categoria": c, "unidades": n}
+             for c, n in sorted(cubos.items(),
+                                key=lambda x: (orden.get(x[0], len(orden)),
+                                               x[0]))
+             if n]
+    remediaciones.sort(key=lambda r: (r["ubicacion"], r["regla"],
+                                      r["accion_sugerida"]))
+    return lista, remediaciones, no_ubicables
+
+
+# --------------------------------------------------------------------------
+# H21_1 · defecto de acoplamiento κ(A, B)
+# --------------------------------------------------------------------------
+
+PARTICION = ("documentacion", "resto")
+CRITERIO_PARTICION = "documentacion = *.md; resto = todo lo demás"
+
+
+def clase_particion(rel: str) -> str:
+    """Clasifica una ruta relativa en la partición documentación/resto."""
+    return "documentacion" if rel.lower().endswith(".md") else "resto"
+
+
+def _git_efimero(base: Path) -> None:
+    """Convierte una materialización en un sujeto git limpio y efímero."""
+    import subprocess
+    identidad = ["-c", "user.name=k", "-c", "user.email=k@k",
+                 "-c", "commit.gpgsign=false"]
+    for orden in (["init", "-q"], [*identidad, "add", "-A"],
+                  [*identidad, "commit", "--allow-empty", "-qm", "k"]):
+        hecho = subprocess.run(["git", "-C", str(base), *orden],
+                               capture_output=True, text=True)
+        if hecho.returncode != 0:
+            raise RuntimeError("git efímero falló: "
+                               + (hecho.stderr or hecho.stdout).strip()[:200])
+
+
+def _copiar_clase(raiz: Path, clase: str, destino: Path) -> int:
+    """Copia solo los ficheros versionados de `clase`, con rutas relativas.
+
+    Restringirse a `git ls-files` evita arrastrar `node_modules` o artefactos
+    ignorados y hace que la parte medida tenga exactamente el mismo conjunto
+    declarado que la unión. Si el sujeto no es git, se recorre el árbol.
+    """
+    import subprocess
+    hecho = subprocess.run(["git", "-C", str(raiz), "ls-files", "-z"],
+                           capture_output=True, text=True)
+    if hecho.returncode == 0:
+        rutas = [r for r in hecho.stdout.split("\0") if r]
+    else:
+        rutas = [p.relative_to(raiz).as_posix() for p in raiz.rglob("*")
+                 if p.is_file() and not p.is_symlink()]
+    copiados = 0
+    for rel in sorted(rutas):
+        if clase_particion(rel) != clase:
+            continue
+        origen = raiz / rel
+        if not origen.is_file() or origen.is_symlink():
+            continue
+        copia = destino / rel
+        copia.parent.mkdir(parents=True, exist_ok=True)
+        copia.write_bytes(origen.read_bytes())
+        copiados += 1
+    return copiados
+
+
+def acoplamiento_frontera(raiz: Path, union: dict) -> dict:
+    """κ(A, B) = ΔG(A ∪ B) - ΔG(A) - ΔG(B) sobre una partición disjunta.
+
+    A es la documentación (`*.md`) y B el resto. Cada parte se materializa en
+    un directorio temporal sin `.git` ni cachés y se mide con las mismas tres
+    aristas, de modo que la comparación es entre superficies declaradas, no
+    entre opiniones. κ negativo cuenta obligaciones que solo sostiene la
+    unión: exactamente las referencias que cruzan la frontera documental-código
+    y que una auditoría por separado contaría como rotas. κ positivo contaría
+    obligaciones que aparecen al separar. No se recorta el signo: κ es entero.
+    """
+    import shutil
+    import tempfile
+
+    deltas: dict[str, int] = {}
+    ficheros: dict[str, int] = {}
+    for clase in PARTICION:
+        temporal = Path(tempfile.mkdtemp(prefix=f"k-{clase}-"))
+        try:
+            ficheros[clase] = _copiar_clase(raiz, clase, temporal)
+            _git_efimero(temporal)
+            deltas[clase] = medir(temporal, [])["superficie_frontera"][
+                "brecha_delta_g"]
+        finally:
+            shutil.rmtree(temporal, ignore_errors=True)
+    doc, resto = deltas["documentacion"], deltas["resto"]
+    kappa = union["superficie_frontera"]["brecha_delta_g"] - doc - resto
+    return {
+        "particion": list(PARTICION),
+        "criterio": CRITERIO_PARTICION,
+        "ficheros": dict(ficheros),
+        "delta_g_union": union["superficie_frontera"]["brecha_delta_g"],
+        "delta_g_documentacion": doc,
+        "delta_g_resto": resto,
+        "kappa": kappa,
+        "cruzadas": -kappa if kappa < 0 else 0,
+    }
+
+
 def _hallazgos(d: dict, a: dict, k: dict, aplica: dict[str, bool]) -> list[str]:
     """Hallazgos criticos y no medidos, legibles, para el dictamen B2B.
 
@@ -210,7 +471,8 @@ def _hallazgos(d: dict, a: dict, k: dict, aplica: dict[str, bool]) -> list[str]:
     return salida[:64]
 
 
-def medir(raiz: Path, odbs: list[Path], origen: dict | None = None) -> dict:
+def medir(raiz: Path, odbs: list[Path], origen: dict | None = None,
+          acoplamiento: bool = False) -> dict:
     """Corre las tres aristas y compone el veredicto. No reescribe el sujeto.
 
     `origen` normaliza la identidad del recibo a un commit histórico cuando la
@@ -245,6 +507,8 @@ def medir(raiz: Path, odbs: list[Path], origen: dict | None = None) -> dict:
         "K": None if aplica["K"] else "el sujeto no declara certificado reconocible (espectral, acta o manifiesto)",
     }
     superficie = superficie_frontera(d, a, k, aplica)
+    desglose, remediaciones, brecha_no_ubicable = desglose_brecha(
+        raiz, d, a, k, aplica, superficie)
 
     criticos = (d["criticos"] if aplica["D"] else 0) \
         + (a["criticos"] if aplica["A"] else 0) \
@@ -302,6 +566,9 @@ def medir(raiz: Path, odbs: list[Path], origen: dict | None = None) -> dict:
         "identidad": ident,
         "aristas": aristas,
         "superficie_frontera": superficie,
+        "desglose_brecha": desglose,
+        "remediaciones": remediaciones,
+        "remediaciones_no_ubicables": brecha_no_ubicable,
         "materia": materia,
         "materia_vacia": materia == 0,
         "criticos": criticos,
@@ -311,6 +578,8 @@ def medir(raiz: Path, odbs: list[Path], origen: dict | None = None) -> dict:
         "dictamen": dictamen,
         "rc": rc,
     }
+    if acoplamiento:
+        medicion["acoplamiento"] = acoplamiento_frontera(raiz, medicion)
     if origen is not None:
         # La copia materializada es limpia: el commit no tiene sucias, y su
         # huella vacía es la constante de un árbol sin cambios. Se restituye
@@ -390,6 +659,9 @@ def recibo_cliente(m: dict, etiqueta: str) -> dict:
         },
         "frontera": frontera,
         "superficie_frontera": dict(m["superficie_frontera"]),
+        "desglose_brecha": [dict(c) for c in m["desglose_brecha"]],
+        "remediaciones": [dict(r) for r in m["remediaciones"]],
+        "remediaciones_no_ubicables": m["remediaciones_no_ubicables"],
         "aristas": {
             a: {k: m["aristas"][a][k] for k in
                 ("nombre", "aplica", "motivo_no_aplica", "rc", "criticos",
@@ -406,6 +678,8 @@ def recibo_cliente(m: dict, etiqueta: str) -> dict:
         "rc": m["rc"],
         "hallazgos": list(m["hallazgos"])[:64],
     }
+    if m.get("acoplamiento"):
+        carga["acoplamiento"] = dict(m["acoplamiento"])
     carga["digesto"] = {
         "algoritmo": "sha256(utf8(json_canonico_sin_digesto))",
         "sha256": _sha256(_canon(carga)),
@@ -466,6 +740,12 @@ def dictamen_md(r: dict, recibos: dict[str, dict], alcance: str | None = None) -
                       f"escala {sup['escala_superficie']}" +
                       (f" · frontera declarada {sup['frontera_declarada']}"
                        if sup["frontera_declarada"] else ""))
+        ac = m.get("acoplamiento")
+        if ac:
+            lineas.append(f"- acoplamiento κ(documentación, resto) = {ac['kappa']} "
+                          f"(ΔG unión {ac['delta_g_union']} − doc "
+                          f"{ac['delta_g_documentacion']} − resto "
+                          f"{ac['delta_g_resto']}) · cruzadas {ac['cruzadas']}")
         ident = m["identidad"]
         lineas.append(f"- identidad del sujeto: "
                       f"{'cierra' if ident['cierra'] else 'NO cierra'} "
@@ -516,6 +796,11 @@ def imprimir(r: dict) -> None:
         if not m["identidad"]["cierra"]:
             for d_ in m["identidad"]["discrepancias"]:
                 print(f"    identidad: {d_['campo']} no coincide {d_['valores']}")
+        ac = m.get("acoplamiento")
+        if ac:
+            print(f"    acoplamiento: kappa={ac['kappa']} "
+                  f"(union={ac['delta_g_union']} doc={ac['delta_g_documentacion']} "
+                  f"resto={ac['delta_g_resto']}) cruzadas={ac['cruzadas']}")
     c = r["conteo"]
     print(f"VEREDICTO {r['dictamen']} · APTO={c['APTO']} NO_APTO={c['NO_APTO']} "
           f"INDETERMINADO={c['INDETERMINADO']} · rc={r['rc']}")
@@ -622,11 +907,72 @@ def _self_test() -> int:
         for nombre, _ok, _det, medicion in list(casos):
             if medicion is None:
                 continue
-            sup = medicion["sujetos"][0]["superficie_frontera"]
+            m0 = medicion["sujetos"][0]
+            sup = m0["superficie_frontera"]
             casos.append((f"superficie_{nombre}", superficie_ok(sup),
                           f"ΔG={sup['brecha_delta_g']} "
                           f"cobertura={sup['cobertura_frac']} "
                           f"escala={sup['escala_superficie']}", None))
+
+            def desglose_ok(m: dict) -> bool:
+                cubos = m.get("desglose_brecha")
+                rems = m.get("remediaciones")
+                sin_ubi = m.get("remediaciones_no_ubicables")
+                if not isinstance(cubos, list) or not isinstance(rems, list):
+                    return False
+                if not isinstance(sin_ubi, int) or isinstance(sin_ubi, bool):
+                    return False
+                categorias = [c.get("categoria") for c in cubos]
+                unidades = [c.get("unidades") for c in cubos]
+                if (len(set(categorias)) != len(categorias)
+                        or not all(isinstance(c, str) and c for c in categorias)
+                        or not all(isinstance(u, int) and not isinstance(u, bool)
+                                   and u > 0 for u in unidades)):
+                    return False
+                brecha = m["superficie_frontera"]["brecha_delta_g"]
+                if sum(unidades) != brecha:
+                    return False
+                if len(rems) + sin_ubi != brecha:
+                    return False
+                if any(set(r) != {"ubicacion", "regla", "accion_sugerida"}
+                       or not ubicacion_portable(r["ubicacion"])
+                       or r["regla"] not in categorias
+                       or ACCIONES.get(r["regla"]) != r["accion_sugerida"]
+                       for r in rems):
+                    return False
+                return rems == sorted(
+                    rems, key=lambda r: (r["ubicacion"], r["regla"],
+                                         r["accion_sugerida"]))
+
+            casos.append((f"desglose_{nombre}", desglose_ok(m0),
+                          f"cubos={len(m0['desglose_brecha'])} "
+                          f"remediaciones={len(m0['remediaciones'])} "
+                          f"sin_ubicar={m0['remediaciones_no_ubicables']}", None))
+
+        # H21_1 · κ = ΔG(A∪B) − ΔG(A) − ΔG(B); testigo real: README cita un
+        # script, así que la unión sostiene lo que la documentación sola no.
+        ac_base = raiz / "acoplamiento"
+        ac_base.mkdir()
+        (ac_base / "README.md").write_text(
+            "# fixture\n\n```sh\npython3 -B herramienta.py\n```\n",
+            encoding="utf-8")
+        (ac_base / "herramienta.py").write_text("print(1)\n", encoding="utf-8")
+        _git_init(ac_base)
+        m_ac = medir(ac_base, [], acoplamiento=True)
+        ac = m_ac["acoplamiento"]
+        ok_ac = (
+            ac["delta_g_union"] == m_ac["superficie_frontera"]["brecha_delta_g"]
+            and ac["kappa"] == (ac["delta_g_union"]
+                                - ac["delta_g_documentacion"]
+                                - ac["delta_g_resto"])
+            and ac["kappa"] == -1 and ac["cruzadas"] == 1)
+        casos.append(("acoplamiento_kappa", ok_ac,
+                      f"kappa={ac['kappa']} union={ac['delta_g_union']} "
+                      f"doc={ac['delta_g_documentacion']} "
+                      f"resto={ac['delta_g_resto']}", None))
+        m_ac2 = medir(ac_base, [], acoplamiento=True)
+        casos.append(("acoplamiento_determinista",
+                      m_ac2["acoplamiento"] == ac, "dos corridas iguales", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
@@ -648,6 +994,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--odb", action="append", default=[], metavar="RUTA",
                    help="ODB externo visible para D3 (repetible)")
     p.add_argument("--self-test", action="store_true", help="canarios sinteticos")
+    p.add_argument("--acoplamiento", action="store_true",
+                   help="mide κ(documentación, resto) con dos materializaciones efímeras")
     p.add_argument("--json", action="store_true", help="volcado JSON completo")
     p.add_argument("--recibo", action="store_true", help="recibo canonico en una linea")
     p.add_argument("--recibo-salida", metavar="RUTA", default=None)
@@ -667,7 +1015,8 @@ def main(argv: list[str] | None = None) -> int:
         if not ruta.is_dir():
             print(f"SUJETO ILEGIBLE: {ruta} no es un directorio", file=sys.stderr)
             return 3
-        mediciones.append(medir(ruta, [Path(o).expanduser().resolve() for o in args.odb]))
+        mediciones.append(medir(ruta, [Path(o).expanduser().resolve() for o in args.odb],
+                                acoplamiento=args.acoplamiento))
 
     r = agregar(mediciones)
     rec = recibo(r)

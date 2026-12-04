@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 1 | 5 | 0 | `eb7797ff8d387e75` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `c912da6a301b04bf` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `669c0e2707abe672` |
+| `D` | deriva declarativa | sí | 1 | 5 | 0 | `7104ebe8b2c2be95` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `cd9e3a77c0edd5c8` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `d8c5fc963ee49bcb` |
 
 - materia medida: 17
 - identidad entre aristas: cierra
@@ -48,6 +48,40 @@ sujeto `APTO` puede tener frontera sin tener fallos.
 - **cobertura:** 6/7 · **escala:** M
 - **frontera axiomática declarada:** 0 axioma(s)
 - escala: `S` < 32 unidades · `M` 32–127 · `L` ≥ 128
+
+## Remediación
+
+Desglose exacto de `ΔG` en cubos enteros, con una remediación por
+unidad ubicada en una ruta relativa del sujeto:
+
+| categoría | unidades |
+| --- | ---: |
+| `D1:SIN_OBJETO` | 1 |
+| `D2:CRITICA` | 5 |
+
+**Remediaciones ordenadas (6):**
+
+| ubicación | regla | acción sugerida |
+| --- | --- | --- |
+| `server/src/routes/referenceTrack.ts:42` | `D2:CRITICA` | declarar la variable en una plantilla o documentarla |
+| `server/src/routes/referenceTrack.ts:43` | `D2:CRITICA` | declarar la variable en una plantilla o documentarla |
+| `server/src/services/acestep.ts:44` | `D2:CRITICA` | declarar la variable en una plantilla o documentarla |
+| `server/src/services/acestep.ts:45` | `D2:CRITICA` | declarar la variable en una plantilla o documentarla |
+| `setup.sh:70` | `D1:SIN_OBJETO` | crear el objetivo declarado o corregir su ruta |
+| `vite.config.ts:40` | `D2:CRITICA` | declarar la variable en una plantilla o documentarla |
+
+## Acoplamiento documentación-código
+
+κ(A, B) = ΔG(A ∪ B) − ΔG(A) − ΔG(B), con A = `*.md` y B = resto.
+
+- ΔG unión: 6
+- ΔG documentación: 4 (3 ficheros)
+- ΔG resto: 6 (208 ficheros)
+- **κ = -4** · obligaciones que cruzan: 4
+
+κ negativo significa que separar el sujeto rompe obligaciones que la
+unión sí sostiene: son las referencias que cruzan la frontera. κ = 0
+indica que cada parte se sostiene por separado.
 
 ## Hallazgos
 

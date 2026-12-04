@@ -99,6 +99,103 @@ def sella(d):
             and sha(canon({k: x for k, x in d.items() if k != "digesto"})) == v)
 
 
+def portable(u):
+    """`archivo:linea` relativo, sin rutas absolutas, `~` ni `$HOME`."""
+    if not isinstance(u, str) or ":" not in u:
+        return False
+    archivo, _, linea = u.rpartition(":")
+    if not archivo or not linea.isdigit() or int(linea) < 1:
+        return False
+    if archivo.startswith(("/", "~", "$")) or "\\" in archivo:
+        return False
+    if len(archivo) > 1 and archivo[1] == ":":
+        return False
+    return all(p not in ("", ".", "..") for p in archivo.split("/"))
+
+
+def brecha(c, e):
+    """Recomputa el desglose de ΔG y la lista de remediaciones portables."""
+    s = c.get("superficie_frontera") or {}
+    delta = s.get("brecha_delta_g")
+    if not isinstance(delta, int) or isinstance(delta, bool):
+        return
+    cubos = c.get("desglose_brecha")
+    rems = c.get("remediaciones")
+    sin_ubi = c.get("remediaciones_no_ubicables")
+    if not isinstance(cubos, list) or not isinstance(rems, list):
+        e.append("brecha: desglose o remediaciones no es lista")
+        return
+    if not isinstance(sin_ubi, int) or isinstance(sin_ubi, bool) or sin_ubi < 0:
+        e.append("brecha: no ubicables")
+        return
+    categorias = []
+    total = 0
+    for cubo in cubos:
+        if not isinstance(cubo, dict) or set(cubo) != {"categoria", "unidades"}:
+            e.append("brecha: cubo mal formado")
+            continue
+        cat, uni = cubo.get("categoria"), cubo.get("unidades")
+        if not isinstance(cat, str) or not cat:
+            e.append("brecha: categoria no portable")
+            continue
+        if not isinstance(uni, int) or isinstance(uni, bool) or uni <= 0:
+            e.append("brecha: unidades no positivas")
+            continue
+        categorias.append(cat)
+        total += uni
+    chk(e, len(set(categorias)) == len(categorias), "brecha: categorias repetidas")
+    chk(e, total == delta, "brecha: suma de cubos != delta G")
+    chk(e, len(rems) + sin_ubi == delta, "brecha: remediaciones != delta G")
+    claves = []
+    for r in rems:
+        if not isinstance(r, dict) or set(r) != {"ubicacion", "regla",
+                                                 "accion_sugerida"}:
+            e.append("brecha: remediacion mal formada")
+            continue
+        u, regla, accion = r.get("ubicacion"), r.get("regla"), r.get("accion_sugerida")
+        chk(e, portable(u), "brecha: ubicacion no portable")
+        chk(e, isinstance(regla, str) and regla in categorias,
+            "brecha: regla sin cubo")
+        chk(e, isinstance(accion, str) and bool(accion),
+            "brecha: accion vacia")
+        claves.append((u, regla, accion))
+    chk(e, claves == sorted(claves), "brecha: remediaciones desordenadas")
+
+
+def acop(c, e):
+    """Verifica κ = ΔG(unión) − ΔG(doc) − ΔG(resto) y su partición."""
+    ac = c.get("acoplamiento")
+    if ac is None:
+        return
+    s = c.get("superficie_frontera") or {}
+    claves = {"particion", "criterio", "ficheros", "delta_g_union",
+              "delta_g_documentacion", "delta_g_resto", "kappa", "cruzadas"}
+    if not isinstance(ac, dict) or set(ac) != claves:
+        e.append("acoplamiento: bloque mal formado")
+        return
+    chk(e, ac.get("particion") == ["documentacion", "resto"],
+        "acoplamiento: particion")
+    fich = ac.get("ficheros")
+    chk(e, isinstance(fich, dict) and set(fich) == {"documentacion", "resto"}
+        and all(isinstance(v, int) and not isinstance(v, bool) and v >= 0
+                for v in (fich or {}).values()),
+        "acoplamiento: ficheros")
+    uni = ac.get("delta_g_union")
+    doc = ac.get("delta_g_documentacion")
+    res = ac.get("delta_g_resto")
+    kap = ac.get("kappa")
+    cru = ac.get("cruzadas")
+    if not all(isinstance(x, int) and not isinstance(x, bool)
+               for x in (uni, doc, res, kap, cru)):
+        e.append("acoplamiento: magnitudes no enteras")
+        return
+    chk(e, uni == s.get("brecha_delta_g"), "acoplamiento: union != ΔG")
+    chk(e, kap == uni - doc - res, "acoplamiento: kappa no cierra")
+    chk(e, cru == (-kap if kap < 0 else 0), "acoplamiento: cruzadas")
+    chk(e, isinstance(ac.get("criterio"), str) and bool(ac.get("criterio")),
+        "acoplamiento: criterio")
+
+
 def cliente(c, e):
     chk(e, c.get("esquema") == "recibo-cliente-v1", "cliente: esquema")
     su = c.get("sujeto") or {}
@@ -151,6 +248,8 @@ def cliente(c, e):
     elif dictamen == "APTO":
         chk(e, estado == "sin_frontera", "cliente: APTO con frontera")
     sup(c, e)
+    brecha(c, e)
+    acop(c, e)
     chk(e, sella(c), "cliente: digesto")
 
 
