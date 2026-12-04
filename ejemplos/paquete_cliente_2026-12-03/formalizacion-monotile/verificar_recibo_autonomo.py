@@ -196,6 +196,125 @@ def acop(c, e):
         "acoplamiento: criterio")
 
 
+def _mobius_de(valores, clases):
+    """Recalcula los coeficientes de Möbius desde la tabla declarada."""
+    from itertools import combinations
+    salida = {}
+    for n in range(1, len(clases) + 1):
+        for sub in combinations(clases, n):
+            v = 0
+            for m in range(n + 1):
+                for t in combinations(sub, m):
+                    v += (-1) ** (n - m) * valores.get("+".join(t), 0)
+            salida["+".join(sub)] = v
+    return salida
+
+
+def acop_k(c, e):
+    """Verifica el bloque k-ario: tabla, Möbius exacto e identidad."""
+    ak = c.get("acoplamiento_k")
+    if ak is None:
+        return
+    s = c.get("superficie_frontera") or {}
+    claves = {"clases", "criterio", "ficheros", "delta_g_subconjuntos",
+              "delta_g_union", "pares", "mobius",
+              "sinergia_orden_superior", "kappa_total", "identidad"}
+    if not isinstance(ak, dict) or set(ak) != claves:
+        e.append("acoplamiento_k: bloque mal formado")
+        return
+    clases = ak.get("clases")
+    if (not isinstance(clases, list) or not (2 <= len(clases) <= 8)
+            or not all(isinstance(x, str) and x for x in clases)
+            or len(set(clases)) != len(clases)):
+        e.append("acoplamiento_k: clases")
+        return
+    chk(e, clases == sorted(clases), "acoplamiento_k: orden de clases")
+    from itertools import combinations
+    subs = ["+".join(sub) for n in range(1, len(clases) + 1)
+            for sub in combinations(clases, n)]
+    g = ak.get("delta_g_subconjuntos")
+    if (not isinstance(g, dict) or set(g) != set(subs)
+            or not all(isinstance(v, int) and not isinstance(v, bool)
+                       for v in g.values())):
+        e.append("acoplamiento_k: tabla de subconjuntos")
+        return
+    fich = ak.get("ficheros")
+    chk(e, isinstance(fich, dict) and set(fich) == set(subs)
+        and all(isinstance(v, int) and not isinstance(v, bool) and v >= 0
+                for v in (fich or {}).values()),
+        "acoplamiento_k: ficheros")
+    union = "+".join(clases)
+    chk(e, ak.get("delta_g_union") == g.get(union)
+        and ak.get("delta_g_union") == s.get("brecha_delta_g"),
+        "acoplamiento_k: union")
+    mob = _mobius_de(g, clases)
+    declarado = ak.get("mobius")
+    if not isinstance(declarado, list):
+        e.append("acoplamiento_k: mobius")
+        return
+    por_clave = {}
+    for fila in declarado:
+        if (not isinstance(fila, dict)
+                or set(fila) != {"clases", "orden", "valor"}
+                or not isinstance(fila.get("clases"), list)
+                or not all(isinstance(x, str) for x in fila["clases"])
+                or not isinstance(fila.get("valor"), int)
+                or isinstance(fila.get("valor"), bool)
+                or fila.get("orden") != len(fila["clases"])):
+            e.append("acoplamiento_k: fila mobius")
+            return
+        por_clave["+".join(fila["clases"])] = fila["valor"]
+    esperadas = {k for k in subs if "+" in k}
+    chk(e, set(por_clave) == esperadas, "acoplamiento_k: cobertura mobius")
+    for k in esperadas:
+        chk(e, por_clave.get(k) == mob[k], "acoplamiento_k: mobius " + k)
+    sinergia = sum(v for k, v in mob.items() if "+" in k and
+                   k.count("+") >= 2)
+    kappa_tot = sum(v for k, v in mob.items() if "+" in k)
+    chk(e, ak.get("sinergia_orden_superior") == sinergia,
+        "acoplamiento_k: sinergia")
+    chk(e, ak.get("kappa_total") == kappa_tot, "acoplamiento_k: kappa_total")
+    pares = ak.get("pares")
+    if not isinstance(pares, list):
+        e.append("acoplamiento_k: pares")
+        return
+    vistos = []
+    for p in pares:
+        if (not isinstance(p, dict)
+                or set(p) != {"clase_a", "clase_b", "delta_g_union",
+                              "delta_g_a", "delta_g_b", "kappa"}):
+            e.append("acoplamiento_k: par mal formado")
+            continue
+        a, b = p["clase_a"], p["clase_b"]
+        if a not in clases or b not in clases or a == b:
+            e.append("acoplamiento_k: par fuera de clases")
+            continue
+        clave = "+".join(sorted((a, b)))
+        vistos.append(clave)
+        chk(e, p["delta_g_union"] == g.get(clave),
+            "acoplamiento_k: par union " + clave)
+        chk(e, p["delta_g_a"] == g.get(a) and p["delta_g_b"] == g.get(b),
+            "acoplamiento_k: par partes " + clave)
+        chk(e, p["kappa"] == mob[clave], "acoplamiento_k: par kappa " + clave)
+    esperados_pares = {"+".join(sorted(sb)) for sb in combinations(clases, 2)}
+    chk(e, len(vistos) == len(set(vistos))
+        and set(vistos) == esperados_pares,
+        "acoplamiento_k: cobertura de pares")
+    idt = ak.get("identidad")
+    if not isinstance(idt, dict):
+        e.append("acoplamiento_k: identidad")
+        return
+    chk(e, set(idt) == {"suma_componentes", "delta_g_union", "cierra"},
+        "acoplamiento_k: identidad claves")
+    total = sum(mob.values())
+    chk(e, idt.get("suma_componentes") == total,
+        "acoplamiento_k: suma de componentes")
+    chk(e, idt.get("delta_g_union") == g.get(union),
+        "acoplamiento_k: identidad union")
+    chk(e, idt.get("cierra") is (total == g.get(union)),
+        "acoplamiento_k: identidad cierra")
+
+
 def cliente(c, e):
     chk(e, c.get("esquema") == "recibo-cliente-v1", "cliente: esquema")
     su = c.get("sujeto") or {}
@@ -250,6 +369,7 @@ def cliente(c, e):
     sup(c, e)
     brecha(c, e)
     acop(c, e)
+    acop_k(c, e)
     chk(e, sella(c), "cliente: digesto")
 
 

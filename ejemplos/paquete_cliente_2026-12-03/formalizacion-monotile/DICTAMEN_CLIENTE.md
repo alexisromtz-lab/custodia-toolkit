@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `f0b9fbd053483a18` |
-| `A` | atestación Lean | sí | 0 | 0 | 0 | `3dec35fc87fb392e` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `63171e4fe0ad0829` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `6a3d69f28174fc47` |
+| `A` | atestación Lean | sí | 0 | 0 | 0 | `d6a730cbe9ddc3fa` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `5ba1e5d92cf1eef7` |
 
 - materia medida: 59
 - identidad entre aristas: cierra
@@ -71,6 +71,31 @@ sujeto `APTO` puede tener frontera sin tener fallos.
 κ negativo significa que separar el sujeto rompe obligaciones que la
 unión sí sostiene: son las referencias que cruzan la frontera. κ = 0
 indica que cada parte se sostiene por separado.
+
+## Acoplamiento k-ario (Möbius)
+
+ΔG(unión) = Σ_i m_i + Σ_{i<j} κ_ij + Σ_{|S|≥3} m_S, con `m_S` el
+coeficiente de Möbius de orden `|S|` sobre las clases disjuntas
+`cli_ejemplos`, `documentacion`, `nucleo`, `pruebas`. Los términos de orden ≥ 3 son
+sinergia: obligaciones que sólo aparecen con tres o más clases juntas.
+
+- ΔG unión: 0
+- κ total (orden ≥ 2): -35
+- sinergia de orden superior (orden ≥ 3): 0
+- identidad de Möbius: cierra (0 = 0)
+
+| par | ΔG unión | ΔG a | ΔG b | κ |
+| --- | ---: | ---: | ---: | ---: |
+| `cli_ejemplos` · `documentacion` | 0 | 0 | 11 | -11 |
+| `cli_ejemplos` · `nucleo` | 0 | 0 | 24 | -24 |
+| `cli_ejemplos` · `pruebas` | 0 | 0 | 0 | 0 |
+| `documentacion` · `nucleo` | 35 | 11 | 24 | 0 |
+| `documentacion` · `pruebas` | 11 | 11 | 0 | 0 |
+| `nucleo` · `pruebas` | 24 | 24 | 0 | 0 |
+
+κ negativo en un par cuenta obligaciones que cruzan esa frontera;
+κ = 0 indica que las dos partes se sostienen por separado. El término
+de tercer orden mide lo que ningún par explica por sí solo.
 
 ## Hallazgos
 

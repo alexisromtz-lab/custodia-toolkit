@@ -386,15 +386,20 @@ clientes y un SARIF:
 
 | cliente | commit | estado | digesto |
 |---|---|---|---|
-| `agent-browser` | `6323df571ffd` | `APTO` (rc 0) | `042895a0aa83e350` |
-| `formalizacion-monotile` | `8d36465de411` | `APTO_CON_FRONTERA` (rc 0) | `3b88589b6527becc` |
-| `ace-step-ui` | `a1fdf91829ec` | `NO_APTO` (rc 1) | `df2cf8aa6fa985b3` |
+| `agent-browser` | `6323df571ffd` | `APTO` (rc 0) | `2425a4347cdd9cf5` |
+| `formalizacion-monotile` | `8d36465de411` | `APTO_CON_FRONTERA` (rc 0) | `3844abec26deb584` |
+| `ace-step-ui` | `a1fdf91829ec` | `NO_APTO` (rc 1) | `b050eb9d1d326a0c` |
 
-Los paquetes se regeneraron en el Acto 21 con el bloque de acoplamiento y el
-desglose de brecha; los commits y veredictos son los mismos de la foto del Acto
-16. `custodia.sarif` se re-emitió sobre la cartera de ocho sujetos: `50` resultados
-`D1`/`D2`/`D3` (`11 error`, `39 warning`) en `37 801` B; con los tres clientes
-tenía `23`. El paquete de
+Los paquetes se regeneraron en el Acto 22 con el bloque **k-ario** de Möbius
+(cuatro clases, `15` subconjuntos, `11` coeficientes, `6` pares) y el desglose
+de brecha. Los commits y veredictos son los mismos de la foto del Acto 16; la
+regeneración usa un clon temporal en el commit fijado (`git clone --shared` +
+`checkout`), de modo que el sujeto no se toca y el árbol medido queda limpio.
+`custodia.sarif` se re-emitió sobre la cartera de ocho sujetos: `45` resultados
+`D1`/`D2`/`D3` (`6 error`, `39 warning`) en `34 377` B; con los tres clientes
+tenía `23`. La caída de `D1` de `6` a `1` es deriva real del sujeto
+`protocol-core` (su `README` ya no cita cinco veces
+`examples/verificar_recibo_externo.py`), no un cambio de regla. El paquete de
 `formalizacion-monotile` se generó sobre una copia congelada del sujeto porque
 el original recibió escrituras ajenas durante la sesión; la ficha declara
 `commit`, `sucias` y `h16`, y no promete el futuro del repositorio.
@@ -808,37 +813,42 @@ declarado; el sello solo se recalcula cuando el documento declara la convención
 | `investigacion-espectral-fibracion` | `da70226c18ab` | `EVIDENCIA_M9` | `87 = 20+31+19+9+8`, 0 fallos, 5 teoremas, cadena `351/0`, `65/10`, `1305/412`, `6/6` |
 | `sintesis-corpus-b2b` | `fd59ee09c5ff` | `RECIBO_MAESTRO_CORPUS` | 15 reglas, 0 discrepancias, 37 medidas, 10 orígenes, `12 936` pares |
 
-Corrida real: `K8 · leyes=52 conformes=51 divergentes=0 no_medidas=0
-no_aplica=1`, `RC 0`, digesto `4666f3cc5baf65a4…`. La única `NO_APLICA` es
-`K8.cascada_perdida`: ninguno de los tres pines publica el recibo de la cascada,
-así que no se inventa una ley. Las leyes externas usan hoja vacía y no inflan
+Corrida real de este acto: `K8 · leyes=52 conformes=51 divergentes=0
+no_medidas=0 no_aplica=1`, `RC 0`, digesto `4666f3cc5baf65a4…` (el Acto 22 la
+lleva a `116/116`, sin `NO_APLICA`). La única `NO_APLICA` de entonces era
+`K8.cascada_perdida`: ninguno de los tres pines publicaba el recibo de la
+cascada, así que no se inventa una ley. Las leyes externas usan hoja vacía y no inflan
 los grados de libertad del sujeto (`declaradas=0 atadas=0 libres=0`). Los cinco
 canarios de un dígito —capacidad, estaciones, resumen de M9, discrepancias del
 maestro y sello— dan `RC 1` con `2`, `5`, `1`, `1` y `2` leyes divergentes; el
 self-test de conservación cierra `55/55`.
 
-**H21_2b · recibos heterogéneos y layout uniforme.** El mismo `--raiz` reconoce
-dos familias que no comparten el esquema `recibo-/1`: el recibo heterogéneo de
-`exact-lattice-quantiles` (`hash_scope`, `modelo.estaciones` y `cotas`) y el
+**H21_2b · detectores heterogéneos y layout uniforme (corrección del Acto 22).**
+El mismo `--raiz` reconoce dos familias que no comparten el esquema `recibo-/1`:
+el recibo heterogéneo (`hash_scope`, `modelo.estaciones` y `cotas`) y el
 `b2b-layout-v1` de 77 fichas geométricas. Las leyes se derivan de los campos y
 no de un nombre fijo: agenda (`ciclo = servicio + transición`, citas, minutos),
 solicitud, cotas (`producto_divisible ≥ empaquetado_exacto ≥ miope`),
 asignación y ventanas (`pérdida` y `fracción`), cancelación (`congelado`,
 `reubicado`, `rescate`), exactitud entera y digesto canónico; para los barridos,
 los perfiles, los agregados `empaquetado`/`rescate`, el testigo y las
-discrepancias contra el oráculo exacto.
+discrepancias contra el oráculo exacto. **Los detectores se prueban con
+fixtures.** La corrida externa que este índice atribuía a
+`exact-lattice-quantiles` @ `7395faf56473` era falsa: ese commit sólo publica
+`src/exact_lattice_quantiles/hetero.py` y `tests/test_hetero.py`, sin
+`recibo_heterogeneo.json` ni `barrido_heterogeneo.json`. Sus manifiestos
+publicados son capacidad, demanda, estaciones, rotación y ventanas.
 
 | sujeto | pin | artefactos | leyes | resultado |
 |---|---|---|---:|---|
-| `exact-lattice-quantiles` | `7395faf56473` | `recibo_heterogeneo.json` + `barrido_heterogeneo.json` | 66 (`K8`) | `65` conformes, `0` divergentes, `1` no aplica, `RC 0` |
+| `exact-lattice-quantiles` | `7395faf56473` | `hetero.py` + `test_hetero.py` (sin JSON heterogéneo) | — | se retira la corrida `66/65`; la familia se cubre con fixtures |
 | `formalizacion-monotile` | `3293291abc59` | `RECIBO_H12_77_Z12.json` + `LAYOUT_H12_77_Z12.json` | 6 (`K8`) + 14 (`K6`) | `RC 0` |
 
-La única `NO_APLICA` de ELQ es `K8.recibo_heterogeneo.json.discrepancias`: el
-recibo no las declara porque las mide el barrido. Los canarios re-sellados de un
-dígito dan `RC 1`: `asignacion.perdida 100 → 101` en ELQ (`1` crítica) y
-`vertices 1001 → 1002` en el layout de FM (`3` críticas: `K6.vertices`,
-`K8.vertices_aridad` y `K8.geometria.vertices`). El self-test barre las tres
-familias con `16` mutaciones por campo y cierra `55/55`.
+Los canarios re-sellados de un dígito dan `RC 1` sobre fixtures:
+`asignacion.perdida 100 → 101` (`1` crítica) y `vertices 1001 → 1002` en el
+layout (`3` críticas: `K6.vertices`, `K8.vertices_aridad` y
+`K8.geometria.vertices`). El self-test barre las familias con `16` mutaciones por
+campo; en el Acto 22 crece a `68/68`.
 
 **H21_3 · arnés V2.** El subagente auditor sube de `steps: 12` a `steps: 20`,
 recibe permiso para los dos self-tests nuevos y para `--externos`, y acceso de
@@ -865,6 +875,83 @@ la cartera se regeneró con 50 resultados (`11 error`, `39 warning`), 3 reglas y
 `investigacion-espectral-fibracion` y `formalizacion-monotile`, con escrituras
 ajenas); es **bloqueo externo**, no se repina. `__pycache__ = 0`, temporales
 borrados y `git status` limpio tras el commit.
+
+### Acto 22 · Möbius k-ario y cierre total de `K8`
+
+**H22_1 · el acoplamiento deja de ser binario.** La frontera `ΔG` se descompone
+sobre una partición en cuatro clases disjuntas —`documentacion`, `pruebas`,
+`cli_ejemplos`, `nucleo`—, con precedencia fija en el clasificador: un
+`README.md` dentro de `tests/` sigue siendo documentación y un `test_*.py` dentro
+de `examples/` sigue siendo prueba. Para cada subconjunto no vacío `S` se
+materializa `g(S) = ΔG(S)` y se calcula el coeficiente de Möbius
+
+```
+m(S) = Σ_{T⊆S} (−1)^{|S|−|T|} g(T),   g(∅) = 0.
+```
+
+Por inversión de Möbius en el álgebra de incidencia del retículo booleano,
+`g(S) = Σ_{T⊆S} m(T)` para **todo** `S`; en particular
+`ΔG(A₁∪…∪A_k) = Σ_i m_i + Σ_{i<j} κ_ij + Σ_{|S|≥3} m_S`. Los términos de orden
+`≥ 2` son acoplamiento; los de orden `≥ 3`, **sinergia de orden superior**:
+obligaciones que ningún par explica. El coste es `2^k − 1` mediciones (la unión
+ya estaba medida), `14` nuevas para `k = 4`. Todo es entero; no hay `float`.
+
+El bloque `acoplamiento_k` tiene diez claves exactas y declara `15`
+subconjuntos, `11` coeficientes (`6` pares, `4` triples y `1` cuádruple) y `6`
+pares. El verificador del cliente recalcula la transformada desde la tabla y
+comprueba cada coeficiente, la cobertura de pares y la identidad; un canario que
+muta `kappa_total` y **re-sella** el digesto devuelve `RC 3`. `--sujeto-unico`
+incluye el bloque por defecto; `--sin-acoplamiento-k` lo omite y
+`--acoplamiento-k` lo hace explícito. El self-test del recibo sube a `18/18`
+con la **inversión total** (`mobius_inversion_total`: se construye `g` desde
+coeficientes conocidos y se exigen los `15` subconjuntos, no sólo la unión).
+
+| cliente | `ΔG` unión | `κ` total | sinergia `≥3` | lectura |
+|---|---:|---:|---:|---|
+| `agent-browser` | `0` | `-2` | `+2` | `m(cli,doc,núcleo) = +2`: sinergia positiva |
+| `formalizacion-monotile` | `0` | `-35` | `0` | acoplamiento puro de pares |
+| `ace-step-ui` | `0` | `-4` | `0` | un solo par cruza (`documentacion`·`nucleo`) |
+
+**H22_5 · hipótesis de submodularidad, falseada por un sujeto real.** Si `ΔG`
+fuese submodular sobre el retículo de clases, todo `m(S)` de orden `≥ 2` sería
+`≤ 0`. `formalizacion-monotile` y `ace-step-ui` no la falsan; `agent-browser`
+sí: `m(cli_ejemplos, documentacion, nucleo) = +2`. La suma de pares daría
+`κ = −4`, pero el término de tercer orden devuelve `+2` y el total es `−2`.
+Dicho de otro modo: **una auditoría por pares sobreestima el acoplamiento en 2**
+en ese sujeto, porque hay obligaciones que sólo aparecen al separar las tres
+capas a la vez. La sinergia no es un residuo decorativo: es un número entero,
+medible y con signo, que el análisis binario no puede ver. Ésa es la hipótesis
+que el Acto 22 deja abierta y medida: la frontera no es aditiva ni
+necesariamente submodular, y el término de orden superior es su testigo.
+
+**H22_2 · `K8` cierra sin `NO_APLICA`.** Se añaden tres fuentes externas y se
+elimina la última ley no aplicable:
+
+| fuente | pin | artefacto | lo que cierra |
+|---|---|---|---|
+| `exact-lattice-quantiles` | `6cdaa7fa2db5` | `recibo_ventanas` | `online = ventanas.minutos − irrecuperable`; `cascada.ventanas = pérdida_vs_empaquetado`; `cascada_perdida` deja de ser `NO_APLICA` |
+| `formalizacion-monotile` | `56f83a61b9d2` | `EVIDENCIA_H14_EDGE_T57`, `LAYOUT_H14_77_Z12`, `LAYOUT_H12_77_Z12`, `RECIBO_H12_77_Z12`, `RECIBO_B2B` | `1988` contactos, `494494` pares, geometría, poda, adopción y sello |
+| `protocol-core` | `f0abaf45d97d` | `examples/dictamen-red-tipado-b2b/recibo.json` | matriz de incidencia `5×4`, rango `4` por Bareiss entero, núcleo `0`, flujo `100`, masa `3`, `conservado/sostiene = true` |
+
+Corrida real: `K8 · leyes=116 conformes=116 divergentes=0 no_medidas=0
+no_aplica=0`, `RC 0`, grados `declaradas=0 atadas=0 libres=0`. La aritmética se
+reconstruye desde los campos y se contrasta con lo declarado; las lecturas usan
+`git show <commit>:<ruta>`, sin checkout ni red. El self-test de conservación
+sube a `68/68` con canarios de un dígito para ventanas, layout, evidencia,
+adopción y nodal; cada canario se re-sella antes de medir para probar la
+aritmética y no el hash.
+
+**H22_3 · cierre.** Los tres paquetes se regeneraron en sus commits fijados con
+clon temporal (`git clone --shared` + `checkout`), árbol limpio y sin tocar el
+sujeto; los verificadores dan `RC 0`, `RC 0`, `RC 1` y `0` rutas absolutas. El
+SARIF de la cartera queda en `45` resultados (`6 error`, `39 warning`), `34 377`
+B, `h16 d593de73fd7429f3`. Batería: `verify_all --self-test` `24/24`,
+`custodia-audit --self-test` `8/8`, `empaquetar --self-test` `79/79`,
+`recibo_unificado --self-test` `18/18`, `auditar_conservacion --self-test`
+`68/68` y `--externos` `116/116`. `verify_all --handoff-check` sigue `RC 1`
+(`2/10`: `investigacion-espectral-fibracion` y `formalizacion-monotile`, con
+escrituras ajenas); es **bloqueo externo**, no se repina. `__pycache__ = 0` y
+temporales borrados.
 
 ## Lo que este índice no dice
 

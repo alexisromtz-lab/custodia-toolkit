@@ -56,12 +56,15 @@ Ocho aristas, todas exactas (`int` y `fractions.Fraction`, cero `float`):
                        `n`, `vertices` y `escala`, con aridad uniforme.
                        Con `--externos`, K8 se mide además sobre los artefactos
                        fijados por commit en `exact-lattice-quantiles`,
-                       `investigacion-espectral-fibracion` y
-                       `sintesis-corpus-b2b`: se leen del ODB con `git show`,
-                       sin checkout ni red, y se contrastan contra la aritmética
-                       que declaran (ventana, capacidades, cadena M9.3, reglas
-                       del corpus). Una identidad sin artefacto commiteado se
-                       registra `NO_APLICA`; no se finge medida.
+                       `formalizacion-monotile`,
+                       `investigacion-espectral-fibracion`,
+                       `sintesis-corpus-b2b` y `protocol-core`: se leen del ODB
+                       con `git show`, sin checkout ni red, y se contrastan
+                       contra la aritmética que declaran (ventana, capacidades,
+                       cadena M9.3, H14 de FM, cascada `H_ELQ_7`, reglas del
+                       corpus y red nodal de protocol-core). Ninguna identidad
+                       queda en `NO_APLICA`: lo que no se pueda medir será
+                       `NO_MEDIDO` con su motivo, nunca una excepción callada.
 
 `cita externa`. Un manifiesto puede anclar tablas de un acta que vive en otro
 repositorio: declara `source.path` y `source.blob`. Si el blob no está en el ODB
@@ -80,6 +83,7 @@ Uso:
   python3 -B auditar_conservacion_certificados.py --raiz RUTA [--json]
   python3 -B auditar_conservacion_certificados.py --raiz RUTA --recibo
   python3 -B auditar_conservacion_certificados.py --raiz RUTA --canario-recibos
+  python3 -B auditar_conservacion_certificados.py --externos --canario-externos
   python3 -B auditar_conservacion_certificados.py --self-test
 """
 from __future__ import annotations
@@ -2277,8 +2281,10 @@ def k8_esquemas(reg: Registro, raiz: Path, tracked: list[str],
 
 RAICES_K8_EXTERNAS = {
     "exact-lattice-quantiles": "~/exact-lattice-quantiles",
+    "formalizacion-monotile": "~/formalizacion-monotile",
     "investigacion-espectral-fibracion": "~/investigacion-espectral-fibracion",
     "sintesis-corpus-b2b": "~/sintesis-corpus-b2b",
+    "protocol-core": "~/protocol-core",
 }
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
@@ -2289,7 +2295,20 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
                          "recibo_capacidad_20261203.json",
             "estaciones": "src/exact_lattice_quantiles/manifests/"
                           "recibo_estaciones_20261203.json",
+            "ventanas": "src/exact_lattice_quantiles/manifests/"
+                        "recibo_ventanas_20261203.json",
         },
+    },
+    "formalizacion-monotile": {
+        "commit": "56f83a61b9d298ae6588f4f0908a947ad6bd1c28",
+        "artefactos": {
+            "evidencia": "EVIDENCIA_H14_EDGE_T57.json",
+            "layout": "LAYOUT_H14_77_Z12.json",
+            "layout_h12": "LAYOUT_H12_77_Z12.json",
+            "recibo_h12": "RECIBO_H12_77_Z12.json",
+            "recibo": "RECIBO_B2B.json",
+        },
+        "esperado": {"contactos_h14": 1988, "pares_h14": 494494},
     },
     "investigacion-espectral-fibracion": {
         "commit": "da70226c18ab315068e08c69011c764feb480c89",
@@ -2298,6 +2317,12 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
     "sintesis-corpus-b2b": {
         "commit": "fd59ee09c5ffebc33c5e11a2047c1c87af0513a4",
         "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
+    },
+    "protocol-core": {
+        "commit": "f0abaf45d97de3eb3147c4f811c6a11ae99a7b2d",
+        "artefactos": {
+            "recibo": "examples/dictamen-red-tipado-b2b/recibo.json",
+        },
     },
 }
 
@@ -2614,6 +2639,601 @@ def k8_scb_maestro(reg: Registro, rel: str, doc: dict,
                 "cita el recibo de capacidad")
 
 
+def _rango_entero(filas: list[list[int]]) -> int:
+    """Rango exacto por eliminacion fraccionaria de Bareiss (cero float)."""
+    m = [list(f) for f in filas]
+    if not m or not m[0]:
+        return 0
+    ancho = len(m[0])
+    if any(len(f) != ancho for f in m):
+        raise ValueError("matriz no rectangular")
+    fila = 0
+    pivote_previo = 1
+    for col in range(ancho):
+        pivote = next((i for i in range(fila, len(m)) if m[i][col] != 0),
+                      None)
+        if pivote is None:
+            continue
+        m[fila], m[pivote] = m[pivote], m[fila]
+        pv = m[fila][col]
+        for i in range(fila + 1, len(m)):
+            for j in range(col + 1, ancho):
+                m[i][j] = (m[i][j] * pv - m[i][col] * m[fila][j]) // pivote_previo
+            m[i][col] = 0
+        pivote_previo = pv
+        fila += 1
+        if fila == len(m):
+            break
+    return fila
+
+
+def k8_protocol_nodal(reg: Registro, rel: str, doc: dict) -> None:
+    """`recibo-red/1` tipado: incidencia, rango, masa y conservacion nodal.
+
+    La red conserva por vertice: cada frontera es una columna de incidencia
+    con `-1` en el origen y `+1` en el destino. El rango mide cuantas
+    fronteras son independientes; el nucleo, cuantas sobran; los grados de
+    libertad no medidos, cuantas fronteras declaran caudal sin medirlo.
+    """
+    inc = doc.get("incidencia") if isinstance(doc.get("incidencia"), dict) else {}
+    vertices = inc.get("vertices")
+    bordes = inc.get("bordes")
+    matriz = inc.get("matriz")
+    sin_medir = inc.get("sin_medir")
+    if not isinstance(vertices, list) or not isinstance(bordes, list) \
+            or not isinstance(matriz, list) or not isinstance(sin_medir, list):
+        reg.no_medido(f"K8.{rel}.nodal", "externo", "K8", "lectura", rel,
+                      "incidencia sin vertices/bordes/matriz/sin_medir")
+        return
+    if any(not isinstance(b, dict) for b in bordes):
+        reg.no_medido(f"K8.{rel}.nodal.bordes", "externo", "K8", "lectura",
+                      rel, "hay bordes que no son objetos")
+        return
+
+    esperada = [
+        [(-1 if b.get("origen") == v else 0) + (1 if b.get("destino") == v else 0)
+         for b in bordes]
+        for v in vertices
+    ]
+    _k8_ley(reg, f"K8.{rel}.incidencia", rel, esperada, matriz,
+            "matriz = incidencia(origen -1, destino +1)")
+    bien_formada = (
+        len(matriz) == len(vertices)
+        and all(isinstance(fila, list) and len(fila) == len(bordes)
+                for fila in matriz)
+    )
+    forma = bien_formada and all(
+        sum(1 for fila in matriz if fila[j] == -1) == 1
+        and sum(1 for fila in matriz if fila[j] == 1) == 1
+        for j in range(len(bordes))
+    )
+    _k8_ley(reg, f"K8.{rel}.incidencia.forma", rel, True, forma,
+            "cada borde tiene un origen y un destino")
+
+    entradas = None
+    if len(matriz) == len(vertices) and all(
+            isinstance(fila, list) and len(fila) == len(bordes)
+            and all(_entero(x) is not None for x in fila) for fila in matriz):
+        entradas = [[_entero(x) for x in fila] for fila in matriz]
+    if entradas is None:
+        reg.no_medido(f"K8.{rel}.rango", "externo", "K8", "lectura", rel,
+                      "la matriz de incidencia no es rectangular de enteros")
+        return
+    rango = _rango_entero(entradas)
+    _k8_ley(reg, f"K8.{rel}.rango", rel, rango, inc.get("rango"),
+            "rango exacto sobre la matriz de incidencia")
+    _k8_ley(reg, f"K8.{rel}.nucleo", rel, len(bordes) - rango,
+            inc.get("nucleo"), "columnas - rango")
+
+    etiquetas = [b.get("etiqueta") for b in bordes]
+    faltan = [e for e in sin_medir if e not in etiquetas]
+    if faltan:
+        reg.no_medido(f"K8.{rel}.sin_medir", "externo", "K8", "lectura", rel,
+                      "sin_medir nombra bordes ausentes: " + ", ".join(faltan))
+        return
+    columnas = [j for j, e in enumerate(etiquetas) if e in set(sin_medir)]
+    submatriz = [[fila[j] for j in columnas] for fila in entradas]
+    rango_sin_medir = _rango_entero(submatriz)
+    _k8_ley(reg, f"K8.{rel}.rango_sin_medir", rel, rango_sin_medir,
+            inc.get("rango_sin_medir"),
+            "rango exacto sobre las columnas sin_medir")
+    _k8_ley(reg, f"K8.{rel}.grados_libertad", rel,
+            len(sin_medir) - rango_sin_medir,
+            inc.get("grados_libertad_no_medidos"),
+            "sin_medir - rango_sin_medir")
+
+    flujo = (doc.get("flujo_tipado")
+             if isinstance(doc.get("flujo_tipado"), dict) else None)
+    if flujo is None:
+        reg.no_medido(f"K8.{rel}.flujo", "externo", "K8", "lectura", rel,
+                      "la red tipada no publica flujo_tipado")
+    else:
+        partidas = flujo.get("partidas")
+        if not isinstance(partidas, list) or not partidas \
+                or any(not isinstance(p, dict) for p in partidas):
+            reg.no_medido(f"K8.{rel}.flujo.partidas", "externo", "K8",
+                          "lectura", rel, "flujo_tipado sin partidas legibles")
+        else:
+            dec = [_entero(p.get("cantidad_declarada")) for p in partidas]
+            ent = [_entero(p.get("cantidad_entregada")) for p in partidas]
+            delta = [_entero(p.get("delta")) for p in partidas]
+            if None in dec or None in ent or None in delta:
+                reg.no_medido(f"K8.{rel}.flujo.campos", "externo", "K8",
+                              "lectura", rel, "caudales no enteros")
+                return
+            suma_dec, suma_ent = sum(dec), sum(ent)
+            _k8_ley(reg, f"K8.{rel}.flujo.suma", rel,
+                    (suma_dec, suma_ent),
+                    (flujo.get("cantidad_declarada"),
+                     flujo.get("cantidad_entregada")),
+                    "declarado/entregado = suma de partidas")
+            _k8_ley(reg, f"K8.{rel}.flujo.delta", rel,
+                    [e - d for d, e in zip(dec, ent)], delta,
+                    "delta de cada partida = entregado - declarado")
+            _k8_ley(reg, f"K8.{rel}.flujo.cierra", rel,
+                    (suma_ent - suma_dec, suma_dec == suma_ent),
+                    (flujo.get("delta_flujo"), flujo.get("cierra")),
+                    "delta_flujo y cierre = suma de partidas")
+
+    etapas = doc.get("etapas")
+    if not isinstance(etapas, list) or any(
+            not isinstance(e, dict) or not isinstance(e.get("dag"), dict)
+            or not isinstance(e.get("nodo"), str) for e in etapas):
+        reg.no_medido(f"K8.{rel}.etapas", "externo", "K8", "lectura", rel,
+                      "etapas sin nodo/dag legibles")
+        return
+    indices = {e["nodo"]: e["dag"] for e in etapas}
+    memo: dict[str, tuple[str, ...]] = {}
+
+    def linaje_de(nombre: str, pila: tuple[str, ...] = ()) -> tuple[str, ...]:
+        if nombre in memo:
+            return memo[nombre]
+        if nombre in pila:
+            raise ValueError("ciclo en el linaje: " + " -> ".join(pila + (nombre,)))
+        if nombre not in indices:
+            return (nombre,)
+        raices: set[str] = set()
+        for rama in indices[nombre].get("ramas") or []:
+            recibo = rama.get("recibo") if isinstance(rama, dict) else None
+            origen = recibo.get("origen") if isinstance(recibo, dict) else None
+            if not isinstance(origen, str) or not origen:
+                raise ValueError("rama sin recibo.origen")
+            raices.update(linaje_de(origen, pila + (nombre,)))
+        memo[nombre] = tuple(sorted(raices))
+        return memo[nombre]
+
+    try:
+        linaje = {n: list(linaje_de(n)) for n in indices}
+        fuentes_raiz = sorted({
+            rama["recibo"]["origen"]
+            for dag in indices.values()
+            for rama in dag.get("ramas") or []
+            if rama["recibo"]["origen"] not in indices
+        })
+        final = indices.get(doc.get("nodo"))
+        masa_ingenua = sum(
+            len(linaje_de(rama["recibo"]["origen"]))
+            for rama in (final.get("ramas") or []) if final
+        )
+    except (KeyError, TypeError, ValueError):
+        reg.no_medido(f"K8.{rel}.linaje", "externo", "K8", "lectura", rel,
+                      "el linaje no se puede recomputar desde las etapas")
+        return
+    _k8_ley(reg, f"K8.{rel}.linaje", rel,
+            (linaje, fuentes_raiz), (doc.get("linaje"), doc.get("fuentes_raiz")),
+            "linaje y fuentes raiz = cierre transitivo de las ramas")
+    masa = len(fuentes_raiz)
+    _k8_ley(reg, f"K8.{rel}.masa", rel, (masa, masa_ingenua),
+            (doc.get("masa"), doc.get("masa_ingenua")),
+            "masa = fuentes raiz; masa_ingenua = suma del linaje final")
+    _k8_ley(reg, f"K8.{rel}.doble_conteo", rel, masa_ingenua - masa,
+            doc.get("doble_conteo"), "masa_ingenua - masa")
+
+    tipado_cierra = False
+    if flujo is not None and isinstance(flujo.get("partidas"), list):
+        tipado_cierra = bool(flujo.get("partidas")) and all(
+            isinstance(p, dict) and p.get("delta") == 0
+            and p.get("cantidad_declarada") == p.get("cantidad_entregada")
+            for p in flujo["partidas"])
+    fronteras = doc.get("fronteras") if isinstance(doc.get("fronteras"),
+                                                  list) else []
+    conservado = (
+        not doc.get("contradicciones")
+        and all(dag.get("conservado") is True for dag in indices.values())
+        and all(isinstance(f, dict) and f.get("estado") == "cierra"
+                for f in fronteras)
+        and tipado_cierra
+        and not doc.get("nodos_con_fuga")
+    )
+    _k8_ley(reg, f"K8.{rel}.conservado", rel, conservado,
+            doc.get("conservado"),
+            "conservado = sin contradicciones, etapas y fronteras cerradas")
+    _k8_ley(reg, f"K8.{rel}.sostiene", rel,
+            doc.get("veredicto") in ("intacta", "reubicada")
+            and doc.get("conservado") is True,
+            doc.get("sostiene"),
+            "sostiene = veredicto que sostiene y red conservada")
+
+
+def _caja_proj(a: list[int], b: list[int],
+               dims: tuple[int, int]) -> tuple[int, int, int, int]:
+    xs = (a[dims[0]], b[dims[0]])
+    ys = (a[dims[1]], b[dims[1]])
+    return (min(xs), max(xs), min(ys), max(ys))
+
+
+def _caja_disjunta(a: tuple[int, int, int, int],
+                   b: tuple[int, int, int, int]) -> bool:
+    return a[1] < b[0] or b[1] < a[0] or a[3] < b[2] or b[3] < a[2]
+
+
+def _punto_en_segmento(a: list[int], b: list[int], q: tuple[int, int, int, int]) -> bool:
+    """Pertenencia exacta al segmento en Z[zeta12] (4 coordenadas enteras)."""
+    for i in range(4):
+        if not min(a[i], b[i]) <= q[i] <= max(a[i], b[i]):
+            return False
+    for i in range(4):
+        for j in range(i + 1, 4):
+            if (q[i] - a[i]) * (b[j] - a[j]) != (q[j] - a[j]) * (b[i] - a[i]):
+                return False
+    return True
+
+
+def _contactos_aristas_z(poligonos: list) -> tuple[int, int]:
+    """Cuenta contactos y pares de aristas en Z[zeta12], sin float.
+
+    Reimplementa la auditoria de `verificar_geometria_b2b._auditoria_aristas`:
+    dos aristas de fichas distintas contactan si sus cajas proyectadas se
+    cruzan en ambas proyecciones y comparten un punto entero colineal. El
+    conteo es exacto y deterministico; el valor 1 963 de H12 y 1 988 de H14
+    se reproducen desde los poligonos, no se copian del README.
+    """
+    aristas: list[list[tuple[list[int], list[int]]]] = []
+    for p in poligonos:
+        if not isinstance(p, list) or len(p) < 3:
+            raise ValueError("poligono mal formado")
+        anillo = []
+        for i in range(len(p)):
+            a, b = p[i], p[(i + 1) % len(p)]
+            if (not isinstance(a, list) or not isinstance(b, list)
+                    or len(a) != 4 or len(b) != 4
+                    or any(_entero(x) is None for x in a + b)):
+                raise ValueError("vertice no entero de cuatro coordenadas")
+            anillo.append((a, b))
+        aristas.append(anillo)
+    b1 = [[_caja_proj(a, b, (0, 2)) for a, b in ae] for ae in aristas]
+    b2 = [[_caja_proj(a, b, (1, 3)) for a, b in ae] for ae in aristas]
+    contactos = 0
+    pares = 0
+    for i in range(len(aristas)):
+        for j in range(i + 1, len(aristas)):
+            for ei, (a1, a2) in enumerate(aristas[i]):
+                for ej, (b1v, b2v) in enumerate(aristas[j]):
+                    pares += 1
+                    c1, d1 = b1[i][ei], b1[j][ej]
+                    if _caja_disjunta(c1, d1):
+                        continue
+                    c2, d2 = b2[i][ei], b2[j][ej]
+                    if _caja_disjunta(c2, d2):
+                        continue
+                    x0, x1 = max(c1[0], d1[0]), min(c1[1], d1[1])
+                    y0, y1 = max(c1[2], d1[2]), min(c1[3], d1[3])
+                    u0, u1 = max(c2[0], d2[0]), min(c2[1], d2[1])
+                    v0, v1 = max(c2[2], d2[2]), min(c2[3], d2[3])
+                    if x0 > x1 or y0 > y1 or u0 > u1 or v0 > v1:
+                        continue
+                    hallado = False
+                    for x in range(x0, x1 + 1):
+                        for y in range(y0, y1 + 1):
+                            for u in range(u0, u1 + 1):
+                                for v in range(v0, v1 + 1):
+                                    q = (x, u, y, v)
+                                    if (_punto_en_segmento(a1, a2, q)
+                                            and _punto_en_segmento(b1v, b2v, q)):
+                                        hallado = True
+                                        break
+                                if hallado:
+                                    break
+                            if hallado:
+                                break
+                        if hallado:
+                            break
+                    if hallado:
+                        contactos += 1
+    return contactos, pares
+
+
+def _sello_canonico(reg: Registro, rel: str, doc: dict) -> bool:
+    """`sha256` = canonical JSON del objeto sin el propio campo."""
+    sello = doc.get("sha256")
+    if not isinstance(sello, str):
+        return False
+    cuerpo = {k: v for k, v in doc.items() if k != "sha256"}
+    _k8_ley(reg, f"K8.{rel}.sha256", rel, sello,
+            _sha256(_canon(cuerpo)), "sha256(canonico sin sha256)")
+    return True
+
+
+def k8_fm_h14(reg: Registro, docs: dict[str, dict],
+              esperado: dict | None = None) -> None:
+    """H14 de `formalizacion-monotile`: la geometria sostiene los conteos.
+
+    Verifica el recibo de layout H12 (1 963 contactos), el layout H14
+    recompuesto (1 988 contactos) y el recibo B2B del anillo. Los contactos se
+    recuentan desde los poligonos con aritmetica entera; ningun numero se lee
+    del README. `b2b-comparacion-v1` no tiene artefacto commiteado en el pin:
+    se comprueba el esquema del recibo B2B que si esta fijado.
+    """
+    esperado = esperado or {}
+    ev = docs.get("evidencia")
+    layout = docs.get("layout")
+    recibo12 = docs.get("recibo_h12")
+    recibo = docs.get("recibo")
+
+    if isinstance(ev, dict):
+        rel = "formalizacion-monotile/evidencia"
+        _sello_canonico(reg, rel, ev)
+        busqueda = ev.get("busqueda") if isinstance(ev.get("busqueda"), dict) else {}
+        encajes = ev.get("encajes") if isinstance(ev.get("encajes"), list) else []
+        base = ev.get("base") if isinstance(ev.get("base"), dict) else {}
+        hueco = ev.get("hueco") if isinstance(ev.get("hueco"), dict) else {}
+        _k8_ley(reg, f"K8.{rel}.candidatos", rel, 2427,
+                busqueda.get("candidatos_unicos"),
+                "candidatos unicos declarados por H14")
+        _k8_ley(reg, f"K8.{rel}.encajes", rel, len(encajes),
+                busqueda.get("encajes"), "busqueda.encajes = len(encajes)")
+        _k8_ley(reg, f"K8.{rel}.solape", rel, 190,
+                busqueda.get("con_solape_de_hueco"),
+                "con solape positivo del hueco")
+        _k8_ley(reg, f"K8.{rel}.fichas", rel, 38,
+                busqueda.get("fichas_frontera"), "fichas de frontera")
+        _k8_ley(reg, f"K8.{rel}.orientaciones", rel, 24,
+                busqueda.get("orientaciones"), "orientaciones exploradas")
+        _k8_ley(reg, f"K8.{rel}.frontera", rel, 160,
+                busqueda.get("aristas_frontera_expuestas"),
+                "aristas de frontera expuestas")
+        if encajes and all(isinstance(e, dict) for e in encajes):
+            mejor = ev.get("mejor") if isinstance(ev.get("mejor"), dict) else {}
+            _k8_ley(reg, f"K8.{rel}.mejor", rel, encajes[0], mejor,
+                    "mejor encaje = primero del orden declarado")
+            contactos = [e.get("contactos") for e in encajes]
+            aristas = [e.get("aristas_compartidas") for e in encajes]
+            _k8_ley(reg, f"K8.{rel}.contactos", rel,
+                    [len(a) if isinstance(a, list) else None for a in aristas],
+                    contactos, "contactos = aristas compartidas")
+            enteros = [c for c in contactos if _entero(c) is not None]
+            _k8_ley(reg, f"K8.{rel}.orden", rel,
+                    sorted(enteros, reverse=True), contactos,
+                    "encajes en contactos descendente")
+        _k8_ley(reg, f"K8.{rel}.ficha", rel,
+                base.get("ficha_retirada"), hueco.get("ficha"),
+                "la ficha retirada es el hueco")
+        _k8_ley(reg, f"K8.{rel}.base.ruta", rel,
+                "LAYOUT_H12_77_Z12.json", base.get("ruta"),
+                "base del parche")
+        _k8_ley(reg, f"K8.{rel}.hueco.ruta", rel,
+                "LAYOUT_PARCHE_Z12.json", hueco.get("ruta"),
+                "layout con el hueco")
+        if isinstance(layout, dict) and isinstance(ev.get("sha256"), str):
+            adopcion = (layout.get("adopcion")
+                        if isinstance(layout.get("adopcion"), dict) else {})
+            _k8_ley(reg, f"K8.{rel}.adopcion.sello", rel,
+                    ev.get("sha256"), adopcion.get("sha256_evidencia"),
+                    "el layout cita la evidencia por su sha256")
+
+    if isinstance(layout, dict):
+        rel = "formalizacion-monotile/layout"
+        poligonos = layout.get("poligonos")
+        if not isinstance(poligonos, list) or not poligonos:
+            reg.no_medido(f"K8.{rel}.poligonos", "externo", "K8", "lectura",
+                          rel, "layout sin poligonos")
+        else:
+            _k8_ley(reg, f"K8.{rel}.esquema", rel, ESQUEMA_LAYOUT,
+                    layout.get("esquema"), "esquema b2b-layout-v1")
+            _k8_ley(reg, f"K8.{rel}.n", rel, len(poligonos), layout.get("n"),
+                    "n = cardinalidad de poligonos")
+            vertices = sum(len(p) for p in poligonos if isinstance(p, list))
+            _k8_ley(reg, f"K8.{rel}.vertices", rel, vertices,
+                    layout.get("vertices"), "vertices = suma de anillos")
+            adopcion = (layout.get("adopcion")
+                        if isinstance(layout.get("adopcion"), dict) else {})
+            compartidas = (adopcion.get("aristas_compartidas")
+                           if isinstance(adopcion.get("aristas_compartidas"), list)
+                           else [])
+            _k8_ley(reg, f"K8.{rel}.adopcion.contactos", rel,
+                    len(compartidas), adopcion.get("contactos"),
+                    "adopcion.contactos = aristas compartidas")
+            try:
+                contactos, pares = _contactos_aristas_z(poligonos)
+            except ValueError as exc:
+                reg.no_medido(f"K8.{rel}.contactos", "externo", "K8", "lectura",
+                              rel, str(exc)[:160])
+            else:
+                _k8_ley(reg, f"K8.{rel}.contactos", rel,
+                        esperado.get("contactos_h14", 1988), contactos,
+                        "contactos de arista recalculados sobre H14")
+                _k8_ley(reg, f"K8.{rel}.pares", rel,
+                        esperado.get("pares_h14", 494494), pares,
+                        "pares de aristas recalculados sobre H14")
+
+    if isinstance(recibo12, dict):
+        rel = "formalizacion-monotile/recibo_h12"
+        _sello_canonico(reg, rel, recibo12)
+        poligonos = recibo12.get("poligonos")
+        aristas = recibo12.get("aristas") if isinstance(recibo12.get("aristas"), dict) else {}
+        if isinstance(poligonos, list) and poligonos:
+            try:
+                contactos, pares = _contactos_aristas_z(poligonos)
+            except ValueError as exc:
+                reg.no_medido(f"K8.{rel}.contactos", "externo", "K8", "lectura",
+                              rel, str(exc)[:160])
+            else:
+                _k8_ley(reg, f"K8.{rel}.contactos", rel, aristas.get("contactos"),
+                        contactos, "contactos recalculados sobre H12")
+                _k8_ley(reg, f"K8.{rel}.pares", rel, aristas.get("pares"), pares,
+                        "pares de aristas recalculados sobre H12")
+        _k8_ley(reg, f"K8.{rel}.n", rel, len(poligonos) if isinstance(poligonos, list) else None,
+                recibo12.get("n"), "n = cardinalidad de poligonos")
+        _k8_ley(reg, f"K8.{rel}.vertices", rel,
+                sum(len(p) for p in poligonos if isinstance(p, list))
+                if isinstance(poligonos, list) else None,
+                recibo12.get("vertices"), "vertices = suma de anillos")
+        n = _entero(recibo12.get("n"))
+        _k8_ley(reg, f"K8.{rel}.pares_ordenados", rel,
+                n * (n - 1) if n is not None else None,
+                recibo12.get("pares_ordenados"), "n(n-1) pares ordenados")
+        conteo = recibo12.get("conteo") if isinstance(recibo12.get("conteo"), dict) else {}
+        _k8_ley(reg, f"K8.{rel}.sin_solape", rel,
+                recibo12.get("pares_ordenados"), conteo.get("SIN_SOLAPE"),
+                "todas las parejas sin solape")
+
+    if isinstance(recibo, dict):
+        rel = "formalizacion-monotile/recibo"
+        _sello_canonico(reg, rel, recibo)
+        pares = _entero(recibo.get("pares"))
+        _k8_ley(reg, f"K8.{rel}.poda_num", rel, pares, recibo.get("poda_num"),
+                "poda_num = pares")
+        _k8_ley(reg, f"K8.{rel}.poda_den", rel, pares, recibo.get("poda_den"),
+                "poda_den = pares")
+        proj = _entero(recibo.get("poda_proj1"))
+        _k8_ley(reg, f"K8.{rel}.poda_proj1", rel, True,
+                proj is not None and pares is not None and proj <= pares,
+                "poda_proj1 <= pares")
+        _k8_ley(reg, f"K8.{rel}.contactos", rel, 0, recibo.get("contactos"),
+                "el anillo no tiene contactos de arista")
+        _k8_ley(reg, f"K8.{rel}.veredicto", rel, True,
+                recibo.get("contactos") == 0
+                and recibo.get("veredicto") == "SIN_COLISION",
+                "contactos 0 y veredicto SIN_COLISION")
+
+
+def _loss_cascade(ideal: int, divisible: int, packed: int,
+                  scheduled: int, online: int) -> dict:
+    """Cascada telescopica exacta de H_ELQ_7, sin float ni red."""
+    orden = ideal >= divisible >= packed >= scheduled >= online
+    terminos = {
+        "semigrupo_y_tau": ideal - divisible,
+        "indivisibilidad": divisible - packed,
+        "ventanas_y_orden": packed - scheduled,
+        "asignacion_heterogenea": scheduled - online,
+    }
+    suma = sum(terminos.values())
+    total = ideal - online
+    return {
+        "orden": orden,
+        "terminos": terminos,
+        "suma": suma,
+        "total": total,
+        "identidad": orden and suma == total
+        and all(v >= 0 for v in terminos.values()),
+        "fraccion": Fraction(total, ideal) if ideal else Fraction(0, 1),
+    }
+
+
+def k8_elq_ventanas(reg: Registro, rel: str, doc: dict) -> None:
+    """`H_ELQ_7`: la cascada de perdida se reconstruye desde el recibo.
+
+    `loss_cascade` exige `ideal >= divisible >= packed >= scheduled >= online`.
+    El recibo de ventanas da las cuatro primeras cotas y la cancelacion da el
+    tramo final: `online = ventanas.minutos - irrecuperable`. Los sumandos se
+    cruzan con las magnitudes declaradas (`perdida_vs_empaquetado`, horizonte
+    de cancelacion y fraccion irrecuperable), de modo que el bloque no es un
+    relato: cada termino tiene que aparecer en el recibo.
+    """
+    modelo = doc.get("modelo") if isinstance(doc.get("modelo"), dict) else {}
+    solicitado = doc.get("solicitado") if isinstance(doc.get("solicitado"), dict) else {}
+    cotas = doc.get("cotas") if isinstance(doc.get("cotas"), dict) else {}
+    ventanas = doc.get("ventanas") if isinstance(doc.get("ventanas"), dict) else {}
+    cancel = doc.get("cancelacion") if isinstance(doc.get("cancelacion"), dict) else {}
+    citas = modelo.get("citas")
+    estaciones = _entero(modelo.get("estaciones"))
+    ventana = _entero(modelo.get("ventana"))
+    transicion = _entero(modelo.get("transicion"))
+    if (not isinstance(citas, list) or not citas or estaciones is None
+            or ventana is None or transicion is None):
+        reg.no_medido(f"K8.{rel}.modelo", "externo", "K8", "lectura", rel,
+                      "modelo sin citas/estaciones/ventana/transicion")
+        return
+    duraciones = []
+    for cita in citas:
+        if not isinstance(cita, list) or not cita:
+            reg.no_medido(f"K8.{rel}.citas", "externo", "K8", "lectura", rel,
+                          "cita sin duracion entera")
+            return
+        d = _entero(cita[0])
+        if d is None:
+            reg.no_medido(f"K8.{rel}.citas", "externo", "K8", "lectura", rel,
+                          "cita sin duracion entera")
+            return
+        duraciones.append(d)
+    servicio = sum(duraciones)
+    _k8_ley(reg, f"K8.{rel}.citas", rel, len(citas), solicitado.get("citas"),
+            "solicitado.citas = cardinalidad")
+    _k8_ley(reg, f"K8.{rel}.servicio", rel, servicio,
+            solicitado.get("minutos_servicio"), "suma de duraciones")
+    _k8_ley(reg, f"K8.{rel}.ciclo", rel,
+            servicio + len(citas) * transicion,
+            solicitado.get("minutos_ciclo"),
+            "servicio + citas*transicion = ciclo")
+    producto = _entero((cotas.get("producto_divisible") or {}).get("minutos"))
+    packed = _entero((cotas.get("empaquetado_exacto") or {}).get("minutos"))
+    scheduled = _entero(ventanas.get("minutos"))
+    recuperable = _entero(cancel.get("recuperable"))
+    irrecuperable = _entero(cancel.get("irrecuperable"))
+    en = _entero(cancel.get("en"))
+    horizonte = _entero(cancel.get("horizonte"))
+    if None in (producto, packed, scheduled, recuperable, irrecuperable,
+                en, horizonte):
+        reg.no_medido(f"K8.{rel}.cascada", "externo", "K8", "lectura", rel,
+                      "cotas/ventanas/cancelacion sin enteros")
+        return
+    ideal = estaciones * ventana
+    _k8_ley(reg, f"K8.{rel}.ideal", rel, ideal, producto,
+            "producto divisible = estaciones*ventana")
+    _k8_ley(reg, f"K8.{rel}.perdida", rel, packed - scheduled,
+            ventanas.get("perdida_vs_empaquetado"),
+            "perdida por ventanas = empaquetado - ventanas")
+    _k8_ley(reg, f"K8.{rel}.fraccion", rel,
+            Fraction(packed - scheduled, packed) if packed else Fraction(0, 1),
+            _racional(ventanas.get("fraccion_perdida")),
+            f"{packed - scheduled}/{packed}")
+    _k8_ley(reg, f"K8.{rel}.horizonte", rel, ventana - en,
+            horizonte, "ventana - cancelacion.en = horizonte")
+    _k8_ley(reg, f"K8.{rel}.recuperable", rel, recuperable + irrecuperable,
+            horizonte, "recuperable + irrecuperable = horizonte")
+    _k8_ley(reg, f"K8.{rel}.irrecuperable", rel,
+            Fraction(irrecuperable, recuperable + irrecuperable)
+            if recuperable + irrecuperable else Fraction(0, 1),
+            _racional(cancel.get("fraccion_irrecuperable")),
+            f"{irrecuperable}/{recuperable + irrecuperable}")
+    _k8_ley(reg, f"K8.{rel}.absorbida", rel, irrecuperable == 0,
+            cancel.get("absorbida") is True and cancel.get("veredicto") == "ABSORBIDA",
+            "absorbida ⇔ sin minutos irrecuperables")
+
+    online = scheduled - irrecuperable
+    cascada = _loss_cascade(ideal, producto, packed, scheduled, online)
+    _k8_ley(reg, f"K8.{rel}.cascada.orden", rel, True, cascada["orden"],
+            "ideal >= divisible >= packed >= scheduled >= online")
+    _k8_ley(reg, f"K8.{rel}.cascada.identidad", rel, True,
+            cascada["identidad"],
+            "sumandos exactos y no negativos que suman ideal - online")
+    _k8_ley(reg, f"K8.{rel}.cascada.suma", rel, ideal - online,
+            cascada["suma"], "suma = ideal - online")
+    t = cascada["terminos"]
+    _k8_ley(reg, f"K8.{rel}.cascada.ventanas", rel,
+            t["ventanas_y_orden"], ventanas.get("perdida_vs_empaquetado"),
+            "ventanas_y_orden = perdida_vs_empaquetado")
+    _k8_ley(reg, f"K8.{rel}.cascada.asignacion", rel,
+            t["asignacion_heterogenea"], irrecuperable,
+            "asignacion_heterogenea = minutos irrecuperables")
+    _k8_ley(reg, f"K8.{rel}.cascada.indivisible", rel,
+            t["indivisibilidad"], producto - packed,
+            "indivisibilidad = producto - empaquetado")
+    _k8_ley(reg, f"K8.{rel}.cascada.semigrupo", rel,
+            t["semigrupo_y_tau"], ideal - producto,
+            "semigrupo_y_tau = ideal - producto")
+
+
 def auditar_externos(raices: dict[str, Path],
                      pines: dict[str, dict] | None = None) -> dict:
     """Mide el corpus externo en los commits declarados, sin checkout."""
@@ -2640,6 +3260,8 @@ def auditar_externos(raices: dict[str, Path],
 
     elq = {clave: doc for (nombre, clave), doc in docs.items()
            if nombre == "exact-lattice-quantiles"}
+    fm = {clave: doc for (nombre, clave), doc in docs.items()
+          if nombre == "formalizacion-monotile"}
     for (nombre, clave), doc in sorted(docs.items()):
         rel = f"{nombre}/{clave}"
         k8_sello(reg, rel, doc)
@@ -2647,17 +3269,21 @@ def auditar_externos(raices: dict[str, Path],
             k8_elq_capacidad(reg, rel, doc)
         elif nombre == "exact-lattice-quantiles" and clave == "estaciones":
             k8_elq_estaciones(reg, rel, doc)
+        elif nombre == "exact-lattice-quantiles" and clave == "ventanas":
+            k8_elq_ventanas(reg, rel, doc)
         elif nombre == "investigacion-espectral-fibracion" and clave == "m9":
             k8_ief_m9(reg, rel, doc)
         elif nombre == "sintesis-corpus-b2b" and clave == "maestro":
             k8_scb_maestro(reg, rel, doc, elq)
+        elif nombre == "protocol-core" and clave == "recibo":
+            k8_protocol_nodal(reg, rel, doc)
 
-    # Identidad declarada sin artefacto commiteado: se registra como no
-    # aplicable, no se finge medida. `cascada_perdida` no vive en ningún JSON
-    # fijado por commit en los tres sujetos.
-    reg.no_aplica("K8.cascada_perdida", "externo", "K8", "identidad",
-                  "cascada_perdida",
-                  "sin recibo commiteado en los pines: no se mide")
+    if fm:
+        k8_fm_h14(reg, fm, pines.get("formalizacion-monotile", {}).get("esperado"))
+
+    # Cada identidad del corpus externo tiene ya un artefacto fijado por
+    # commit. No queda ninguna ley en "no aplica": lo que no se puede medir
+    # se registra como NO_MEDIDO, nunca como excepción silenciosa.
 
     criticos = sum(1 for l in reg.leyes if l["estado"] == "DIVERGENTE")
     no_medidos = sum(1 for l in reg.leyes if l["estado"] == "NO_MEDIDO")
@@ -3515,37 +4141,287 @@ def _k8_scb_doc() -> dict:
     }
 
 
+def _k8_ventanas_doc() -> dict:
+    """Recibo de ventanas: la cascada de perdida cierra por sus propias cotas."""
+    return {
+        "hash_scope": HASH_SCOPE,
+        "modelo": {"ventana": 250, "estaciones": 2, "transicion": 10,
+                   "catalogo": [30, 45, 60, 90], "rotulo": "diagnostico",
+                   "citas": [[90, 0, 0], [90, 0, 0], [90, 0, 0]],
+                   "cancelacion_en": 170},
+        "solicitado": {"citas": 3, "minutos_servicio": 270,
+                       "minutos_ciclo": 300},
+        "cotas": {"producto_divisible": {"minutos": 500},
+                  "empaquetado_exacto": {"minutos": 300, "citas": 3}},
+        "ventanas": {"citas": 2, "minutos": 200, "perdida_vs_empaquetado": 100,
+                     "fraccion_perdida": "1/3"},
+        "cancelacion": {"absorbida": True, "en": 170, "horizonte": 80,
+                        "fraccion_irrecuperable": "0/1", "irrecuperable": 0,
+                        "recuperable": 80, "veredicto": "ABSORBIDA"},
+        "veredicto": "VENTANAS_RESTRINGEN",
+    }
+
+
+def _k8_fm_docs() -> dict[str, dict]:
+    """H14 sintetico: cinco encajes y un layout sellado por sus contactos.
+
+    El layout es pequeno pero se recuenta con el mismo auditor que el H14 real;
+    las cotas publicadas (2 427 candidatos, 1 988 contactos) viven en el pin,
+    no en el fixture, de modo que el canario prueba la ley y no una constante.
+    """
+    cuadrados = [
+        [[0, 0, 0, 0], [2, 0, 0, 0], [2, 0, 2, 0], [0, 0, 2, 0]],
+        [[2, 0, 0, 0], [4, 0, 0, 0], [4, 0, 2, 0], [2, 0, 2, 0]],
+        [[2, 0, 2, 0], [4, 0, 2, 0], [4, 0, 4, 0], [2, 0, 4, 0]],
+    ]
+    contactos, pares = _contactos_aristas_z(cuadrados)
+    adopcion = {
+        "aristas_compartidas": [{"arista": 0, "ficha": 1}],
+        "contactos": 1,
+        "evidencia": "EVIDENCIA_H14_EDGE_T57.json",
+        "orientacion": "ref0",
+        "sha256_evidencia": "",
+        "traslacion_zeta12": [0, 0, 0, 0],
+    }
+    base = {
+        "criterio": {"encaje": "arista completa"},
+        "encajes": [
+            {"contactos": 4, "aristas_compartidas": [{}, {}, {}, {}],
+             "giro": 0, "nombre": "ref0"},
+            {"contactos": 2, "aristas_compartidas": [{}, {}], "giro": 0,
+             "nombre": "ref1"},
+            {"contactos": 2, "aristas_compartidas": [{}, {}], "giro": 1,
+             "nombre": "ref2"},
+            {"contactos": 1, "aristas_compartidas": [{}], "giro": 2,
+             "nombre": "ref3"},
+            {"contactos": 1, "aristas_compartidas": [{}], "giro": 3,
+             "nombre": "ref4"},
+        ],
+    }
+    evidencia = {
+        "esquema": "h14-edge-t57-v1",
+        "caso": "parche-hat-ficha-57-encaje-arista",
+        "base": {"ficha_retirada": 57, "ruta": "LAYOUT_H12_77_Z12.json",
+                 "sha256_fichero": "0" * 64},
+        "hueco": {"ficha": 57, "ruta": "LAYOUT_PARCHE_Z12.json",
+                  "sha256_fichero": "0" * 64},
+        "busqueda": {"aristas_frontera_expuestas": 160,
+                     "candidatos_unicos": 2427, "con_solape_de_hueco": 190,
+                     "encajes": 5, "fichas_frontera": 38,
+                     "orientaciones": 24},
+        "criterio": base["criterio"],
+        "encajes": base["encajes"],
+        "mejor": base["encajes"][0],
+        "veredicto": "ENCAJE_EDGE_ENCONTRADO",
+    }
+    evidencia = _sellar(evidencia)
+    adopcion["sha256_evidencia"] = evidencia["sha256"]
+    layout = {
+        "adopcion": adopcion,
+        "caso": "h14-encaje-arista-t57",
+        "escala": 2,
+        "esquema": ESQUEMA_LAYOUT,
+        "n": len(cuadrados),
+        "poligonos": cuadrados,
+        "vertices": sum(len(p) for p in cuadrados),
+    }
+    layout12 = json.loads(json.dumps(layout))
+    recibo12 = {
+        "aritmetica": "int exacto; sin float; sin red",
+        "aristas": {"contactos": contactos, "pares": pares},
+        "caso": "h12-ficha-libre-t57",
+        "conteo": {"COLISION_INTERIOR": 0,
+                   "SIN_SOLAPE": len(cuadrados) * (len(cuadrados) - 1)},
+        "escala": 2,
+        "esquema": ESQUEMA_LAYOUT,
+        "n": len(cuadrados),
+        "pares_ordenados": len(cuadrados) * (len(cuadrados) - 1),
+        "poligonos": cuadrados,
+        "vertices": sum(len(p) for p in cuadrados),
+        "veredicto": "SIN_COLISION",
+    }
+    recibo12 = _sellar(recibo12)
+    recibo = {
+        "esquema": "recibo-b2b-v1",
+        "caso": "anillo-spectre-z12-radio-5",
+        "baldosas": 12,
+        "pares": 12936,
+        "poda": "12936/12936",
+        "poda_den": 12936,
+        "poda_num": 12936,
+        "poda_proj1": 12044,
+        "contactos": 0,
+        "veredicto": "SIN_COLISION",
+    }
+    recibo = _sellar(recibo)
+    return {
+        "evidencia": evidencia,
+        "layout": layout,
+        "layout_h12": layout12,
+        "recibo_h12": recibo12,
+        "recibo": recibo,
+        "_esperado": {"contactos_h14": contactos, "pares_h14": pares},
+    }
+
+
+def _k8_protocol_doc() -> dict:
+    """Red tipada de protocol-core: cinco vertices, cuatro bordes, conserva."""
+    vertices = ["bodega", "canal", "proveedor-este", "proveedor-norte",
+                "proveedor-sur"]
+    bordes = [
+        {"etiqueta": "bodega->canal", "origen": "bodega",
+         "destino": "canal", "estado": "medido"},
+        {"etiqueta": "proveedor-este->canal", "origen": "proveedor-este",
+         "destino": "canal", "estado": "medido"},
+        {"etiqueta": "proveedor-norte->bodega", "origen": "proveedor-norte",
+         "destino": "bodega", "estado": "sin_medir"},
+        {"etiqueta": "proveedor-sur->bodega", "origen": "proveedor-sur",
+         "destino": "bodega", "estado": "sin_medir"},
+    ]
+    matriz = [[(-1 if b["origen"] == v else 0)
+               + (1 if b["destino"] == v else 0) for b in bordes]
+              for v in vertices]
+    partidas = [
+        {"etiqueta": "bodega->canal", "sku": "sku-001", "unidad": "pieza",
+         "cantidad_declarada": 35, "cantidad_entregada": 35, "delta": 0,
+         "actor_declarante": "bodega", "actor_receptor": "canal"},
+        {"etiqueta": "bodega->canal", "sku": "sku-002", "unidad": "pieza",
+         "cantidad_declarada": 25, "cantidad_entregada": 25, "delta": 0,
+         "actor_declarante": "bodega", "actor_receptor": "canal"},
+        {"etiqueta": "proveedor-este->canal", "sku": "sku-003",
+         "unidad": "pieza", "cantidad_declarada": 40,
+         "cantidad_entregada": 40, "delta": 0,
+         "actor_declarante": "proveedor-este", "actor_receptor": "canal"},
+    ]
+    por_tipo = [
+        {"sku": p["sku"], "unidad": p["unidad"],
+         "cantidad_declarada": p["cantidad_declarada"],
+         "cantidad_entregada": p["cantidad_entregada"],
+         "delta_flujo": 0, "cierra": True}
+        for p in partidas
+    ]
+    return {
+        "formato": "recibo-red/1",
+        "nodo": "canal",
+        "etapas": [
+            {"nodo": "bodega", "dag": {
+                "conservado": True, "sostiene": True, "veredicto": "intacta",
+                "ramas": [{"recibo": {"origen": "proveedor-norte"}},
+                          {"recibo": {"origen": "proveedor-sur"}}]}},
+            {"nodo": "canal", "dag": {
+                "conservado": True, "sostiene": True, "veredicto": "intacta",
+                "ramas": [{"recibo": {"origen": "bodega"}},
+                          {"recibo": {"origen": "proveedor-este"}}]}},
+        ],
+        "incidencia": {
+            "vertices": vertices,
+            "bordes": bordes,
+            "matriz": matriz,
+            "filas": 5,
+            "columnas": 4,
+            "rango": 4,
+            "nucleo": 0,
+            "sin_medir": ["proveedor-norte->bodega",
+                          "proveedor-sur->bodega"],
+            "rango_sin_medir": 2,
+            "grados_libertad_no_medidos": 0,
+        },
+        "flujo_tipado": {
+            "cantidad_declarada": 100,
+            "cantidad_entregada": 100,
+            "delta_flujo": 0,
+            "cierra": True,
+            "partidas": partidas,
+            "por_tipo": por_tipo,
+        },
+        "fronteras": [
+            {"etiqueta": "bodega->canal", "origen": "bodega",
+             "destino": "canal", "estado": "cierra"},
+        ],
+        "contradicciones": [],
+        "linaje": {"bodega": ["proveedor-norte", "proveedor-sur"],
+                   "canal": ["proveedor-este", "proveedor-norte",
+                             "proveedor-sur"]},
+        "fuentes_raiz": ["proveedor-este", "proveedor-norte",
+                         "proveedor-sur"],
+        "masa": 3,
+        "masa_ingenua": 3,
+        "doble_conteo": 0,
+        "conservado": True,
+        "sostiene": True,
+        "veredicto": "intacta",
+    }
+
+
 def _fixture_k8(mutacion: str | None = None):
-    """Devuelve `(raices, pines)` de tres repos efimeros ya commiteados."""
+    """Devuelve `(raices, pines)` de cuatro repos efimeros ya commiteados."""
     capacidad = _k8_capacidad_doc()
     estaciones = _k8_estaciones_doc()
+    ventanas = _k8_ventanas_doc()
+    fm = _k8_fm_docs()
     m9 = _k8_m9_doc()
     scb = _k8_scb_doc()
+    protocolo = _k8_protocol_doc()
     if mutacion == "capacidad":
         capacidad["uniforme"]["capacidad"] += 1
     elif mutacion == "estaciones":
         estaciones["capacidad_recuperada_minutos"] += 1
+    elif mutacion == "ventanas_perdida":
+        ventanas["ventanas"]["perdida_vs_empaquetado"] += 1
+    elif mutacion == "ventanas_cascada":
+        ventanas["cotas"]["empaquetado_exacto"]["minutos"] += 10
+    elif mutacion == "fm_candidatos":
+        fm["evidencia"]["busqueda"]["candidatos_unicos"] += 1
+    elif mutacion == "fm_mejor":
+        fm["evidencia"]["mejor"] = fm["evidencia"]["encajes"][1]
+    elif mutacion == "fm_layout":
+        fm["layout"]["poligonos"][0].append([0, 0, 4, 0])
+    elif mutacion == "fm_adopcion":
+        fm["layout"]["adopcion"]["contactos"] += 1
     elif mutacion == "resumen":
         m9["resumen"]["chequeos"] += 1
     elif mutacion == "discrepancias":
         scb["consistencia"]["discrepancias"] = 1
-    for doc in (capacidad, estaciones):
+    elif mutacion == "nucleo":
+        protocolo["incidencia"]["nucleo"] += 1
+    elif mutacion == "rango":
+        protocolo["incidencia"]["rango"] += 1
+    elif mutacion == "flujo":
+        protocolo["flujo_tipado"]["partidas"][0]["cantidad_entregada"] += 1
+    elif mutacion == "masa":
+        protocolo["masa"] += 1
+    elif mutacion == "linaje":
+        protocolo["linaje"]["canal"].append("proveedor-oeste")
+    elif mutacion == "sostiene":
+        protocolo["sostiene"] = not protocolo["sostiene"]
+    elif mutacion == "conservado":
+        protocolo["conservado"] = not protocolo["conservado"]
+    esperado = fm.pop("_esperado")
+    fm_docs = [fm["evidencia"], fm["layout"], fm["layout_h12"],
+               fm["recibo_h12"], fm["recibo"]]
+    elq_docs = [capacidad, estaciones, ventanas]
+    for doc in elq_docs + fm_docs + [protocolo]:
         if mutacion == "sello":
             doc.pop("sha256", None)
             doc["sha256"] = "0" * 64
-        else:
+        elif doc.get("hash_scope") == HASH_SCOPE or doc in fm_docs:
             _sellar(doc)
     return {
         "exact-lattice-quantiles": {"capacidad": capacidad,
-                                    "estaciones": estaciones},
+                                    "estaciones": estaciones,
+                                    "ventanas": ventanas},
+        "formalizacion-monotile": fm,
         "investigacion-espectral-fibracion": {"m9": m9},
         "sintesis-corpus-b2b": {"maestro": scb},
+        "protocol-core": {"recibo": protocolo},
+        "_esperado": {"formalizacion-monotile": esperado},
     }
 
 
 def _sembrar_k8(base: Path, docs: dict[str, dict[str, dict]]):
     raices: dict[str, Path] = {}
     pines: dict[str, dict] = {}
+    esperado = docs.pop("_esperado", {})
     for nombre, archivos in sorted(docs.items()):
         raiz = base / nombre
         raiz.mkdir(parents=True)
@@ -3559,6 +4435,8 @@ def _sembrar_k8(base: Path, docs: dict[str, dict[str, dict]]):
         raices[nombre] = raiz
         pines[nombre] = {"commit": commit,
                          "artefactos": {c: f"{c}.json" for c in archivos}}
+    for nombre, extra in esperado.items():
+        pines[nombre]["esperado"] = extra
     return raices, pines
 
 
@@ -3814,18 +4692,31 @@ def _self_test() -> int:
             ok = r["rc"] == esperado_rc
             if conformes_esperados is not None:
                 ok = ok and k8["conformes"] == conformes_esperados \
-                    and k8["no_aplica"] == 1
+                    and k8["no_aplica"] == 0
             casos.append((f"k8_{nombre}", ok,
                           f"rc={r['rc']} leyes={k8['leyes']} "
                           f"conf={k8['conformes']} div={k8['divergentes']} "
                           f"n/a={k8['no_aplica']}"))
 
-        correr_k8("conforme", None, 0, 51)
+        correr_k8("conforme", None, 0, 116)
         correr_k8("capacidad", "capacidad", 1)
         correr_k8("estaciones", "estaciones", 1)
+        correr_k8("ventanas_perdida", "ventanas_perdida", 1)
+        correr_k8("ventanas_cascada", "ventanas_cascada", 1)
+        correr_k8("fm_candidatos", "fm_candidatos", 1)
+        correr_k8("fm_mejor", "fm_mejor", 1)
+        correr_k8("fm_layout", "fm_layout", 1)
+        correr_k8("fm_adopcion", "fm_adopcion", 1)
         correr_k8("resumen", "resumen", 1)
         correr_k8("discrepancias", "discrepancias", 1)
         correr_k8("sello", "sello", 1)
+        correr_k8("nucleo", "nucleo", 1)
+        correr_k8("rango", "rango", 1)
+        correr_k8("flujo", "flujo", 1)
+        correr_k8("masa", "masa", 1)
+        correr_k8("linaje", "linaje", 1)
+        correr_k8("sostiene", "sostiene", 1)
+        correr_k8("conservado", "conservado", 1)
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
@@ -4000,6 +4891,123 @@ def canario_recibos(raiz: Path) -> int:
     return 0 if ok else 1
 
 
+# --------------------------------------------------------------------------
+# canario K8 externo sobre los pines reales: un digito, sin re-sellar
+# --------------------------------------------------------------------------
+
+# Cada caso toca una hoja que una ley del pin ata de verdad; el sello del
+# artefacto se deja como estaba, de modo que el digito cambiado tiene que
+# delatarse por aritmetica y por digesto a la vez.
+_MUTACIONES_EXTERNAS = (
+    ("exact-lattice-quantiles", "capacidad", ("uniforme", "capacidad")),
+    ("exact-lattice-quantiles", "ventanas",
+     ("cotas", "empaquetado_exacto", "minutos")),
+    ("formalizacion-monotile", "evidencia",
+     ("busqueda", "candidatos_unicos")),
+    ("formalizacion-monotile", "layout", ("vertices",)),
+    ("formalizacion-monotile", "recibo", ("poda_proj1",)),
+    ("investigacion-espectral-fibracion", "m9", ("resumen", "chequeos")),
+    ("sintesis-corpus-b2b", "maestro", ("consistencia", "discrepancias")),
+    ("protocol-core", "recibo", ("incidencia", "nucleo")),
+    ("exact-lattice-quantiles", "estaciones", ("sha256",)),
+)
+
+
+def _mutar_digito_texto(texto: str) -> str:
+    for i, c in enumerate(texto):
+        if c.isdigit():
+            return texto[:i] + ("0" if c != "0" else "1") + texto[i + 1:]
+    return texto
+
+
+def canario_externos(raices: dict[str, Path],
+                     pines: dict[str, dict] | None = None) -> int:
+    """Lee los pines reales, los copia y muta un digito sin re-sellar.
+
+    El sujeto no se toca: los artefactos se extraen del ODB con `git show` y
+    se escriben en repos efimeros. El limpio debe dar `RC 0` con cero leyes
+    `NO_APLICA`; cada mutante de un solo digito, sin re-sellar, debe dar
+    `RC 1`. Es el canario que separa "medir el pin" de "creer el README".
+    """
+    import shutil
+    import tempfile
+
+    pines = pines or PINES_K8_EXTERNOS
+    docs: dict[str, dict[str, dict]] = {}
+    for nombre in sorted(pines):
+        raiz = raices.get(nombre)
+        if raiz is None or not Path(raiz).is_dir():
+            print(f"CANARIO EXTERNO FALLO · repositorio ausente: {nombre}",
+                  file=sys.stderr)
+            return 3
+        for clave, rel in sorted(pines[nombre]["artefactos"].items()):
+            doc, err = _git_mostrar_json(Path(raiz),
+                                         pines[nombre]["commit"], rel)
+            if doc is None:
+                print(f"CANARIO EXTERNO FALLO · {nombre}/{clave}: "
+                      f"{err or 'ilegible'}", file=sys.stderr)
+                return 3
+            docs.setdefault(nombre, {})[clave] = doc
+
+    mutaciones = [m for m in _MUTACIONES_EXTERNAS if m[0] in docs
+                  and m[1] in docs[m[0]]]
+    resultados: list[tuple[str, str, str, dict]] = []
+    with tempfile.TemporaryDirectory(prefix="k-canario-ext-") as tmp:
+        plantilla = Path(tmp) / "plantilla"
+        raices_seed, pines_seed = _sembrar_k8(
+            plantilla, json.loads(json.dumps(docs)))
+        for nombre, extra in pines.items():
+            if "esperado" in extra:
+                pines_seed[nombre]["esperado"] = extra["esperado"]
+        integro = auditar_externos(raices_seed, pines_seed)
+
+        for i, (nombre, clave, camino) in enumerate(mutaciones):
+            destino = Path(tmp) / f"mut-{i}"
+            shutil.copytree(plantilla, destino)
+            archivo = destino / nombre / f"{clave}.json"
+            doc = json.loads(archivo.read_text(encoding="utf-8"))
+            if camino == ("sha256",):
+                doc["sha256"] = _mutar_digito_texto(str(doc.get("sha256", "")))
+            else:
+                viejo = doc
+                for parte in camino[:-1]:
+                    viejo = viejo[parte]
+                viejo[camino[-1]] = _mutar_entero(viejo[camino[-1]])
+            archivo.write_text(json.dumps(doc, ensure_ascii=False),
+                               encoding="utf-8")
+            for args in (["add", "-A"], ["-c", "user.email=t@t",
+                                         "-c", "user.name=t",
+                                         "commit", "-qm", "mutacion"]):
+                subprocess.run(["git", "-C", str(destino / nombre), *args],
+                               capture_output=True)
+            pines_caso = {n: {"commit": subprocess.run(
+                ["git", "-C", str(destino / n), "rev-parse", "HEAD"],
+                capture_output=True, text=True).stdout.strip(),
+                "artefactos": p["artefactos"],
+                **({"esperado": p["esperado"]} if "esperado" in p else {})}
+                for n, p in pines_seed.items()}
+            resultados.append((nombre, clave, ".".join(camino),
+                               auditar_externos(
+                                   {n: destino / n for n in pines_seed},
+                                   pines_caso)))
+
+    k8 = integro["aristas"]["K8"]
+    ok = (integro["rc"] == 0 and k8["divergentes"] == 0
+          and k8["no_medidas"] == 0 and k8["no_aplica"] == 0)
+    print(f"CANARIO EXTERNO · limpio rc={integro['rc']} "
+          f"leyes={k8['leyes']} conf={k8['conformes']} "
+          f"no_medidas={k8['no_medidas']} n/a={k8['no_aplica']}")
+    for nombre, clave, camino, r in resultados:
+        k8c = r["aristas"]["K8"]
+        if r["rc"] != 1 or k8c["divergentes"] < 1:
+            ok = False
+        print(f"CANARIO EXTERNO · {nombre}/{clave} mutado rc={r['rc']} "
+              f"div={k8c['divergentes']} mutacion={camino}")
+    print(f"CANARIO {'OK' if ok else 'FALLO'} · limpio=0 "
+          f"mutados=1 exigidos · {len(resultados)}/{len(mutaciones)} casos")
+    return 0 if ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -4009,6 +5017,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--self-test", action="store_true", help="canario sintetico")
     p.add_argument("--canario-recibos", action="store_true",
                    help="con --raiz: muta los recibos en copia y exige RC 0 / RC 1")
+    p.add_argument("--canario-externos", action="store_true",
+                   help="con --externos: un digito por pin, sin re-sellar, "
+                        "exige RC 0 limpio / RC 1 mutado")
     p.add_argument("--json", action="store_true", help="salida JSON indentada")
     p.add_argument("--recibo", action="store_true", help="recibo canonico en una linea")
     p.add_argument("--recibo-salida", metavar="RUTA", default=None,
@@ -4020,6 +5031,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.externos:
         raices = {nombre: Path(ruta).expanduser()
                   for nombre, ruta in RAICES_K8_EXTERNAS.items()}
+        if args.canario_externos:
+            return canario_externos(raices)
         r = auditar_externos(raices)
         if args.recibo or args.recibo_salida:
             linea = json.dumps(recibo_externo(r), sort_keys=True,

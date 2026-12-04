@@ -384,6 +384,44 @@ def _acoplamiento_legible(rec: dict) -> list[str]:
     ]
 
 
+def _acoplamiento_k_legible(rec: dict) -> list[str]:
+    ak = rec.get("acoplamiento_k")
+    if not ak:
+        return []
+    ident = ak.get("identidad") or {}
+    lineas = [
+        "## Acoplamiento k-ario (Möbius)",
+        "",
+        "ΔG(unión) = Σ_i m_i + Σ_{i<j} κ_ij + Σ_{|S|≥3} m_S, con `m_S` el",
+        "coeficiente de Möbius de orden `|S|` sobre las clases disjuntas",
+        "`" + "`, `".join(ak["clases"]) + "`. Los términos de orden ≥ 3 son",
+        "sinergia: obligaciones que sólo aparecen con tres o más clases juntas.",
+        "",
+        f"- ΔG unión: {ak['delta_g_union']}",
+        f"- κ total (orden ≥ 2): {ak['kappa_total']}",
+        f"- sinergia de orden superior (orden ≥ 3): "
+        f"{ak['sinergia_orden_superior']}",
+        f"- identidad de Möbius: "
+        f"{'cierra' if ident.get('cierra') else 'NO cierra'} "
+        f"({ident.get('suma_componentes')} = {ident.get('delta_g_union')})",
+        "",
+        "| par | ΔG unión | ΔG a | ΔG b | κ |",
+        "| --- | ---: | ---: | ---: | ---: |",
+    ]
+    for p in ak["pares"]:
+        lineas.append(
+            f"| `{p['clase_a']}` · `{p['clase_b']}` | {p['delta_g_union']} | "
+            f"{p['delta_g_a']} | {p['delta_g_b']} | {p['kappa']} |")
+    lineas += [
+        "",
+        "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
+        "κ = 0 indica que las dos partes se sostienen por separado. El término",
+        "de tercer orden mide lo que ningún par explica por sí solo.",
+        "",
+    ]
+    return lineas
+
+
 def dictamen_cliente_md(rec: dict, fecha: str,
                         alcance: str | None = None) -> str:
     su = rec["sujeto"]
@@ -434,6 +472,7 @@ def dictamen_cliente_md(rec: dict, fecha: str,
     lineas += _superficie_legible(rec.get("superficie_frontera") or {})
     lineas += _remediacion_legible(rec)
     lineas += _acoplamiento_legible(rec)
+    lineas += _acoplamiento_k_legible(rec)
     lineas += ["## Hallazgos", ""]
     if rec.get("hallazgos"):
         lineas += [f"- {h}" for h in rec["hallazgos"]]
@@ -508,9 +547,10 @@ def _manifiesto_cliente(contenidos: dict[str, bytes]) -> bytes:
 
 
 def empaquetar_cliente(ruta: Path, salida: Path, fecha: str,
-                       alcance: str | None = None) -> dict:
+                       alcance: str | None = None,
+                       k_ario: bool = False) -> dict:
     """Paquete autocontenido de un único cliente: exactamente cuatro ficheros."""
-    m = unificado.medir(ruta, [], acoplamiento=True)
+    m = unificado.medir(ruta, [], acoplamiento=True, k_ario=k_ario)
     rec = unificado.recibo_cliente(m, ruta.name)
     plantilla = Path(__file__).with_name("plantilla_verificar_recibo_cliente.py")
     verificador_txt = plantilla.read_text(encoding="utf-8")
@@ -1127,6 +1167,41 @@ def _self_test() -> int:
                       not any(x in texto for x in ajenos),
                       "sin rutas ni recibos ajenos"))
 
+        # --- H22_1 · bloque k-ario y su canario semantico ---
+        cliente_k = raiz / "cliente-k"
+        res_k = empaquetar_cliente(sujetos["apto"], cliente_k, "2026-12-03",
+                                   k_ario=True)
+        ak = res_k["rec"].get("acoplamiento_k") or {}
+        corrida_k = _verificar(cliente_k)
+        casos.append(("cliente_k_ario",
+                      corrida_k.returncode == 0
+                      and ak.get("identidad", {}).get("cierra") is True
+                      and ak.get("clases") == ["cli_ejemplos", "documentacion",
+                                               "nucleo", "pruebas"]
+                      and len(ak.get("pares", [])) == 6,
+                      f"rc={corrida_k.returncode} "
+                      f"pares={len(ak.get('pares', []))} "
+                      f"kappa_total={ak.get('kappa_total')} "
+                      f"sinergia={ak.get('sinergia_orden_superior')}"))
+        # Mutar kappa_total y re-sellar: el digesto vuelve a cerrar, pero la
+        # ley de Mobius ya no se sigue de la tabla. El verificador debe caer.
+        import copy as _copy
+        doc_k = _copy.deepcopy(res_k["rec"])
+        doc_k["acoplamiento_k"]["kappa_total"] += 1
+        sin_digesto = {k: v for k, v in doc_k.items() if k != "digesto"}
+        doc_k["digesto"]["sha256"] = _sha(_canon(sin_digesto))
+        cliente_mut = raiz / "cliente-k-mut"
+        shutil.copytree(cliente_k, cliente_mut)
+        (cliente_mut / "recibo_cliente.json").write_text(
+            _linea(doc_k), encoding="utf-8")
+        contenidos_mut = {n: (cliente_mut / n).read_bytes()
+                          for n in ENTREGADOS_CLIENTE}
+        (cliente_mut / "MANIFIESTO_SHA256.txt").write_bytes(
+            _manifiesto_cliente(contenidos_mut))
+        casos.append(("cliente_k_canario",
+                      _verificar(cliente_mut).returncode == 3,
+                      "kappa_total incoherente -> rc 3"))
+
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,
                                       "2026-12-03")
@@ -1315,6 +1390,57 @@ def _self_test() -> int:
                       else "difiere"))
         restos = Path(tempfile.gettempdir()) / "custodia-trayectoria" / hist.name
         casos.append(("traza_sin_restos", not restos.exists(),
+                      "copia temporal eliminada"))
+
+        # --- H22_3 · (ΔG_t, κ_t) por commit y clases de transición ---
+        hist3 = raiz / "sujeto-clases"
+        hist3.mkdir()
+        unificado._fixture(hist3)
+        (hist3 / "README.md").write_text(
+            "# sujeto\n\n```sh\n./run.sh --check\n```\n", encoding="utf-8")
+        _git_init(hist3)
+        (hist3 / "run.sh").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        _git_det(hist3, ["add", "-A"])
+        _git_det(hist3, ["commit", "-qm", "script citado"], ENTORNO_HISTORICO)
+        (hist3 / "NOTA.md").write_text("# nota\n", encoding="utf-8")
+        _git_det(hist3, ["add", "-A"])
+        _git_det(hist3, ["commit", "-qm", "nota"], ENTORNO_HISTORICO)
+        (hist3 / "NOTA.md").unlink()
+        _git_det(hist3, ["add", "-A"])
+        _git_det(hist3, ["commit", "-qm", "poda"], ENTORNO_HISTORICO)
+        evidencia = hist3 / "EVIDENCIA_DFT_MODULO9.json"
+        doc = json.loads(evidencia.read_text(encoding="utf-8"))
+        doc["resumen"]["chequeos"] = 4
+        evidencia.write_text(json.dumps(doc, ensure_ascii=False),
+                             encoding="utf-8")
+        _git_det(hist3, ["add", "-A"])
+        _git_det(hist3, ["commit", "-qm", "deriva"], ENTORNO_HISTORICO)
+        traza3 = auditar_trayectoria(hist3, 5)
+        clases = traza3["resumen"]["clases"]
+        casos.append(("traza_clases",
+                      clases == ["CIERRE_ESTRUCTURAL", "ESTABLE",
+                                 "PODA_DOCUMENTAL", "REGRESION"],
+                      f"clases={clases}"))
+        kappas = traza3["resumen"]["kappa"]
+        casos.append(("traza_kappa", len(kappas) == 5
+                      and all(isinstance(k, int) and not isinstance(k, bool)
+                              for k in kappas)
+                      and kappas[0] == 0 and kappas[1] == -1,
+                      f"kappa={kappas}"))
+        casos.append(("traza_delta_g",
+                      traza3["resumen"]["delta_g"]
+                      == [d["superficie_frontera"]["brecha_delta_g"]
+                          for d in traza3["commits"]]
+                      and traza3["transiciones"][0]["delta_kappa"] == -1,
+                      f"ΔG={traza3['resumen']['delta_g']}"))
+        traza3b = auditar_trayectoria(hist3, 5)
+        casos.append(("traza_clases_determinista",
+                      _linea(traza3) == _linea(traza3b),
+                      "byte a byte" if _linea(traza3) == _linea(traza3b)
+                      else "difiere"))
+        restos3 = (Path(tempfile.gettempdir()) / "custodia-trayectoria"
+                   / hist3.name)
+        casos.append(("traza_clases_sin_restos", not restos3.exists(),
                       "copia temporal eliminada"))
         for nombre, fn in (
                 ("traza_n_cero",
@@ -1683,7 +1809,7 @@ ENTORNO_HISTORICO = {
     "GIT_COMMITTER_DATE": "2000-01-01T00:00:00 +0000",
 }
 
-ESQUEMA_TRAYECTORIA = "trayectoria-custodia-v1"
+ESQUEMA_TRAYECTORIA = "trayectoria-custodia-v2"
 
 
 def _commits(raiz: Path, n: int) -> list[str]:
@@ -1691,6 +1817,56 @@ def _commits(raiz: Path, n: int) -> list[str]:
     if proc.returncode != 0:
         raise ValueError(f"no es un repositorio git legible: {raiz}")
     return list(reversed(proc.stdout.decode().split()))
+
+
+def _cambios(raiz: Path, antes: str, despues: str) -> tuple[list[str], list[str]]:
+    """Rutas añadidas y borradas entre dos commits, sin renombrados."""
+    proc = _git_det(raiz, ["diff", "--name-status", "--no-renames",
+                           antes, despues])
+    if proc.returncode != 0:
+        return [], []
+    anadidos: list[str] = []
+    borrados: list[str] = []
+    for linea in proc.stdout.decode().splitlines():
+        partes = linea.split("\t")
+        if len(partes) != 2:
+            continue
+        estado, rel = partes
+        if estado == "A":
+            anadidos.append(rel)
+        elif estado == "D":
+            borrados.append(rel)
+    return sorted(anadidos), sorted(borrados)
+
+
+def clasificar_transicion(estado: str, delta: dict, anadidos: list[str],
+                          borrados: list[str], kappa_antes: int,
+                          kappa_despues: int) -> str:
+    """Clasifica un salto de commit con su ΔG y su κ, no con una impresión.
+
+    - `REGRESION`: el comparador del Acto 17 ya bajó el rango o subió ΔG,
+      críticos, no medidos o frontera.
+    - `PODA_DOCUMENTAL`: sólo se borran `*.md` y ΔG no cambia. Quitar prosa
+      que no sostenía nada no cierra ni abre frontera: reduce el perímetro.
+    - `CIERRE_ESTRUCTURAL`: se añaden ficheros no documentales y la superficie
+      sostenida sube sin que ΔG suba (o ΔG baja con la sostenida al alza):
+      aparecen obligaciones que el árbol ya respalda.
+    - `ESTABLE`: nada de lo anterior; ΔG y κ no se mueven de forma medible.
+    """
+    if estado == "REGRESION":
+        return "REGRESION"
+    if (borrados and not anadidos
+            and all(rel.lower().endswith(".md") for rel in borrados)
+            and delta.get("brecha_delta_g") == 0):
+        return "PODA_DOCUMENTAL"
+    if anadidos and not borrados and delta.get("sostenida", 0) > 0 \
+            and delta.get("brecha_delta_g", 1) <= 0:
+        return "CIERRE_ESTRUCTURAL"
+    if delta.get("brecha_delta_g", 0) < 0 and delta.get("sostenida", 0) > 0:
+        return "CIERRE_ESTRUCTURAL"
+    if delta.get("brecha_delta_g", 0) == 0 and kappa_antes == kappa_despues:
+        return "ESTABLE"
+    return "ESTABLE"
 
 
 def _arbol_de(raiz: Path, commit: str) -> str:
@@ -1757,6 +1933,7 @@ def auditar_trayectoria(ruta: Path, n_commits: int) -> dict:
             m = unificado.medir(base, [], origen={
                 "raiz": raiz, "commit": commit,
                 "arbol": _arbol_de(raiz, commit)})
+            acop = unificado.acoplamiento_frontera(base, m)
             shutil.rmtree(base, ignore_errors=True)
             rec = unificado.recibo_cliente(m, nombre)
             recibos.append(rec)
@@ -1770,6 +1947,9 @@ def auditar_trayectoria(ruta: Path, n_commits: int) -> dict:
                 "no_medidos": m["no_medidos"],
                 "materia": m["materia"],
                 "superficie_frontera": m["superficie_frontera"],
+                "kappa": acop["kappa"],
+                "delta_g_documentacion": acop["delta_g_documentacion"],
+                "delta_g_resto": acop["delta_g_resto"],
                 "digesto": rec["digesto"]["sha256"],
             })
     finally:
@@ -1777,6 +1957,31 @@ def auditar_trayectoria(ruta: Path, n_commits: int) -> dict:
 
     comparaciones = [comparar_recibos(antes, ahora)
                      for antes, ahora in zip(recibos, recibos[1:])]
+    transiciones: list[dict] = []
+    for i, comparacion in enumerate(comparaciones):
+        antes, despues = commits[i], commits[i + 1]
+        anadidos, borrados = _cambios(raiz, antes, despues)
+        kappa_antes = filas[i]["kappa"]
+        kappa_despues = filas[i + 1]["kappa"]
+        delta = comparacion["delta"]
+        clase = clasificar_transicion(comparacion["estado"], delta,
+                                      anadidos, borrados,
+                                      kappa_antes, kappa_despues)
+        transiciones.append({
+            "desde": antes,
+            "hasta": despues,
+            "delta_g_antes": filas[i]["superficie_frontera"]["brecha_delta_g"],
+            "delta_g_despues":
+                filas[i + 1]["superficie_frontera"]["brecha_delta_g"],
+            "delta_g": delta["brecha_delta_g"],
+            "kappa_antes": kappa_antes,
+            "kappa_despues": kappa_despues,
+            "delta_kappa": kappa_despues - kappa_antes,
+            "estado": comparacion["estado"],
+            "clase": clase,
+            "anadidos": anadidos,
+            "borrados": borrados,
+        })
     conteo = {"APTO": 0, "APTO_CON_FRONTERA": 0, "NO_APTO": 0,
               "INDETERMINADO": 0}
     for fila in filas:
@@ -1789,6 +1994,7 @@ def auditar_trayectoria(ruta: Path, n_commits: int) -> dict:
         "commits": filas,
         "recibos": recibos,
         "comparaciones": comparaciones,
+        "transiciones": transiciones,
         "conteo": conteo,
         "resumen": {
             "primero": filas[0]["commit"],
@@ -1796,6 +2002,10 @@ def auditar_trayectoria(ruta: Path, n_commits: int) -> dict:
             "delta_g_inicial": filas[0]["superficie_frontera"]["brecha_delta_g"],
             "delta_g_final": filas[-1]["superficie_frontera"]["brecha_delta_g"],
             "transiciones": [c["estado"] for c in comparaciones],
+            "clases": [t["clase"] for t in transiciones],
+            "kappa": [f["kappa"] for f in filas],
+            "delta_g": [f["superficie_frontera"]["brecha_delta_g"]
+                        for f in filas],
         },
         # El rc es el del commit medido como HEAD: medir historia no es un
         # fallo, y un ΔG que sube sigue siendo frontera, no divergencia.
@@ -2163,7 +2373,8 @@ def diagnostico_completo(ruta: Path, salida_dir: Path, fecha: str,
     """
     raiz = ruta.expanduser().resolve()
     salida = salida_dir.expanduser().resolve()
-    res = empaquetar_cliente(raiz, salida / "cliente", fecha, alcance)
+    res = empaquetar_cliente(raiz, salida / "cliente", fecha, alcance,
+                             k_ario=True)
     documento, rc_sarif = sarif_de(raiz, raiz.name)
     _escribir_sarif(salida / "diagnostico.sarif", documento)
     gate = emitir_gate_ci(raiz, salida / "ci")
@@ -2204,6 +2415,10 @@ def main(argv: list[str] | None = None) -> int:
                    help="directorio del paquete de cartera")
     p.add_argument("--sujeto-unico", metavar="RUTA", default=None,
                    help="un solo cliente: emite el paquete autocontenido de 4 ficheros")
+    p.add_argument("--acoplamiento-k", action="store_true",
+                   help="(por defecto en --sujeto-unico) bloque k-ario de Mobius")
+    p.add_argument("--sin-acoplamiento-k", action="store_true",
+                   help="con --sujeto-unico: omite el bloque k-ario de Mobius")
     p.add_argument("--salida-dir", metavar="DIR", default=None,
                    help="directorio del paquete de cliente unico")
     p.add_argument("--sarif", metavar="RUTA.sarif", default=None,
@@ -2229,6 +2444,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="nota de alcance para el dictamen")
     p.add_argument("--self-test", action="store_true", help="canarios sinteticos")
     args = p.parse_args(argv)
+
+    if (args.acoplamiento_k or args.sin_acoplamiento_k) and not args.sujeto_unico:
+        p.error("--acoplamiento-k/--sin-acoplamiento-k exigen --sujeto-unico")
 
     if args.self_test:
         return _self_test()
@@ -2391,7 +2609,8 @@ def main(argv: list[str] | None = None) -> int:
                             sarif_de(ruta, ruta.name)[0])
         try:
             res = empaquetar_cliente(ruta, Path(args.salida_dir).expanduser(),
-                                     args.fecha, args.alcance)
+                                     args.fecha, args.alcance,
+                                     k_ario=not args.sin_acoplamiento_k)
         except (ValueError, OSError) as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 3

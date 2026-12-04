@@ -352,8 +352,9 @@ def _git_efimero(base: Path) -> None:
                                + (hecho.stderr or hecho.stdout).strip()[:200])
 
 
-def _copiar_clase(raiz: Path, clase: str, destino: Path) -> int:
-    """Copia solo los ficheros versionados de `clase`, con rutas relativas.
+def _copiar_clases(raiz: Path, clases: tuple[str, ...], destino: Path,
+                   clasificador) -> int:
+    """Copia los ficheros versionados cuya clase cae en `clases`.
 
     Restringirse a `git ls-files` evita arrastrar `node_modules` o artefactos
     ignorados y hace que la parte medida tenga exactamente el mismo conjunto
@@ -369,7 +370,7 @@ def _copiar_clase(raiz: Path, clase: str, destino: Path) -> int:
                  if p.is_file() and not p.is_symlink()]
     copiados = 0
     for rel in sorted(rutas):
-        if clase_particion(rel) != clase:
+        if clasificador(rel) not in clases:
             continue
         origen = raiz / rel
         if not origen.is_file() or origen.is_symlink():
@@ -379,6 +380,11 @@ def _copiar_clase(raiz: Path, clase: str, destino: Path) -> int:
         copia.write_bytes(origen.read_bytes())
         copiados += 1
     return copiados
+
+
+def _copiar_clase(raiz: Path, clase: str, destino: Path) -> int:
+    """Copia solo los ficheros versionados de `clase`, con rutas relativas."""
+    return _copiar_clases(raiz, (clase,), destino, clase_particion)
 
 
 def acoplamiento_frontera(raiz: Path, union: dict) -> dict:
@@ -417,6 +423,158 @@ def acoplamiento_frontera(raiz: Path, union: dict) -> dict:
         "delta_g_resto": resto,
         "kappa": kappa,
         "cruzadas": -kappa if kappa < 0 else 0,
+    }
+
+
+# --------------------------------------------------------------------------
+# H22_1 · acoplamiento k-ario y sinergia de orden superior
+# --------------------------------------------------------------------------
+
+CLASES_K = ("documentacion", "nucleo", "cli_ejemplos", "pruebas")
+CRITERIO_K = ("documentacion = *.md; pruebas = segmento test/tests/pruebas/"
+              "spec/specs/__tests__ o nombre test_*/*_test.*/*.test.*/*.spec.*; "
+              "cli_ejemplos = primer segmento ejemplos/examples/example/cli/"
+              "bin/scripts/script/cmd/tools; nucleo = resto")
+_SEGMENTOS_PRUEBA = {"test", "tests", "prueba", "pruebas", "spec", "specs",
+                     "__tests__"}
+_SEGMENTOS_CLI = {"ejemplos", "examples", "example", "cli", "bin", "scripts",
+                  "script", "cmd", "tools"}
+
+
+def clase_k(rel: str) -> str:
+    """Clasifica una ruta relativa en una de las cuatro capas del Acto 22.
+
+    El orden de las pruebas fija la precedencia, de modo que las capas son
+    disjuntas para cualquier ruta: documentación, pruebas, CLI/ejemplos y
+    núcleo. Un `README.md` dentro de `tests/` sigue siendo documentación; un
+    `test_*.py` dentro de `examples/` sigue siendo prueba.
+    """
+    ruta = rel.replace("\\", "/").lower()
+    if ruta.endswith(".md"):
+        return "documentacion"
+    segmentos = [s for s in ruta.split("/") if s]
+    base = segmentos[-1] if segmentos else ""
+    if any(s in _SEGMENTOS_PRUEBA for s in segmentos[:-1]):
+        return "pruebas"
+    if (base.startswith(("test_", "test-"))
+            or base.endswith(("_test.py", "_test.go", "_test.rs",
+                              "_test.js", "_test.ts", "_test.rb"))
+            or ".test." in base or ".spec." in base):
+        return "pruebas"
+    if segmentos and segmentos[0] in _SEGMENTOS_CLI:
+        return "cli_ejemplos"
+    return "nucleo"
+
+
+def _subconjuntos(clases: tuple[str, ...]):
+    """Subconjuntos no vacíos en orden canónico, del menor al mayor."""
+    from itertools import combinations
+    return [c for n in range(1, len(clases) + 1)
+            for c in combinations(clases, n)]
+
+
+def descomposicion_mobius(deltas: dict[tuple[str, ...], int]) -> dict:
+    """Coeficientes de Möbius exactos de una función de conjuntos `g`.
+
+    Para cada subconjunto no vacío `S`,
+    `m(S) = Σ_{T ⊆ S} (-1)^{|S|-|T|} g(T)`, con `g(∅) = 0`. Por inversión de
+    Möbius, `g(conjunto total) = Σ_{S ≠ ∅} m(S)`: la suma de componentes
+    recupera exactamente la unión, sin aproximaciones. Para dos clases,
+    `m({i,j}) = g_ij - g_i - g_j` es el κ binario; para tres, el término de
+    tercer orden `m({i,j,k})` mide lo que ningún par explica.
+    """
+    from itertools import combinations
+    total = tuple(sorted({c for sub in deltas for c in sub}))
+    salida: dict[tuple[str, ...], int] = {}
+    for n in range(1, len(total) + 1):
+        for sub in combinations(total, n):
+            valor = 0
+            for m in range(n + 1):
+                for t in combinations(sub, m):
+                    valor += (-1) ** (n - m) * deltas.get(t, 0)
+            salida[sub] = valor
+    return {"clases": list(total), "mobius": salida}
+
+
+def _medir_parte(raiz: Path, clases: tuple[str, ...], clasificador) -> tuple[int, int]:
+    """Materializa las clases pedidas y devuelve `(ficheros, ΔG)`."""
+    import shutil
+    import tempfile
+
+    temporal = Path(tempfile.mkdtemp(prefix="k-ario-"))
+    try:
+        ficheros = _copiar_clases(raiz, clases, temporal, clasificador)
+        _git_efimero(temporal)
+        delta = medir(temporal, [])["superficie_frontera"]["brecha_delta_g"]
+        return ficheros, delta
+    finally:
+        shutil.rmtree(temporal, ignore_errors=True)
+
+
+def acoplamiento_k(raiz: Path, union: dict,
+                   clases: tuple[str, ...] = CLASES_K,
+                   clasificador=clase_k) -> dict:
+    """Descompone ΔG(A₁∪…∪A_k) en componentes de Möbius exactos.
+
+    La identidad que se impone es
+
+        ΔG(unión) = Σ_i m_i + Σ_{i<j} κ_ij + Σ_{|S|≥3} m_S,
+
+    donde `m_S` es el coeficiente de Möbius de orden `|S|`. Los términos de
+    orden ≥ 3 son sinergia de orden superior: obligaciones que solo aparecen
+    cuando coinciden tres o más clases y que ningún par puede atribuir. El
+    coste es `2^k − 1` mediciones; la unión ya viene medida por el sujeto, de
+    modo que se añaden `2^k − 2`. Todo es entero: no hay `float`.
+    """
+    clases = tuple(sorted(clases))
+    if (len(set(clases)) != len(clases) or not all(clases)
+            or not (2 <= len(clases) <= 8)):
+        raise ValueError("clases k-arias invalidas")
+    subconjuntos = _subconjuntos(clases)
+    deltas: dict[tuple[str, ...], int] = {}
+    ficheros: dict[tuple[str, ...], int] = {}
+    for sub in subconjuntos:
+        if sub == tuple(clases):
+            deltas[sub] = union["superficie_frontera"]["brecha_delta_g"]
+            ficheros[sub] = sum(ficheros.get((c,), 0) for c in clases)
+            continue
+        ficheros[sub], deltas[sub] = _medir_parte(raiz, sub, clasificador)
+    descomposicion = descomposicion_mobius(deltas)
+    mobius = descomposicion["mobius"]
+    delta_union = deltas[tuple(clases)]
+    pares = []
+    for a, b in (sub for sub in subconjuntos if len(sub) == 2):
+        pares.append({
+            "clase_a": a,
+            "clase_b": b,
+            "delta_g_union": deltas[(a, b)],
+            "delta_g_a": deltas[(a,)],
+            "delta_g_b": deltas[(b,)],
+            "kappa": mobius[(a, b)],
+        })
+    sinergia = sum(v for s, v in mobius.items() if len(s) >= 3)
+    kappa_total = sum(v for s, v in mobius.items() if len(s) >= 2)
+    suma = sum(mobius.values())
+    return {
+        "clases": list(clases),
+        "criterio": CRITERIO_K,
+        "ficheros": {"+".join(s): n for s, n in sorted(ficheros.items())},
+        "delta_g_subconjuntos": {"+".join(s): deltas[s]
+                                 for s in sorted(deltas)},
+        "delta_g_union": delta_union,
+        "pares": pares,
+        "mobius": [
+            {"clases": list(s), "orden": len(s), "valor": v}
+            for s, v in sorted(mobius.items(), key=lambda x: (len(x[0]), x[0]))
+            if len(s) >= 2
+        ],
+        "sinergia_orden_superior": sinergia,
+        "kappa_total": kappa_total,
+        "identidad": {
+            "suma_componentes": suma,
+            "delta_g_union": delta_union,
+            "cierra": suma == delta_union,
+        },
     }
 
 
@@ -472,7 +630,8 @@ def _hallazgos(d: dict, a: dict, k: dict, aplica: dict[str, bool]) -> list[str]:
 
 
 def medir(raiz: Path, odbs: list[Path], origen: dict | None = None,
-          acoplamiento: bool = False) -> dict:
+          acoplamiento: bool = False,
+          k_ario: bool = False) -> dict:
     """Corre las tres aristas y compone el veredicto. No reescribe el sujeto.
 
     `origen` normaliza la identidad del recibo a un commit histórico cuando la
@@ -580,6 +739,8 @@ def medir(raiz: Path, odbs: list[Path], origen: dict | None = None,
     }
     if acoplamiento:
         medicion["acoplamiento"] = acoplamiento_frontera(raiz, medicion)
+    if k_ario:
+        medicion["acoplamiento_k"] = acoplamiento_k(raiz, medicion)
     if origen is not None:
         # La copia materializada es limpia: el commit no tiene sucias, y su
         # huella vacía es la constante de un árbol sin cambios. Se restituye
@@ -680,6 +841,8 @@ def recibo_cliente(m: dict, etiqueta: str) -> dict:
     }
     if m.get("acoplamiento"):
         carga["acoplamiento"] = dict(m["acoplamiento"])
+    if m.get("acoplamiento_k"):
+        carga["acoplamiento_k"] = dict(m["acoplamiento_k"])
     carga["digesto"] = {
         "algoritmo": "sha256(utf8(json_canonico_sin_digesto))",
         "sha256": _sha256(_canon(carga)),
@@ -973,6 +1136,115 @@ def _self_test() -> int:
         m_ac2 = medir(ac_base, [], acoplamiento=True)
         casos.append(("acoplamiento_determinista",
                       m_ac2["acoplamiento"] == ac, "dos corridas iguales", None))
+
+        # H22_1 · Möbius exacto: sobre una g aditiva todo término de orden
+        # ≥ 2 es nulo y la diagonal recupera los pesos; una interacción de
+        # tercer orden explícita aparece sólo en m({a,b,c}) y su negado en
+        # m({a,b,c,d}), sin contaminar pares ni singles.
+        from itertools import combinations as _comb
+        pesos = {"a": 3, "b": 5, "c": 7, "d": 11}
+        aditiva = {sub: sum(pesos[x] for x in sub)
+                   for n in range(1, 5) for sub in _comb(sorted(pesos), n)}
+        m_ad = descomposicion_mobius(aditiva)["mobius"]
+        con_sin = dict(aditiva)
+        con_sin[("a", "b", "c")] += 4
+        m_sin = descomposicion_mobius(con_sin)["mobius"]
+        ok_mobius = (
+            all(v == 0 for sub, v in m_ad.items() if len(sub) >= 2)
+            and all(m_ad[(x,)] == pesos[x] for x in pesos)
+            and m_sin[("a", "b", "c")] == 4
+            and m_sin[("a", "b", "c", "d")] == -4
+            and all(m_sin[sub] == 0 for sub in m_sin
+                    if len(sub) == 2)
+            and sum(m_sin.values()) == con_sin[("a", "b", "c", "d")])
+        casos.append(("mobius_exacto", ok_mobius,
+                      f"aditiva=0 superior · m123={m_sin[('a', 'b', 'c')]}", None))
+
+        # H22_1 · degeneración a binario con dos clases: m({i,j}) es κ.
+        dos = {("x",): 2, ("y",): 5, ("x", "y"): 9}
+        ok_dos = descomposicion_mobius(dos)["mobius"][("x", "y")] == 2
+        casos.append(("mobius_binario", ok_dos, "kappa = 9 - 2 - 5", None))
+
+        # H22_1 · testigo sintético de tercer orden negativo: tres clases que
+        # juntas cubren menos brecha que la suma de sus pares menos los singles.
+        # m({a,b,c}) = g_abc - (g_ab+g_ac+g_bc) + (g_a+g_b+g_c) = -2.
+        tri = {("a",): 2, ("b",): 3, ("c",): 1,
+               ("a", "b"): 6, ("a", "c"): 5, ("b", "c"): 5,
+               ("a", "b", "c"): 8}
+        m_tri = descomposicion_mobius(tri)["mobius"]
+        ok_neg = (m_tri[("a", "b", "c")] == -2
+                  and m_tri[("a", "b")] == 1 and m_tri[("a", "c")] == 2
+                  and m_tri[("b", "c")] == 1
+                  and sum(m_tri.values()) == 8)
+        casos.append(("mobius_k3_negativo", ok_neg,
+                      f"m123={m_tri[('a', 'b', 'c')]} suma=8", None))
+
+        # H22_5 · inversion total de Mobius (no solo en la union): se
+        # construye g como suma de indicadores de subconjuntos con pesos
+        # conocidos y se exige que la transformada recupere *todos* los
+        # coeficientes, incluido el de orden 4, y que g(S) = suma_{T<=S} m(T)
+        # para cada S. Es la identidad del algebra de incidencia del reticulo
+        # booleano, no una comprobacion de la union.
+        from itertools import combinations as _comb_inv
+        clases_inv = ("a", "b", "c", "d")
+        mq = {("a",): 2, ("b",): 3, ("c",): 5, ("d",): 7,
+              ("a", "b"): -1, ("a", "c"): -2, ("b", "d"): -3,
+              ("a", "b", "c"): 4, ("a", "b", "c", "d"): -6}
+        g_inv = {}
+        for n in range(1, len(clases_inv) + 1):
+            for sub in _comb_inv(clases_inv, n):
+                g_inv[sub] = sum(v for t, v in mq.items()
+                                 if set(t) <= set(sub))
+        m_inv = descomposicion_mobius(g_inv)["mobius"]
+        ok_inv = (
+            all(m_inv.get(sub, 0) == mq.get(sub, 0) for sub in g_inv)
+            and all(sum(m_inv.get(t, 0) for k in range(1, len(sub) + 1)
+                        for t in _comb_inv(sub, k)) == g_inv[sub]
+                    for sub in g_inv)
+        )
+        casos.append(("mobius_inversion_total", ok_inv,
+                      f"subconjuntos={len(g_inv)} "
+                      f"m4={m_inv[('a', 'b', 'c', 'd')]}", None))
+
+        # H22_1 · sujeto real de cuatro clases: la identidad cierra y el bloque
+        # declara 15 subconjuntos, seis pares y once términos de orden ≥ 2.
+        k_base = raiz / "kario"
+        k_base.mkdir()
+        (k_base / "README.md").write_text(
+            "# fixture\n\n```sh\npython3 -B src/herramienta.py\n```\n",
+            encoding="utf-8")
+        (k_base / "src").mkdir()
+        (k_base / "src" / "herramienta.py").write_text(
+            "print(1)\n", encoding="utf-8")
+        (k_base / "ejemplos").mkdir()
+        (k_base / "ejemplos" / "demo.py").write_text(
+            "import src.herramienta\n", encoding="utf-8")
+        (k_base / "tests").mkdir()
+        (k_base / "tests" / "test_herramienta.py").write_text(
+            "import src.herramienta\n", encoding="utf-8")
+        _git_init(k_base)
+        m_k = medir(k_base, [], k_ario=True)
+        kk = m_k["acoplamiento_k"]
+        rec_k = recibo_cliente(m_k, "fixture-k")
+        orden3 = [m for m in kk["mobius"] if m["orden"] == 3]
+        ok_k = (
+            kk["clases"] == ["cli_ejemplos", "documentacion", "nucleo",
+                             "pruebas"]
+            and kk["identidad"]["cierra"]
+            and kk["identidad"]["suma_componentes"] == kk["delta_g_union"]
+            and kk["delta_g_union"]
+            == m_k["superficie_frontera"]["brecha_delta_g"]
+            and len(kk["delta_g_subconjuntos"]) == 15
+            and len(kk["pares"]) == 6 and len(kk["mobius"]) == 11
+            and len(orden3) == 4
+            and kk["kappa_total"] == (sum(p["kappa"] for p in kk["pares"])
+                                      + kk["sinergia_orden_superior"])
+            and rec_k.get("acoplamiento_k", {}).get("delta_g_union")
+            == kk["delta_g_union"])
+        casos.append(("acoplamiento_k4", ok_k,
+                      f"union={kk['delta_g_union']} "
+                      f"pares={len(kk['pares'])} orden3={len(orden3)} "
+                      f"sinergia={kk['sinergia_orden_superior']}", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
@@ -996,6 +1268,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--self-test", action="store_true", help="canarios sinteticos")
     p.add_argument("--acoplamiento", action="store_true",
                    help="mide κ(documentación, resto) con dos materializaciones efímeras")
+    p.add_argument("--acoplamiento-k", action="store_true",
+                   help="descompone ΔG en coeficientes de Möbius por clases "
+                        "(documentación, núcleo, pruebas)")
     p.add_argument("--json", action="store_true", help="volcado JSON completo")
     p.add_argument("--recibo", action="store_true", help="recibo canonico en una linea")
     p.add_argument("--recibo-salida", metavar="RUTA", default=None)
@@ -1016,7 +1291,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"SUJETO ILEGIBLE: {ruta} no es un directorio", file=sys.stderr)
             return 3
         mediciones.append(medir(ruta, [Path(o).expanduser().resolve() for o in args.odb],
-                                acoplamiento=args.acoplamiento))
+                                acoplamiento=args.acoplamiento,
+                                k_ario=args.acoplamiento_k))
 
     r = agregar(mediciones)
     rec = recibo(r)
