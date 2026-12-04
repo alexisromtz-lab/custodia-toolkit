@@ -39,7 +39,8 @@ import argparse
 import hashlib
 import json
 import sys
-from math import gcd
+from fractions import Fraction
+from math import factorial, gcd
 from pathlib import Path
 
 import auditar_atestacion_lean as atestacion
@@ -496,6 +497,178 @@ def descomposicion_mobius(deltas: dict[tuple[str, ...], int]) -> dict:
     return {"clases": list(total), "mobius": salida}
 
 
+def _potencia(clases: tuple[str, ...]) -> list[tuple[str, ...]]:
+    """Todos los subconjuntos, incluido el vacío, en orden por tamaño."""
+    from itertools import combinations
+    orden = tuple(sorted(clases))
+    return [tuple(s) for n in range(len(orden) + 1)
+            for s in combinations(orden, n)]
+
+
+def _racional(valor: Fraction) -> dict:
+    """Un `Fraction` en forma canónica JSON: numerador, denominador y texto.
+
+    El denominador es siempre positivo porque `Fraction` reduce y normaliza el
+    signo. No se emite coma flotante en ningún punto: `1/3` viaja como `1/3`.
+    """
+    return {"num": valor.numerator, "den": valor.denominator,
+            "texto": f"{valor.numerator}/{valor.denominator}"}
+
+
+def _g(deltas: dict[tuple[str, ...], int]):
+    """`g(S) = ΔG(S)`, con `g(∅) = 0` por convención del juego del déficit."""
+    def valor(sub) -> int:
+        return deltas.get(tuple(sorted(sub)), 0)
+    return valor
+
+
+def _shapley_diferencias(deltas: dict[tuple[str, ...], int],
+                         clases: tuple[str, ...]) -> dict[str, Fraction]:
+    """Shapley por diferencias marginales, en aritmética racional exacta.
+
+    `φ_i = Σ_{S ⊆ C\\{i}} w(|S|) · [c(S ∪ {i}) − c(S)]`, con
+    `w(s) = s!(k−s−1)!/k!`. Para `k = 4` los pesos son `1/4, 1/12, 1/12, 1/4`:
+    todos los denominadores dividen `12`. `φ_i` es la contribución marginal
+    media de la capa `i` al déficit; una capa que lo reduce tiene `φ_i < 0`.
+    """
+    from itertools import combinations
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    g = _g(deltas)
+    salida: dict[str, Fraction] = {}
+    for i in clases:
+        resto = [c for c in clases if c != i]
+        total = Fraction(0)
+        for n in range(k):
+            peso = Fraction(factorial(n) * factorial(k - n - 1), factorial(k))
+            for sub in combinations(resto, n):
+                total += peso * (g(set(sub) | {i}) - g(sub))
+        salida[i] = total
+    return salida
+
+
+def _shapley_mobius(deltas: dict[tuple[str, ...], int],
+                    clases: tuple[str, ...]) -> dict[str, Fraction]:
+    """Shapley desde los coeficientes de Möbius: `φ_i = Σ_{S ∋ i} m(S)/|S|`.
+
+    Es la forma lineal que diagonaliza la base de interacciones: el valor de
+    Shapley reparte cada término de Möbius a partes iguales entre las clases que
+    lo componen. Se usa como comprobación independiente de la definición por
+    diferencias marginales.
+    """
+    clases = tuple(sorted(clases))
+    mobius = descomposicion_mobius(deltas)["mobius"]
+    salida = {c: Fraction(0) for c in clases}
+    for sub, valor in mobius.items():
+        for c in sub:
+            salida[c] += Fraction(valor, len(sub))
+    return salida
+
+
+def reparto_shapley(deltas: dict[tuple[str, ...], int],
+                    clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Reparto exacto del déficit entre capas y su doble verificación.
+
+    `Σ_i φ_i = ΔG(unión)` por eficiencia; `φ` calculado por diferencias
+    marginales debe coincidir con `φ` calculado por Möbius. Las dos identidades
+    se declaran en el recibo para que el verificador autónomo las recorra sin
+    confiar en este módulo.
+    """
+    clases = tuple(sorted(clases))
+    phi = _shapley_diferencias(deltas, clases)
+    phi_mobius = _shapley_mobius(deltas, clases)
+    union = deltas.get(clases, 0)
+    suma = sum(phi.values(), Fraction(0))
+    return {
+        "metodo": "shapley-deficit-v1",
+        "clases": list(clases),
+        "criterio": ("phi_i = suma_{S sin i} w_S (c(S+i) - c(S)); "
+                     "w_S = |S|!(k-|S|-1)!/k!"),
+        "valores": [{"clase": c, **_racional(phi[c])} for c in clases],
+        "suma": _racional(suma),
+        "delta_g_union": union,
+        "cierra": suma == union,
+        "identidad_mobius": phi == phi_mobius,
+    }
+
+
+def nucleo_deficit(deltas: dict[tuple[str, ...], int],
+                   phi: dict[str, Fraction],
+                   clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Núcleo del juego de coste: `x(S) ≤ c(S)` para toda coalición `S`.
+
+    Un reparto es estable si ningún grupo de capas queda gravado por encima del
+    déficit que ese grupo genera por sí solo. `exceso(S) = φ(S) − c(S)` mide la
+    violación; `exceso_max ≤ 0` significa que `φ` pertenece al núcleo. Cuando no
+    pertenece, el testigo es la coalición que más se queja, con su exceso exacto.
+    """
+    clases = tuple(sorted(clases))
+    g = _g(deltas)
+    mejor: Fraction | None = None
+    testigo: tuple[str, ...] = ()
+    for sub in _potencia(clases):
+        carga = sum((phi[c] for c in sub), Fraction(0))
+        exceso = carga - g(sub)
+        if mejor is None or exceso > mejor:
+            mejor, testigo = exceso, sub
+    assert mejor is not None
+    return {
+        "criterio": "x(S) <= c(S) para toda coalicion; exceso(S) = x(S) - c(S)",
+        "exceso_max": _racional(mejor),
+        "testigo": list(testigo),
+        "pertenece": mejor <= 0,
+    }
+
+
+def defecto_submodularidad(deltas: dict[tuple[str, ...], int],
+                           clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Mide cuánto se aparta `c` de ser submodular, con testigo exacto.
+
+    `δ = max_{A,B} [c(A∪B) + c(A∩B) − c(A) − c(B)]`. `δ ≤ 0` equivale a
+    submodularidad; `δ > 0` es el testigo de que la auditoría por pares no basta
+    para explicar el déficit. `δ₂` es el mismo máximo restringido a diferencias
+    de segundo orden (`|A\\B| = |B\\A| = 1`), que por el teorema de equivalencia
+    es `≤ 0` exactamente cuando `δ` lo es. Se publican los dos porque `δ₂` es
+    el que habla el lenguaje de los `κ` binarios y `δ` el de las coaliciones.
+    """
+    from itertools import combinations
+    clases = tuple(sorted(clases))
+    g = _g(deltas)
+    potencia = _potencia(clases)
+    delta: int | None = None
+    testigo_a: tuple[str, ...] = ()
+    testigo_b: tuple[str, ...] = ()
+    for a in potencia:
+        for b in potencia:
+            valor = (g(set(a) | set(b)) + g(set(a) & set(b))
+                     - g(a) - g(b))
+            if delta is None or valor > delta:
+                delta, testigo_a, testigo_b = valor, a, b
+    delta2: int | None = None
+    testigo2: tuple[tuple[str, ...], str, str] = ((), "", "")
+    for i, j in combinations(clases, 2):
+        resto = [c for c in clases if c not in (i, j)]
+        for n in range(len(resto) + 1):
+            for sub in combinations(resto, n):
+                r = tuple(sorted(sub))
+                valor = (g(set(r) | {i, j}) + g(r)
+                         - g(set(r) | {i}) - g(set(r) | {j}))
+                if delta2 is None or valor > delta2:
+                    delta2, testigo2 = valor, (r, i, j)
+    assert delta is not None and delta2 is not None
+    return {
+        "criterio": "c(A)+c(B) >= c(A|B)+c(A&B); delta = max violacion",
+        "defecto": delta,
+        "testigo_a": list(testigo_a),
+        "testigo_b": list(testigo_b),
+        "defecto_segundo_orden": delta2,
+        "testigo_segundo_orden": {"r": list(testigo2[0]),
+                                  "i": testigo2[1], "j": testigo2[2]},
+        "submodular": delta <= 0,
+        "equivalencia_segundo_orden": (delta <= 0) == (delta2 <= 0),
+    }
+
+
 def _medir_parte(raiz: Path, clases: tuple[str, ...], clasificador) -> tuple[int, int]:
     """Materializa las clases pedidas y devuelve `(ficheros, ΔG)`."""
     import shutil
@@ -555,6 +728,7 @@ def acoplamiento_k(raiz: Path, union: dict,
     sinergia = sum(v for s, v in mobius.items() if len(s) >= 3)
     kappa_total = sum(v for s, v in mobius.items() if len(s) >= 2)
     suma = sum(mobius.values())
+    phi = _shapley_diferencias(deltas, clases)
     return {
         "clases": list(clases),
         "criterio": CRITERIO_K,
@@ -570,6 +744,9 @@ def acoplamiento_k(raiz: Path, union: dict,
         ],
         "sinergia_orden_superior": sinergia,
         "kappa_total": kappa_total,
+        "reparto": reparto_shapley(deltas, clases),
+        "nucleo": nucleo_deficit(deltas, phi, clases),
+        "submodularidad": defecto_submodularidad(deltas, clases),
         "identidad": {
             "suma_componentes": suma,
             "delta_g_union": delta_union,
@@ -1245,6 +1422,122 @@ def _self_test() -> int:
                       f"union={kk['delta_g_union']} "
                       f"pares={len(kk['pares'])} orden3={len(orden3)} "
                       f"sinergia={kk['sinergia_orden_superior']}", None))
+
+        # H23_1 · reparto de Shapley: eficiencia, identidad de Möbius y núcleo.
+        # Juego de unanimidad sobre tres clases: c(S) = 1[S != vacio]. Es
+        # submodular, simétrico, y su reparto exacto es 1/3 por clase; el
+        # término m(abc) = +1 se reparte a tercios en la forma de Möbius.
+        from itertools import combinations as _comb_s
+        unan = {sub: 1 for n in range(1, 4)
+                for sub in _comb_s(("a", "b", "c"), n)}
+        phi_u = _shapley_diferencias(unan, ("a", "b", "c"))
+        nu_u = nucleo_deficit(unan, phi_u, ("a", "b", "c"))
+        sub_u = defecto_submodularidad(unan, ("a", "b", "c"))
+        ok_unan = (phi_u == {c: Fraction(1, 3) for c in ("a", "b", "c")}
+                   and _shapley_mobius(unan, ("a", "b", "c")) == phi_u
+                   and nu_u["pertenece"] and sub_u["submodular"]
+                   and sub_u["defecto"] <= 0)
+        casos.append(("shapley_unanimidad", ok_unan,
+                      f"phi={[_racional(phi_u[c])['texto'] for c in 'abc']} "
+                      f"nucleo={nu_u['pertenece']}", None))
+
+        # H23_1 · juego aditivo: el reparto recupera los pesos y el núcleo es
+        # holgado. Un jugador nulo (cuarta clase sin efecto) recibe 0.
+        adit = {("a",): 3, ("b",): 5, ("c",): 2, ("d",): 0}
+        for n in (2, 3, 4):
+            for sub in _comb_s(("a", "b", "c", "d"), n):
+                adit[sub] = sum({"a": 3, "b": 5, "c": 2, "d": 0}[x] for x in sub)
+        phi_a = _shapley_diferencias(adit, ("a", "b", "c", "d"))
+        ok_adit = (phi_a == {"a": Fraction(3), "b": Fraction(5),
+                             "c": Fraction(2), "d": Fraction(0)}
+                   and nucleo_deficit(adit, phi_a,
+                                      ("a", "b", "c", "d"))["pertenece"]
+                   and defecto_submodularidad(adit, ("a", "b", "c",
+                                                     "d"))["submodular"])
+        casos.append(("shapley_aditivo", ok_adit,
+                      f"phi_d={phi_a['d']} delta="
+                      f"{defecto_submodularidad(adit, ('a', 'b', 'c', 'd'))['defecto']}",
+                      None))
+
+        # H23_1 · sinergia positiva pura: dos capas sin déficit propio generan
+        # 5 al juntarse. c1 = c2 = 0, c12 = 5. El reparto justo carga 5/2 a cada
+        # una, pero el núcleo exige x_i <= c_i = 0: φ no es estable y el testigo
+        # es la coalición unitaria. delta = 5 > 0: no submodular.
+        sin2 = {("a",): 0, ("b",): 0, ("a", "b"): 5}
+        phi_s = _shapley_diferencias(sin2, ("a", "b"))
+        nu_s = nucleo_deficit(sin2, phi_s, ("a", "b"))
+        sub_s = defecto_submodularidad(sin2, ("a", "b"))
+        ok_sin = (phi_s == {"a": Fraction(5, 2), "b": Fraction(5, 2)}
+                  and not nu_s["pertenece"]
+                  and nu_s["exceso_max"]["texto"] == "5/2"
+                  and nu_s["testigo"] in (["a"], ["b"])
+                  and sub_s["defecto"] == 5 and not sub_s["submodular"])
+        casos.append(("shapley_sinergia", ok_sin,
+                      f"phi={_racional(phi_s['a'])['texto']} "
+                      f"exceso={nu_s['exceso_max']['texto']} "
+                      f"delta={sub_s['defecto']}", None))
+
+        # H23_1 · barrido determinista (LCG entero, sin `random`): en cada uno
+        # de 80 juegos de cuatro clases se exige eficiencia, coincidencia de las
+        # dos fórmulas, equivalencia δ ↔ δ₂, y el teorema «submodular ⇒ φ en el
+        # núcleo». No se fija semilla externa: la recurrencia es reproducible.
+        estado = 20261203
+        fallos = []
+        submodulares = 0
+        for familia in ("libre", "submodular"):
+            for _ in range(60):
+                juego = {sub: 0 for n in range(1, 5)
+                         for sub in _comb_s(("a", "b", "c", "d"), n)}
+                if familia == "libre":
+                    for sub in juego:
+                        estado = (1103515245 * estado + 12345) % (2 ** 31)
+                        juego[sub] = estado % 9
+                else:
+                    # Familia submodular explícita: pesos por clase y pares
+                    # negativos. c(A)+c(B)-c(A|B)-c(A&B) = suma de -b_ij >= 0.
+                    base = {}
+                    for c in ("a", "b", "c", "d"):
+                        estado = (1103515245 * estado + 12345) % (2 ** 31)
+                        base[c] = estado % 5
+                    pares_neg = {}
+                    for i, j in _comb_s(("a", "b", "c", "d"), 2):
+                        estado = (1103515245 * estado + 12345) % (2 ** 31)
+                        pares_neg[(i, j)] = -(estado % 4)
+                    for sub in juego:
+                        juego[sub] = (sum(base[c] for c in sub)
+                                      + sum(pares_neg[(i, j)]
+                                            for i, j in _comb_s(sub, 2)))
+                p1 = _shapley_diferencias(juego, ("a", "b", "c", "d"))
+                p2 = _shapley_mobius(juego, ("a", "b", "c", "d"))
+                nu = nucleo_deficit(juego, p1, ("a", "b", "c", "d"))
+                su = defecto_submodularidad(juego, ("a", "b", "c", "d"))
+                if su["submodular"]:
+                    submodulares += 1
+                if familia == "submodular" and not su["submodular"]:
+                    fallos.append(("familia", juego))
+                if not (p1 == p2
+                        and sum(p1.values()) == juego[("a", "b", "c", "d")]
+                        and su["equivalencia_segundo_orden"]
+                        and (not su["submodular"] or nu["pertenece"])):
+                    fallos.append(juego)
+        casos.append(("shapley_barrido", not fallos,
+                      f"juegos=120 submodulares={submodulares} "
+                      f"fallos={len(fallos)}", None))
+
+        # H23_1 · el bloque k-ario real publica el reparto, cierra por las dos
+        # vías y declara el núcleo y el defecto de submodularidad.
+        rk = kk["reparto"]
+        ok_rep = (rk["cierra"] and rk["identidad_mobius"]
+                  and len(rk["valores"]) == 4
+                  and rk["suma"]["texto"]
+                  == f"{kk['delta_g_union']}/1"
+                  and kk["nucleo"]["pertenece"] in (True, False)
+                  and kk["submodularidad"]["equivalencia_segundo_orden"]
+                  and isinstance(kk["submodularidad"]["defecto"], int))
+        casos.append(("shapley_k4", ok_rep,
+                      f"phi={[v['texto'] for v in rk['valores']]} "
+                      f"nucleo={kk['nucleo']['pertenece']} "
+                      f"delta={kk['submodularidad']['defecto']}", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 

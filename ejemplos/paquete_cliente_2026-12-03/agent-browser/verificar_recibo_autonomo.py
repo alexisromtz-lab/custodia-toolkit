@@ -12,7 +12,9 @@ Codigos: 0 APTO, 1 NO_APTO, 2 INDETERMINADO, 3 el paquete no cierra.
 import hashlib
 import json
 import sys
-from math import gcd
+from fractions import Fraction
+from itertools import combinations
+from math import factorial, gcd
 from pathlib import Path
 
 D = {0: "APTO", 1: "NO_APTO", 2: "INDETERMINADO"}
@@ -218,7 +220,8 @@ def acop_k(c, e):
     s = c.get("superficie_frontera") or {}
     claves = {"clases", "criterio", "ficheros", "delta_g_subconjuntos",
               "delta_g_union", "pares", "mobius",
-              "sinergia_orden_superior", "kappa_total", "identidad"}
+              "sinergia_orden_superior", "kappa_total", "identidad",
+              "reparto", "nucleo", "submodularidad"}
     if not isinstance(ak, dict) or set(ak) != claves:
         e.append("acoplamiento_k: bloque mal formado")
         return
@@ -313,6 +316,164 @@ def acop_k(c, e):
         "acoplamiento_k: identidad union")
     chk(e, idt.get("cierra") is (total == g.get(union)),
         "acoplamiento_k: identidad cierra")
+    reparto_k(ak, g, clases, e)
+
+
+def _rat(v, e, et):
+    """Valida un racional canónico `{num,den,texto}` y lo devuelve exacto."""
+    if (not isinstance(v, dict) or set(v) != {"num", "den", "texto"}
+            or not isinstance(v.get("num"), int) or isinstance(v.get("num"), bool)
+            or not isinstance(v.get("den"), int) or isinstance(v.get("den"), bool)
+            or v["den"] <= 0 or gcd(v["num"], v["den"]) != 1
+            or v.get("texto") != "%d/%d" % (v["num"], v["den"])):
+        e.append(et + ": racional mal formado")
+        return None
+    return Fraction(v["num"], v["den"])
+
+
+def _pot(clases):
+    return [tuple(s) for n in range(len(clases) + 1)
+            for s in combinations(clases, n)]
+
+
+def reparto_k(ak, g, clases, e):
+    """Verifica el reparto de Shapley, el núcleo y el defecto submodular.
+
+    Recalcula φ por dos vías independientes —diferencias marginales y
+    `φ_i = Σ_{S∋i} m(S)/|S|`— y exige que ambas coincidan con lo declarado.
+    Después recompone el exceso máximo sobre todas las coaliciones y el defecto
+    `c(A∪B)+c(A∩B)-c(A)-c(B)`, comprobando que cada testigo alcanza el valor
+    publicado. Todo con `Fraction`; no se evalúa ninguna coma flotante.
+    """
+    rep = ak.get("reparto")
+    nu = ak.get("nucleo")
+    su = ak.get("submodularidad")
+    if (not isinstance(rep, dict) or not isinstance(nu, dict)
+            or not isinstance(su, dict)):
+        e.append("reparto: bloques ausentes")
+        return
+    if (set(rep) != {"metodo", "clases", "criterio", "valores", "suma",
+                     "delta_g_union", "cierra", "identidad_mobius"}
+            or set(nu) != {"criterio", "exceso_max", "testigo", "pertenece"}
+            or set(su) != {"criterio", "defecto", "testigo_a", "testigo_b",
+                           "defecto_segundo_orden", "testigo_segundo_orden",
+                           "submodular", "equivalencia_segundo_orden"}):
+        e.append("reparto: claves")
+        return
+    if (rep.get("metodo") != "shapley-deficit-v1"
+            or rep.get("clases") != clases):
+        e.append("reparto: metodo o clases")
+        return
+    gv = lambda s: g.get("+".join(sorted(s)), 0)  # noqa: E731
+    k = len(clases)
+    phi = {}
+    for i in clases:
+        resto = [c for c in clases if c != i]
+        total = Fraction(0)
+        for n in range(k):
+            w = Fraction(factorial(n) * factorial(k - n - 1), factorial(k))
+            for sub in combinations(resto, n):
+                total += w * (gv(set(sub) | {i}) - gv(sub))
+        phi[i] = total
+    mob = _mobius_de(g, clases)
+    phi_m = {c: Fraction(0) for c in clases}
+    for clave, valor in mob.items():
+        partes = clave.split("+")
+        for c in partes:
+            phi_m[c] += Fraction(valor, len(partes))
+    chk(e, phi == phi_m, "reparto: identidad mobius interna")
+    valores = rep.get("valores")
+    if (not isinstance(valores, list) or len(valores) != k
+            or not all(isinstance(v, dict) and set(v) ==
+                       {"clase", "num", "den", "texto"} for v in valores)
+            or [v["clase"] for v in valores] != list(clases)):
+        e.append("reparto: valores")
+        return
+    declarado = {}
+    for v in valores:
+        r = _rat({"num": v["num"], "den": v["den"], "texto": v["texto"]},
+                 e, "reparto: valor " + str(v.get("clase")))
+        if r is None:
+            return
+        declarado[v["clase"]] = r
+    for c in clases:
+        chk(e, declarado[c] == phi[c], "reparto: phi " + c)
+    suma = sum(phi.values(), Fraction(0))
+    r_suma = _rat(rep.get("suma"), e, "reparto: suma")
+    if r_suma is None:
+        return
+    chk(e, r_suma == suma, "reparto: suma")
+    chk(e, rep.get("delta_g_union") == gv(clases), "reparto: union")
+    chk(e, rep.get("cierra") is (suma == gv(clases)), "reparto: cierra")
+    chk(e, rep.get("identidad_mobius") is (phi == phi_m),
+        "reparto: identidad_mobius")
+
+    mejor = None
+    for sub in _pot(clases):
+        ex = sum((phi[c] for c in sub), Fraction(0)) - gv(sub)
+        if mejor is None or ex > mejor:
+            mejor = ex
+    r_ex = _rat(nu.get("exceso_max"), e, "nucleo: exceso_max")
+    if r_ex is None:
+        return
+    chk(e, r_ex == mejor, "nucleo: exceso_max")
+    chk(e, nu.get("pertenece") is (mejor <= 0), "nucleo: pertenece")
+    testigo = nu.get("testigo")
+    if (not isinstance(testigo, list)
+            or not all(isinstance(x, str) and x in clases for x in testigo)
+            or len(set(testigo)) != len(testigo)):
+        e.append("nucleo: testigo")
+        return
+    carga = sum((phi[c] for c in testigo), Fraction(0)) - gv(testigo)
+    chk(e, carga == mejor, "nucleo: testigo no alcanza el exceso")
+
+    def defecto(a, b):
+        return gv(set(a) | set(b)) + gv(set(a) & set(b)) - gv(a) - gv(b)
+
+    delta = None
+    for a in _pot(clases):
+        for b in _pot(clases):
+            v = defecto(a, b)
+            if delta is None or v > delta:
+                delta = v
+    chk(e, su.get("defecto") == delta, "submodularidad: defecto")
+    chk(e, su.get("submodular") is (delta <= 0), "submodularidad: veredicto")
+    for nombre, otro in (("testigo_a", "testigo_b"), ("testigo_b", "testigo_a")):
+        w = su.get(nombre)
+        if (not isinstance(w, list)
+                or not all(isinstance(x, str) and x in clases for x in w)):
+            e.append("submodularidad: " + nombre)
+            return
+    chk(e, defecto(su["testigo_a"], su["testigo_b"]) == delta,
+        "submodularidad: testigo no alcanza el defecto")
+    delta2 = None
+    testigo2 = None
+    for i, j in combinations(clases, 2):
+        resto = [c for c in clases if c not in (i, j)]
+        for n in range(len(resto) + 1):
+            for sub in combinations(resto, n):
+                r = tuple(sorted(sub))
+                v = (gv(set(r) | {i, j}) + gv(r)
+                     - gv(set(r) | {i}) - gv(set(r) | {j}))
+                if delta2 is None or v > delta2:
+                    delta2, testigo2 = v, (r, i, j)
+    chk(e, su.get("defecto_segundo_orden") == delta2,
+        "submodularidad: defecto segundo orden")
+    w2 = su.get("testigo_segundo_orden")
+    if (not isinstance(w2, dict) or set(w2) != {"r", "i", "j"}
+            or not isinstance(w2.get("r"), list)
+            or not all(isinstance(x, str) and x in clases for x in w2["r"])
+            or w2.get("i") not in clases or w2.get("j") not in clases
+            or w2.get("i") == w2.get("j")):
+        e.append("submodularidad: testigo segundo orden")
+        return
+    r = tuple(sorted(w2["r"]))
+    i, j = w2["i"], w2["j"]
+    v2 = (gv(set(r) | {i, j}) + gv(r)
+          - gv(set(r) | {i}) - gv(set(r) | {j}))
+    chk(e, v2 == delta2, "submodularidad: testigo2 no alcanza")
+    chk(e, su.get("equivalencia_segundo_orden") is ((delta <= 0) == (delta2 <= 0)),
+        "submodularidad: equivalencia")
 
 
 def cliente(c, e):

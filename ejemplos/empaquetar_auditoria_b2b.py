@@ -412,6 +412,65 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
         lineas.append(
             f"| `{p['clase_a']}` · `{p['clase_b']}` | {p['delta_g_union']} | "
             f"{p['delta_g_a']} | {p['delta_g_b']} | {p['kappa']} |")
+    rep = ak.get("reparto") or {}
+    nu = ak.get("nucleo") or {}
+    su = ak.get("submodularidad") or {}
+    if rep:
+        lineas += [
+            "",
+            "### Reparto de Shapley del déficit",
+            "",
+            "`φ_i` es la contribución marginal media de la capa `i` al déficit:",
+            "lo que ΔG baja (o sube) cuando esa capa entra en la unión. Una capa",
+            "con `φ_i < 0` sostiene más de lo que declara; una con `φ_i > 0` es",
+            "donde el déficit se concentra. `Σ φ_i = ΔG(unión)` por eficiencia, y",
+            "`φ_i = Σ_{S ∋ i} m(S)/|S|` por la identidad de Möbius.",
+            "",
+            "| clase | φ_i |",
+            "| --- | ---: |",
+        ]
+        lineas += [f"| `{v['clase']}` | {v['texto']} |"
+                   for v in rep["valores"]]
+        lineas += [
+            "",
+            f"- suma: {rep['suma']['texto']} = ΔG unión "
+            f"({rep['delta_g_union']}) · "
+            f"{'cierra' if rep.get('cierra') else 'NO cierra'}",
+            f"- identidad de Möbius: "
+            f"{'sí' if rep.get('identidad_mobius') else 'no'}",
+        ]
+    if nu:
+        lineas += [
+            "",
+            "### Núcleo del juego de déficit",
+            "",
+            "Un reparto es estable si ninguna coalición queda gravada por encima",
+            "del déficit que genera por sí sola: `φ(S) ≤ ΔG(S)`. El exceso",
+            "máximo mide la violación; `≤ 0` significa que `φ` está en el núcleo.",
+            "",
+            f"- exceso máximo: {nu['exceso_max']['texto']} "
+            f"(testigo `{'+'.join(nu['testigo']) or '∅'}`)",
+            f"- pertenece al núcleo: "
+            f"{'sí' if nu.get('pertenece') else 'no'}",
+        ]
+    if su:
+        lineas += [
+            "",
+            "### Submodularidad",
+            "",
+            "`δ = max c(A∪B) + c(A∩B) − c(A) − c(B)`. `δ ≤ 0` equivale a",
+            "submodularidad y garantiza que el reparto de Shapley es estable;",
+            "`δ > 0` prueba que la auditoría por pares no explica el déficit.",
+            "",
+            f"- δ: {su['defecto']} · δ₂: {su['defecto_segundo_orden']} · "
+            f"submodular: {'sí' if su.get('submodular') else 'no'}",
+            f"- testigo de δ: "
+            f"`{'+'.join(su['testigo_a']) or '∅'}` vs "
+            f"`{'+'.join(su['testigo_b']) or '∅'}`",
+            f"- testigo de δ₂: `{'+'.join(su['testigo_segundo_orden']['r']) or '∅'}` "
+            f"con `{su['testigo_segundo_orden']['i']}` y "
+            f"`{su['testigo_segundo_orden']['j']}`",
+        ]
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -1178,29 +1237,53 @@ def _self_test() -> int:
                       and ak.get("identidad", {}).get("cierra") is True
                       and ak.get("clases") == ["cli_ejemplos", "documentacion",
                                                "nucleo", "pruebas"]
-                      and len(ak.get("pares", [])) == 6,
+                      and len(ak.get("pares", [])) == 6
+                      and ak.get("reparto", {}).get("cierra") is True
+                      and ak.get("reparto", {})
+                      .get("identidad_mobius") is True
+                      and isinstance(ak.get("nucleo", {})
+                                     .get("pertenece"), bool)
+                      and ak.get("submodularidad", {})
+                      .get("equivalencia_segundo_orden") is True,
                       f"rc={corrida_k.returncode} "
                       f"pares={len(ak.get('pares', []))} "
                       f"kappa_total={ak.get('kappa_total')} "
-                      f"sinergia={ak.get('sinergia_orden_superior')}"))
+                      f"sinergia={ak.get('sinergia_orden_superior')} "
+                      f"phi={[v['texto'] for v in ak.get('reparto', {}).get('valores', [])]}"))
         # Mutar kappa_total y re-sellar: el digesto vuelve a cerrar, pero la
         # ley de Mobius ya no se sigue de la tabla. El verificador debe caer.
         import copy as _copy
+
+        def _resellar(doc, destino):
+            sin_digesto = {k: v for k, v in doc.items() if k != "digesto"}
+            doc["digesto"]["sha256"] = _sha(_canon(sin_digesto))
+            destino.mkdir()
+            shutil.copytree(cliente_k, destino, dirs_exist_ok=True)
+            (destino / "recibo_cliente.json").write_text(
+                _linea(doc), encoding="utf-8")
+            contenidos = {n: (destino / n).read_bytes()
+                          for n in ENTREGADOS_CLIENTE}
+            (destino / "MANIFIESTO_SHA256.txt").write_bytes(
+                _manifiesto_cliente(contenidos))
+            return _verificar(destino).returncode
+
         doc_k = _copy.deepcopy(res_k["rec"])
         doc_k["acoplamiento_k"]["kappa_total"] += 1
-        sin_digesto = {k: v for k, v in doc_k.items() if k != "digesto"}
-        doc_k["digesto"]["sha256"] = _sha(_canon(sin_digesto))
-        cliente_mut = raiz / "cliente-k-mut"
-        shutil.copytree(cliente_k, cliente_mut)
-        (cliente_mut / "recibo_cliente.json").write_text(
-            _linea(doc_k), encoding="utf-8")
-        contenidos_mut = {n: (cliente_mut / n).read_bytes()
-                          for n in ENTREGADOS_CLIENTE}
-        (cliente_mut / "MANIFIESTO_SHA256.txt").write_bytes(
-            _manifiesto_cliente(contenidos_mut))
         casos.append(("cliente_k_canario",
-                      _verificar(cliente_mut).returncode == 3,
+                      _resellar(doc_k, raiz / "cliente-k-mut") == 3,
                       "kappa_total incoherente -> rc 3"))
+        doc_r = _copy.deepcopy(res_k["rec"])
+        fila = doc_r["acoplamiento_k"]["reparto"]["valores"][0]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_shapley",
+                      _resellar(doc_r, raiz / "cliente-k-shapley") == 3,
+                      "phi_i incoherente -> rc 3"))
+        doc_s = _copy.deepcopy(res_k["rec"])
+        doc_s["acoplamiento_k"]["submodularidad"]["defecto"] += 1
+        casos.append(("cliente_k_submodular",
+                      _resellar(doc_s, raiz / "cliente-k-submodular") == 3,
+                      "defecto incoherente -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

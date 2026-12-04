@@ -4,7 +4,7 @@
 
 **Veredicto: `APTO_CON_FRONTERA`** (rc 0).
 
-**Cliente:** `formalizacion-monotile` · commit `8d36465de411` · árbol `45e7be0f90ee` · sucias 0 · h16 `e3b0c44298fc1c14`.
+**Cliente:** `fm` · commit `8d36465de411` · árbol `45e7be0f90ee` · sucias 0 · h16 `e3b0c44298fc1c14`.
 
 Este paquete mide **un solo sujeto** y no contiene rutas, hashes ni
 recibos de otros repositorios. `D` mide deriva declarativa, `A` mide
@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `6a3d69f28174fc47` |
-| `A` | atestación Lean | sí | 0 | 0 | 0 | `d6a730cbe9ddc3fa` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `5ba1e5d92cf1eef7` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `2d579ccb4f13a680` |
+| `A` | atestación Lean | sí | 0 | 0 | 0 | `bab9ba9a9d9110a1` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `7cfe159cc054946a` |
 
 - materia medida: 59
 - identidad entre aristas: cierra
@@ -92,6 +92,43 @@ sinergia: obligaciones que sólo aparecen con tres o más clases juntas.
 | `documentacion` · `nucleo` | 35 | 11 | 24 | 0 |
 | `documentacion` · `pruebas` | 11 | 11 | 0 | 0 |
 | `nucleo` · `pruebas` | 24 | 24 | 0 | 0 |
+
+### Reparto de Shapley del déficit
+
+`φ_i` es la contribución marginal media de la capa `i` al déficit:
+lo que ΔG baja (o sube) cuando esa capa entra en la unión. Una capa
+con `φ_i < 0` sostiene más de lo que declara; una con `φ_i > 0` es
+donde el déficit se concentra. `Σ φ_i = ΔG(unión)` por eficiencia, y
+`φ_i = Σ_{S ∋ i} m(S)/|S|` por la identidad de Möbius.
+
+| clase | φ_i |
+| --- | ---: |
+| `cli_ejemplos` | -35/2 |
+| `documentacion` | 11/2 |
+| `nucleo` | 12/1 |
+| `pruebas` | 0/1 |
+
+- suma: 0/1 = ΔG unión (0) · cierra
+- identidad de Möbius: sí
+
+### Núcleo del juego de déficit
+
+Un reparto es estable si ninguna coalición queda gravada por encima
+del déficit que genera por sí sola: `φ(S) ≤ ΔG(S)`. El exceso
+máximo mide la violación; `≤ 0` significa que `φ` está en el núcleo.
+
+- exceso máximo: 0/1 (testigo `∅`)
+- pertenece al núcleo: sí
+
+### Submodularidad
+
+`δ = max c(A∪B) + c(A∩B) − c(A) − c(B)`. `δ ≤ 0` equivale a
+submodularidad y garantiza que el reparto de Shapley es estable;
+`δ > 0` prueba que la auditoría por pares no explica el déficit.
+
+- δ: 0 · δ₂: 0 · submodular: sí
+- testigo de δ: `∅` vs `∅`
+- testigo de δ₂: `∅` con `cli_ejemplos` y `pruebas`
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;
 κ = 0 indica que las dos partes se sostienen por separado. El término

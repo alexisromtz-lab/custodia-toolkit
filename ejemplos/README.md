@@ -386,13 +386,14 @@ clientes y un SARIF:
 
 | cliente | commit | estado | digesto |
 |---|---|---|---|
-| `agent-browser` | `6323df571ffd` | `APTO` (rc 0) | `2425a4347cdd9cf5` |
-| `formalizacion-monotile` | `8d36465de411` | `APTO_CON_FRONTERA` (rc 0) | `3844abec26deb584` |
-| `ace-step-ui` | `a1fdf91829ec` | `NO_APTO` (rc 1) | `b050eb9d1d326a0c` |
+| `agent-browser` | `6323df571ffd` | `APTO` (rc 0) | `8a42f24a4fe0848d` |
+| `formalizacion-monotile` | `8d36465de411` | `APTO_CON_FRONTERA` (rc 0) | `38b41c84f6ed2549` |
+| `ace-step-ui` | `a1fdf91829ec` | `NO_APTO` (rc 1) | `c37bc208a338f34c` |
 
-Los paquetes se regeneraron en el Acto 22 con el bloque **k-ario** de Möbius
-(cuatro clases, `15` subconjuntos, `11` coeficientes, `6` pares) y el desglose
-de brecha. Los commits y veredictos son los mismos de la foto del Acto 16; la
+Los paquetes se regeneraron en el Acto 23 con el bloque **k-ario** de Möbius
+(cuatro clases, `15` subconjuntos, `11` coeficientes, `6` pares), el reparto de
+Shapley, el núcleo y el defecto de submodularidad. Los commits y veredictos son
+los mismos de la foto del Acto 16; la
 regeneración usa un clon temporal en el commit fijado (`git clone --shared` +
 `checkout`), de modo que el sujeto no se toca y el árbol medido queda limpio.
 `custodia.sarif` se re-emitió sobre la cartera de ocho sujetos: `45` resultados
@@ -963,6 +964,67 @@ B, `h16 d593de73fd7429f3`. Batería: `verify_all --self-test` `24/24`,
 escrituras ajenas); es **bloqueo externo**, no se repina. `__pycache__ = 0` y
 temporales borrados.
 
+### Acto 23 · reparto de Shapley, núcleo y submodularidad
+
+**H23_1 · del acoplamiento al reparto.** El Acto 22 descompuso el déficit en
+interacciones de Möbius, pero no dijo cuánto corresponde a cada capa. El valor
+de Shapley `φ_i = Σ_{S∌i} w_S [c(S∪{i}) − c(S)]`, con
+`w_S = |S|!(k−|S|−1)!/k!`, es la contribución marginal media de la capa `i` al
+déficit. Se calcula dos veces por caminos independientes —diferencias
+marginales e identidad de Möbius `φ_i = Σ_{S∋i} m(S)/|S|`— y el recibo exige que
+coincidan. La eficiencia `Σ φ_i = ΔG(unión)` cierra por construcción, y los
+jugadores dummy reciben `0`. Todo con `Fraction`: para `k = 4` los pesos son
+`1/4, 1/12, 1/12, 1/4` y los denominadores dividen `12`.
+
+Corrida real: `agent-browser` reparte `cli_ejemplos −1/3`, `documentacion −1/3`,
+`nucleo 2/3`, `pruebas 0` (suma `0 = ΔG`); `formalizacion-monotile`
+`−35/2, 11/2, 12, 0`; `ace-step-ui` `0, 2, 4, 0` (suma `6 = ΔG`). Un `φ_i > 0`
+señala la capa donde el déficit se concentra; uno negativo, la que lo absorbe
+al entrar en la unión.
+
+**H23_2 · núcleo y exceso.** Un reparto es estable si ninguna coalición queda
+gravada por encima del déficit que genera por sí sola: `φ(S) ≤ c(S)` para toda
+`S`. El exceso `e(S) = φ(S) − c(S)` mide la violación; `max e ≤ 0` equivale a
+pertenecer al núcleo y el testigo es la coalición que más se queja. En
+`agent-browser` el máximo es `1/3` con testigo `cli_ejemplos+nucleo`: el reparto
+de Shapley no es estable porque la capa `nucleo` arrastra sola `ΔG = 2` y las
+otras dos la absorben. En `formalizacion-monotile` y `ace-step-ui` el exceso
+máximo es `0` y `φ` está en el núcleo.
+
+**H23_3 · submodularidad.** `δ = max_{A,B} [c(A∪B) + c(A∩B) − c(A) − c(B)]`.
+`δ = 0` es la submodularidad exacta (el par `A = B = ∅` da siempre `0`, así que
+`δ` nunca es negativo); `δ > 0` prueba que la auditoría por pares no explica el
+déficit. `δ₂`, el mismo máximo restringido a segundas diferencias
+`c(R∪{i,j}) + c(R) − c(R∪{i}) − c(R∪{j})`, es `≤ 0` exactamente cuando `δ` lo
+es, y por el teorema de equivalencia es el criterio que habla el lenguaje de
+los `κ` binarios. El teorema que enlaza los dos bloques anteriores —
+**submodular ⟹ Shapley en el núcleo** — se verifica sobre `60` juegos
+submodulares sintéticos deterministas, además de `60` juegos libres, sin un solo
+fallo; el barrido no usa `random` ni red.
+
+Corrida real: `agent-browser` es el único no submodular, `δ = δ₂ = 2`, con
+testigo `cli_ejemplos+nucleo` frente a `documentacion+nucleo` (y
+`R = {nucleo}`, `i = cli_ejemplos`, `j = documentacion` en segundo orden).
+`formalizacion-monotile` y `ace-step-ui` tienen `δ = δ₂ = 0`. La conclusión del
+Acto 22 se afina: en `agent-browser` el reparto de Shapley tampoco es estable, y
+las dos medidas —núcleo y submodularidad— coinciden en señalar a la capa
+`nucleo`.
+
+**H23_4 · propagación y cierre.** El bloque viaja al recibo (`reparto`,
+`nucleo`, `submodularidad`), al `DICTAMEN_CLIENTE.md` y al verificador autónomo,
+que recalcula `φ` por las dos vías, el exceso máximo con su testigo y `δ`/`δ₂`
+desde `delta_g_subconjuntos` sin confiar en el emisor. Los tres paquetes se
+regeneraron en sus commits fijados con clon temporal (`git clone --shared` +
+`checkout`); verifican `RC 0`, `RC 0`, `RC 1`, pasan sus self-tests de mutación
+byte a byte (`37 070`, `37 579`, `39 252` mutantes) y tienen `0` rutas absolutas
+reales. Los canarios re-sellados del empaquetador mutan `kappa_total`, un
+`φ_i` y `δ`: los tres caen con `RC 3`. Batería: `verify_all --self-test` `24/24`,
+`custodia-audit --self-test` `8/8`, `empaquetar --self-test` `81/81`,
+`recibo_unificado --self-test` `23/23`, `auditar_conservacion --self-test`
+`68/68` y `--externos` `116/116`. `custodia.sarif` no cambia (`45` resultados,
+`h16 d593de73fd7429f3`): el SARIF mide declaración, no el reparto del déficit.
+`verify_all --handoff-check` sigue `RC 1` (`2/10`, bloqueo externo).
+
 ## Lo que este índice no dice
 
 - No re-mide los sujetos: los conteos son los de cada dictamen, con su fecha y
@@ -1023,3 +1085,11 @@ temporales borrados.
 - `verify_all.py --handoff-check` sigue en `RC 1` (`2/10` desfasadas por
   escrituras ajenas). Este índice no repina ese snapshot; los valores de cada
   corrida quedan en `journal/2026-12-03.md`.
+- El Acto 23 reparte el déficit, no lo justifica: `φ_i` es una convención
+  axiomática (eficiencia, simetría, dummy, aditividad), y hereda la
+  heterogeneidad de `ΔG`, así que un `φ_i` grande puede ser muchas leyes
+  menores y uno pequeño un fallo crítico. Que `φ` no esté en el núcleo señala
+  inestabilidad del reparto, no culpa de una capa; que `δ > 0` prueba que la
+  lectura por pares no basta, no qué interacción de orden superior es la causa.
+  La equivalencia `δ ≤ 0 ⟺ δ₂ ≤ 0` vale para funciones de conjuntos sobre un
+  universo finito; el barrido la comprueba sobre `120` juegos, no la demuestra.
