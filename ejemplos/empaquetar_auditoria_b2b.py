@@ -517,6 +517,72 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
                 f"{db['l1']['texto']} "
                 f"({'no negativa' if db.get('no_negativa') else 'negativa'})",
             ]
+    nv = ak.get("nucleo_vertices") or {}
+    iv = ak.get("intervalos_nucleo") or {}
+    tv = ak.get("valor_tau") or {}
+    if nv:
+        lineas += [
+            "",
+            "### Vértices del least core",
+            "",
+            "`C_ε(c) = {x : x(N)=c(N), x(S)−c(S) ≤ ε}`. Todo vértice es la",
+            "intersección exacta de la eficiencia con `n−1` coaliciones propias",
+            "activas; se enumeran, se descartan los sistemas singulares y se",
+            "deduplican. Cada vértice publicado alcanza `ε*` como exceso máximo.",
+            "",
+            f"- método: `{nv.get('metodo')}`",
+            f"- ε*: {nv['epsilon_least_core']['texto']} · "
+            f"vértices: {nv['numero']}",
+            f"- todos eficientes: "
+            f"{'sí' if nv.get('todos_eficientes') else 'no'}",
+            "",
+            "| vértice | " + " | ".join(f"`{c}`" for c in nv["clases"]) + " |",
+            "| ---: | " + " | ".join("---:" for _ in nv["clases"]) + " |",
+        ]
+        for i, v in enumerate(nv["vertices"], 1):
+            lineas.append(
+                f"| {i} | " + " | ".join(x["texto"] for x in v["valores"]) + " |")
+    if iv:
+        lineas += [
+            "",
+            "### Intervalos del núcleo",
+            "",
+            "Cada coordenada se mueve entre su mínimo y su máximo sobre los",
+            "vértices exactos. El nucleolo pertenece a todos los intervalos.",
+            "",
+            "| clase | mínimo | máximo | amplitud | contiene ν |",
+            "| --- | ---: | ---: | ---: | --- |",
+        ]
+        lineas += [
+            f"| `{f['clase']}` | {f['minimo']['texto']} | "
+            f"{f['maximo']['texto']} | {f['amplitud']['texto']} | "
+            f"{'sí' if f.get('contiene_nucleolo') else 'no'} |"
+            for f in iv["intervalos"]]
+    if tv:
+        lineas += [
+            "",
+            "### Valor τ de Tijs",
+            "",
+            "`M_i = c(N) − c(N\\{i})`, `m_i = max_{S∋i}(c(S) − Σ_{j∈S\\{i}} M_j)`",
+            "y `τ = m + λ(M−m)` con `λ = (c(N) − Σm)/(ΣM − Σm)`. Solo se",
+            "declara definido si τ es eficiente y `λ ∈ [0,1]`; fuera de ese",
+            "caso se publican `M`, `m` y `λ`, sin afirmar coincidencia con ν.",
+            "",
+            f"- definido: {'sí' if tv.get('definido') else 'no'} · "
+            f"eficiente: {'sí' if tv.get('eficiente') else 'no'} · "
+            f"λ: {tv['lambda']['texto']}",
+            f"- suma superior: {tv['suma_superior']['texto']} · "
+            f"suma inferior: {tv['suma_inferior']['texto']}",
+            "",
+            "| clase | M_i | m_i | τ_i |",
+            "| --- | ---: | ---: | ---: |",
+        ]
+        for i, fila in enumerate(tv["valores"]):
+            lineas.append(
+                f"| `{fila['clase']}` | "
+                f"{tv['vector_superior'][i]['valor']['texto']} | "
+                f"{tv['vector_inferior'][i]['valor']['texto']} | "
+                f"{fila['valor']['texto']} |")
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",

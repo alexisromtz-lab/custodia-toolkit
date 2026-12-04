@@ -98,7 +98,7 @@ import re
 import subprocess
 import sys
 from fractions import Fraction
-from math import comb
+from math import comb, gcd
 from pathlib import Path
 
 ESQUEMA = "recibo-conservacion-certificados-v1"
@@ -2289,7 +2289,7 @@ RAICES_K8_EXTERNAS = {
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
     "exact-lattice-quantiles": {
-        "commit": "db6b8342467eb3a2b895175bd3f4d56d0e5fcaea",
+        "commit": "49af49887e15c4b59f1a4872af85422a2739dc3c",
         "artefactos": {
             "capacidad": "src/exact_lattice_quantiles/manifests/"
                          "recibo_capacidad_20261203.json",
@@ -2298,7 +2298,10 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "ventanas": "src/exact_lattice_quantiles/manifests/"
                         "recibo_ventanas_20261203.json",
         },
-        "textos": {"readme9": "README.md"},
+        "textos": {
+            "readme9": "README.md",
+            "readme10_11": "README.md",
+        },
     },
     "formalizacion-monotile": {
         "commit": "56f83a61b9d298ae6588f4f0908a947ad6bd1c28",
@@ -2312,19 +2315,23 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "esperado": {"contactos_h14": 1988, "pares_h14": 494494},
     },
     "investigacion-espectral-fibracion": {
-        "commit": "da70226c18ab315068e08c69011c764feb480c89",
-        "artefactos": {"m9": "EVIDENCIA_M9.json"},
+        "commit": "041d97268b7db4e148c47115e734f9f511cb1c4f",
+        "artefactos": {
+            "m9": "EVIDENCIA_M9.json",
+            "m12": "EVIDENCIA_M12.json",
+        },
     },
     "sintesis-corpus-b2b": {
         "commit": "fd59ee09c5ffebc33c5e11a2047c1c87af0513a4",
         "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
     },
     "protocol-core": {
-        "commit": "70f2d13d0e29988f934456260ab28f6a1776898a",
+        "commit": "7173be848856af01b1cf59a6d6ce276c81c9e692",
         "artefactos": {
             "recibo": "examples/dictamen-red-tipado-b2b/recibo.json",
         },
         "textos": {
+            "anillos10_12": "COMPOSICION.md",
             "composicion": "COMPOSICION.md",
             "tests": "tests/test_composicion.py",
         },
@@ -2552,6 +2559,67 @@ def k8_ief_m9(reg: Registro, rel: str, doc: dict) -> None:
         _k8_ley(reg, f"K8.{rel}.cadena.algebra.no_conmutan", rel,
                 len(gn) if isinstance(gn, list) else None, alg_n.get("grupos"),
                 "grupos no conmutativos del teorema 3")
+
+
+def k8_ief_m12(reg: Registro, rel: str, doc: dict) -> None:
+    """`EVIDENCIA_M12`: seis teoremas, 112 filas y pin intacto."""
+    teoremas = doc.get("teoremas")
+    resumen = doc.get("resumen") if isinstance(doc.get("resumen"), dict) else {}
+    if not isinstance(teoremas, list) or not teoremas \
+            or not all(isinstance(t, dict) for t in teoremas):
+        reg.no_medido(f"K8.{rel}.teoremas", "externo", "K8", "lectura", rel,
+                      "teoremas ausente o mal formado")
+        return
+    chequeos = sum(_entero(t.get("chequeos")) or 0 for t in teoremas)
+    fallos = sum(_entero(t.get("fallos")) or 0 for t in teoremas)
+    filas = sum(len(t.get("filas") or []) for t in teoremas)
+    _k8_ley(reg, f"K8.{rel}.resumen.chequeos", rel,
+            resumen.get("chequeos"), chequeos, "resumen = Σ teoremas")
+    _k8_ley(reg, f"K8.{rel}.resumen.filas", rel, chequeos, filas,
+            "un chequeo por fila")
+    _k8_ley(reg, f"K8.{rel}.resumen.fallos", rel, resumen.get("fallos"),
+            fallos, "resumen = Σ fallos")
+    _k8_ley(reg, f"K8.{rel}.resumen.teoremas", rel,
+            resumen.get("teoremas"), len(teoremas), "cardinalidad")
+    _k8_ley(reg, f"K8.{rel}.resumen.veredicto", rel, resumen.get("veredicto"),
+            "OK" if fallos == 0 else "FALLO", "cero fallos ⇒ OK")
+    _k8_ley(reg, f"K8.{rel}.teoremas.ok", rel, True,
+            all(t.get("veredicto") == "OK" and t.get("fallos") == 0
+                for t in teoremas), "cada teorema cierra sin fallos")
+    _k8_ley(reg, f"K8.{rel}.sin_temporal", rel, True,
+            doc.get("sin_temporal") is True, "ninguna marca de tiempo")
+    _k8_ley(reg, f"K8.{rel}.pin_ok", rel, True, doc.get("pin_ok") is True,
+            "el pin de fuentes se declara intacto")
+    _k8_ley(reg, f"K8.{rel}.mutacion", rel, None, doc.get("mutacion"),
+            "el recibo limpio no declara mutación")
+    _k8_ley(reg, f"K8.{rel}.no_escribio", rel, True,
+            doc.get("no_escribio") is True, "el instrumento no escribió")
+    verif = doc.get("verificacion") if isinstance(doc.get("verificacion"),
+                                                  dict) else {}
+    recomputa = verif.get("recomputa")
+    _k8_ley(reg, f"K8.{rel}.recomputa", rel,
+            [t.get("teorema") for t in teoremas], recomputa,
+            "la verificación rehace los seis teoremas")
+    hashes = [doc.get(f"sha256_modulo{i}") for i in range(1, 11)]
+    _k8_ley(reg, f"K8.{rel}.hashes_modulo", rel, True,
+            all(isinstance(h, str) and re.fullmatch(r"[0-9a-f]{64}", h)
+                for h in hashes), "diez módulos con sha256 completo")
+    # Las cifras del oráculo M12.3: 86/86 manifiestos y cero malos.
+    for teorema in teoremas:
+        medidas = teorema.get("medidas")
+        manifiestos = (medidas.get("manifiestos")
+                       if isinstance(medidas, dict) else None)
+        if isinstance(manifiestos, dict) and "entradas" in manifiestos:
+            _k8_ley(reg, f"K8.{rel}.manifiestos.entradas", rel,
+                    manifiestos.get("entradas"), 86,
+                    "86 manifiestos previos recomputados")
+            _k8_ley(reg, f"K8.{rel}.manifiestos.correctos", rel,
+                    manifiestos.get("correctos"), 86,
+                    "86 manifiestos correctos")
+            _k8_ley(reg, f"K8.{rel}.manifiestos.malos", rel, 0,
+                    len(manifiestos.get("malos") or []),
+                    "ningún manifiesto malo")
+            break
 
 
 def k8_scb_maestro(reg: Registro, rel: str, doc: dict,
@@ -3376,6 +3444,140 @@ def k8_protocol_tests(reg: Registro, rel: str, texto: str) -> None:
                 corto.group(1), "el digesto abreviado es prefijo del completo")
 
 
+def k8_protocol_anillos(reg: Registro, rel: str, texto: str) -> None:
+    """Anillos 10-12: banda, Frobenius, techo, mochila y Gomory.
+
+    Las cifras se reconstruyen desde el relato publicado: el gcd no basta
+    para `12x1 + 10x2 = 14`, el primer elemento del semigrupo es `22`, el
+    techo `(1,1)` deja un exceso de `8` sobre `30`, la caja `(1,2)` no
+    contiene ningún entero para `24`, y el testigo de Gomory `(-12,-10)`
+    fuerza `x1 ≡ 2 (mod 5)` fuera de la banda `[0,1]`.
+    """
+    # 10a: `2x1 + 2x2 = 5` con granularidad 2.
+    m = re.search(
+        r"`2x₁ \+ 2x₂ = (\d+)` es el caso mínimo, con `g = (\d+)`", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.10a", "externo", "K8", "lectura", rel,
+                      "no se encuentra el caso mínimo 2x1+2x2=5")
+    else:
+        objetivo, g = int(m.group(1)), int(m.group(2))
+        _k8_ley(reg, f"K8.{rel}.10a.objetivo", rel, 5, objetivo,
+                "el caso mínimo pide 5")
+        _k8_ley(reg, f"K8.{rel}.10a.gcd", rel, g, gcd(2, 2),
+                "la granularidad es el gcd de los coeficientes")
+
+    # 10c: la conversión 10 cajas = 120 piezas contra 100 deja 20, no -90.
+    m = re.search(
+        r"`10 cajas = (\d+) piezas` contra `(\d+)`\s*"
+        r"piezas es un residual de `(-?\d+)`", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.10c", "externo", "K8", "lectura", rel,
+                      "no se encuentra la conversión 10 cajas = 120 piezas")
+    else:
+        cajas, piezas, residual = (int(v) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.10c.piezas", rel, 10 * 12, cajas,
+                "10 cajas son 120 piezas")
+        _k8_ley(reg, f"K8.{rel}.10c.residual", rel, cajas - piezas,
+                residual, "residual = 120 - 100")
+        _k8_ley(reg, f"K8.{rel}.10c.signo", rel, True, residual == 20,
+                "el residual es 20, no -90")
+
+    # 11a: el gcd divide 14 pero el semigrupo {12a + 10b} empieza en 22.
+    m_obj = re.search(r"`12 x₁ \+ 10 x₂ = (\d+)`", texto)
+    m_gcd = re.search(r"El gcd `(\d+)`\s+divide a `(\d+)`", texto)
+    m_prim = re.search(r"primer elemento es\s*`(\d+)`", texto)
+    m_delta = re.search(r"`delta_agregado = -(\d+)`", texto)
+    if None in (m_obj, m_gcd, m_prim, m_delta):
+        reg.no_medido(f"K8.{rel}.11a", "externo", "K8", "lectura", rel,
+                      "no se encuentra el caso Frobenius 14")
+    else:
+        objetivo = int(m_obj.group(1))
+        g, divisible = int(m_gcd.group(1)), int(m_gcd.group(2))
+        primero = int(m_prim.group(1))
+        delta = -int(m_delta.group(1))
+        representable = any(
+            12 * a + 10 * b == objetivo
+            for a in range(objetivo + 1) for b in range(objetivo + 1))
+        _k8_ley(reg, f"K8.{rel}.11a.gcd", rel, gcd(12, 10), g,
+                "gcd(12, 10) = 2")
+        _k8_ley(reg, f"K8.{rel}.11a.divide", rel, True,
+                divisible % g == 0 and divisible == objetivo,
+                "el gcd divide a 14: el residuo clásico no lo ve")
+        _k8_ley(reg, f"K8.{rel}.11a.primero", rel, 12 + 10, primero,
+                "el primer elemento es 12 + 10 = 22")
+        _k8_ley(reg, f"K8.{rel}.11a.no_representable", rel, False,
+                representable, "14 no está en el semigrupo")
+        _k8_ley(reg, f"K8.{rel}.11a.delta", rel, -objetivo, delta,
+                "delta_agregado = -14")
+
+    # 11b: `12x1 + 10x2 = 30` con techos (1,1) deja exceso 8.
+    m = re.search(
+        r"`12 x₁ \+ 10 x₂ = (\d+)` con una\s*caja por arista", texto)
+    m_ceil = re.search(
+        r"óptimo racional de `(\d+)/(\d+)` se publica como `(\d+)`", texto)
+    if m is None or m_ceil is None:
+        reg.no_medido(f"K8.{rel}.11b", "externo", "K8", "lectura", rel,
+                      "no se encuentra el techo por arista")
+    else:
+        objetivo = int(m.group(1))
+        pn, pd, techo = (int(v) for v in m_ceil.groups())
+        capacidad = 1 * 12 + 1 * 10
+        _k8_ley(reg, f"K8.{rel}.11b.capacidad", rel, 12 + 10, capacidad,
+                "suma de techos en paquetes")
+        _k8_ley(reg, f"K8.{rel}.11b.exceso", rel, objetivo - capacidad, 8,
+                "el exceso es 30 - 22 = 8")
+        _k8_ley(reg, f"K8.{rel}.11b.techo", rel, -(-pn // pd), techo,
+                "el óptimo racional 1/2 se publica como 1")
+
+    # 12a: la caja (1,2) no contiene un entero para 24; 32 sí con (1,2).
+    m = re.search(
+        r"`12 x₁ \+ 10 x₂ = (\d+)` con `u = \((\d+), (\d+)\)` pasa la LP",
+        texto)
+    m_ok = re.search(
+        r"El mismo corte con\s*`= (\d+)` se cierra con "
+        r"`x₁ = (\d+), x₂ = (\d+)`", texto)
+    if m is None or m_ok is None:
+        reg.no_medido(f"K8.{rel}.12a", "externo", "K8", "lectura", rel,
+                      "no se encuentra la mochila acotada")
+    else:
+        objetivo, u1, u2 = (int(v) for v in m.groups())
+        objetivo_ok, x1, x2 = (int(v) for v in m_ok.groups())
+        entero = any(12 * a + 10 * b == objetivo
+                     for a in range(u1 + 1) for b in range(u2 + 1))
+        _k8_ley(reg, f"K8.{rel}.12a.infactible", rel, False, entero,
+                "24 no cabe en la caja (1,2)")
+        _k8_ley(reg, f"K8.{rel}.12a.ok", rel, objetivo_ok, 12 * x1 + 10 * x2,
+                "32 se cierra con x1=1, x2=2")
+
+    # 12c: el testigo de Gomory fuerza x1 ≡ 2 (mod 5) fuera de [0,1].
+    m = re.search(
+        r"El testigo de `12 x₁ \+ 10 x₂ = (\d+)` con\s*"
+        r"`u = \((\d+), (\d+)\)` es `\((-?\d+), (-?\d+)\)`, "
+        r"término `(-?\d+)`, `módulo = (\d+)`, `residuo = (\d+)` y\s*"
+        r"`variable = \"([^\"]+)\"`", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.12c", "externo", "K8", "lectura", rel,
+                      "no se encuentra el testigo de Gomory")
+    else:
+        objetivo, u1, u2, c1, c2, termino, modulo, residuo, variable = (
+            int(v) if i < 8 else v for i, v in enumerate(m.groups()))
+        _k8_ley(reg, f"K8.{rel}.12c.modulo", rel, 5, modulo,
+                "el módulo de la congruencia es 5")
+        _k8_ley(reg, f"K8.{rel}.12c.residuo", rel,
+                (c1 * residuo) % modulo, termino % modulo,
+                "x1 = 2 satisface -12x1 ≡ -24 (mod 5)")
+        _k8_ley(reg, f"K8.{rel}.12c.banda", rel, True,
+                not (0 <= residuo <= u1),
+                "x1 ≡ 2 (mod 5) no cabe en [0,1]")
+        _k8_ley(reg, f"K8.{rel}.12c.variable", rel, "A->V", variable,
+                "la variable aislada es A->V")
+
+    for digest in ("d194c70f", "fa3992cb", "f34f53f"):
+        _k8_ley(reg, f"K8.{rel}.digesto.{digest}", rel, True,
+                digest in texto,
+                f"el digesto {digest}… de los anillos previos se conserva")
+
+
 def k8_elq_readme9(reg: Registro, rel: str, texto: str) -> None:
     """H_ELQ_9: la tabla, el bloque `agenda-minimax` y la cota minimax.
 
@@ -3447,10 +3649,112 @@ def k8_elq_readme9(reg: Registro, rel: str, texto: str) -> None:
             "el minimo supera estrictamente el piso 8/19")
 
 
+def k8_elq_readme10_11(reg: Registro, rel: str, texto: str) -> None:
+    """H_ELQ_10-11: espera, reserva, aceptación irrevocable y descomposición."""
+    _k8_ley(reg, f"K8.{rel}.10a.refutada", rel, True,
+            "H_ELQ_10a is **REFUTADA**" in texto,
+            "la espera no mejora el valor 4/9")
+    m = re.search(
+        r"rho_lib\* = (\d+)/(\d+),\s+"
+        r"delta_espera = rho_lib\* - (\d+)/(\d+) = (-?\d+)", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.10a", "externo", "K8", "lectura", rel,
+                      "no se encuentra rho_lib* y delta_espera")
+    else:
+        pn, pd, qn, qd, delta = (int(v) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.10a.rho", rel, Fraction(4, 9),
+                Fraction(pn, pd), "rho_lib* = 4/9")
+        _k8_ley(reg, f"K8.{rel}.10a.delta", rel,
+                Fraction(pn, pd) - Fraction(qn, qd), delta,
+                "delta_espera = 4/9 - 4/9 = 0")
+
+    m = re.search(
+        r"rising from `(\d+)/(\d+) = (\d+)/(\d+)` to "
+        r"`(\d+)/(\d+) = (\d+)/(\d+)`", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.10a.testigo", "externo", "K8", "lectura",
+                      rel, "no se encuentra el testigo 80/180 -> 150/180")
+    else:
+        a, b, c, d, e, f, g, h = (int(v) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.10a.testigo.bajo", rel, Fraction(a, b),
+                Fraction(c, d), "80/180 = 4/9")
+        _k8_ley(reg, f"K8.{rel}.10a.testigo.alto", rel, Fraction(e, f),
+                Fraction(g, h), "150/180 = 5/6")
+
+    # 10b: reserva_especialista colapsa exactamente a menor_catalogo.
+    m = re.search(
+        r"the policy is \*\*exactly\*\* `menor_catalogo`:\s*"
+        r"([\d,]+) losing cases, ([\d,]+) lost minutes, ratio "
+        r"`(\d+)/(\d+)`", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.10b", "externo", "K8", "lectura", rel,
+                      "no se encuentra la comparación reserva_especialista")
+    else:
+        casos = int(m.group(1).replace(",", ""))
+        minutos = int(m.group(2).replace(",", ""))
+        pn, pd = int(m.group(3)), int(m.group(4))
+        _k8_ley(reg, f"K8.{rel}.10b.casos", rel, 548, casos,
+                "reserva_especialista empata con menor_catalogo en casos")
+        _k8_ley(reg, f"K8.{rel}.10b.minutos", rel, 18190, minutos,
+                "el empate también es de minutos")
+        _k8_ley(reg, f"K8.{rel}.10b.ratio", rel, Fraction(8, 19),
+                Fraction(pn, pd), "y de ratio 8/19")
+
+    # 11a: aceptar es irrevocable; el valor sube a 11/20 y delta = 19/180.
+    _k8_ley(reg, f"K8.{rel}.11a.confirmada", rel, True,
+            "H_ELQ_11a is **CONFIRMADA**" in texto,
+            "la aceptación irrevocable mejora el valor")
+    m = re.search(
+        r"rho_mig\* = (\d+)/(\d+),\s+"
+        r"delta_irrev = (\d+)/(\d+) - (\d+)/(\d+) = (\d+)/(\d+) > 0", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.11a", "externo", "K8", "lectura", rel,
+                      "no se encuentra rho_mig* y delta_irrev")
+    else:
+        (pn, pd, an, ad, bn, bd, dn, dd) = (int(v) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.11a.rho", rel, Fraction(11, 20),
+                Fraction(pn, pd), "rho_mig* = 11/20")
+        _k8_ley(reg, f"K8.{rel}.11a.delta_num", rel,
+                an * bd - bn * ad, dn, "11*9 - 4*20 = 19")
+        _k8_ley(reg, f"K8.{rel}.11a.delta_den", rel, ad * bd, dd,
+                "20*9 = 180")
+        _k8_ley(reg, f"K8.{rel}.11a.delta", rel,
+                Fraction(an, ad) - Fraction(bn, bd), Fraction(dn, dd),
+                "delta_irrev = 19/180")
+
+    # 11b: servido + regret = oráculo, y el oráculo deja la congestión.
+    m = re.search(
+        r"the oracle serves `([\d,]+)` of `([\d,]+)` requested\s*"
+        r"minutes, so the irreducible congestion is `([\d,]+)` minutes",
+        texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.11b", "externo", "K8", "lectura", rel,
+                      "no se encuentra el censo del oráculo")
+    else:
+        servido = int(m.group(1).replace(",", ""))
+        demanda = int(m.group(2).replace(",", ""))
+        congestion = int(m.group(3).replace(",", ""))
+        _k8_ley(reg, f"K8.{rel}.11b.demanda", rel, 1327120, demanda,
+                "1,327,120 minutos pedidos")
+        _k8_ley(reg, f"K8.{rel}.11b.servido", rel, 975715, servido,
+                "975,715 minutos servidos por el oráculo")
+        _k8_ley(reg, f"K8.{rel}.11b.congestion", rel, demanda - servido,
+                congestion, "congestión = demanda - oráculo")
+        filas = re.findall(
+            r"^\| `([a-z_]+)` \| ([\d,]+) \| ([\d,]+) \|$",
+            texto, re.MULTILINE)
+        for politica, s, r in filas:
+            _k8_ley(reg, f"K8.{rel}.11b.{politica}", rel, servido,
+                    int(s.replace(",", "")) + int(r.replace(",", "")),
+                    f"servido + regret de {politica} = oráculo")
+
+
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
+    ("protocol-core", "anillos10_12"): k8_protocol_anillos,
     ("protocol-core", "tests"): k8_protocol_tests,
     ("exact-lattice-quantiles", "readme9"): k8_elq_readme9,
+    ("exact-lattice-quantiles", "readme10_11"): k8_elq_readme10_11,
 }
 
 
@@ -3503,6 +3807,8 @@ def auditar_externos(raices: dict[str, Path],
             k8_elq_ventanas(reg, rel, doc)
         elif nombre == "investigacion-espectral-fibracion" and clave == "m9":
             k8_ief_m9(reg, rel, doc)
+        elif nombre == "investigacion-espectral-fibracion" and clave == "m12":
+            k8_ief_m12(reg, rel, doc)
         elif nombre == "sintesis-corpus-b2b" and clave == "maestro":
             k8_scb_maestro(reg, rel, doc, elq)
         elif nombre == "protocol-core" and clave == "recibo":
@@ -5152,6 +5458,7 @@ _MUTACIONES_EXTERNAS = (
     ("formalizacion-monotile", "layout", ("vertices",)),
     ("formalizacion-monotile", "recibo", ("poda_proj1",)),
     ("investigacion-espectral-fibracion", "m9", ("resumen", "chequeos")),
+    ("investigacion-espectral-fibracion", "m12", ("resumen", "chequeos")),
     ("sintesis-corpus-b2b", "maestro", ("consistencia", "discrepancias")),
     ("protocol-core", "recibo", ("incidencia", "nucleo")),
     ("exact-lattice-quantiles", "estaciones", ("sha256",)),
@@ -5164,10 +5471,12 @@ _MUTACIONES_EXTERNAS_TEXTO = (
     ("protocol-core", "composicion", "`100` entran, `120` salen"),
     ("protocol-core", "tests", "entra 5+5+10 = 20 y sale 15"),
     ("exact-lattice-quantiles", "readme9",
-     "`escasez_semigrupo` | 548 | 18,190"),
-    ("exact-lattice-quantiles", "readme9",
-     "`minimo_peor_caso` | 541 | 17,920"),
+     "`escasez_semigrupo` | 548 | 18,190 | 8/19 |\n| `reserva_especialista` |"),
+    ("exact-lattice-quantiles", "readme9", "cases with a loss          541"),
     ("exact-lattice-quantiles", "readme9", "(76 > 72)"),
+    ("exact-lattice-quantiles", "readme10_11", "rho_mig* = 11/20"),
+    ("protocol-core", "anillos10_12",
+     "5` es el caso mínimo, con `g = 2`"),
 )
 
 

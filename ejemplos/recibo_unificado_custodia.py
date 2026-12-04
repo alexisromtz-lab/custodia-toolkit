@@ -1043,6 +1043,161 @@ def divergencia_shapley_nucleolo(phi: dict[str, Fraction],
     }
 
 
+# --------------------------------------------------------------------------
+# H25_1 · geometría del least core: vértices, intervalos y valor τ de Tijs
+# --------------------------------------------------------------------------
+
+CRITERIO_VERTICES = (
+    "vertices de C_eps(c) = {x : x(N)=c(N), x(S)-c(S)<=eps} por "
+    "interseccion exacta de x(N)=c(N) con n-1 coaliciones propias activas")
+CRITERIO_INTERVALOS = (
+    "intervalo_i = [min_v x_i, max_v x_i] sobre los vertices exactos; "
+    "el nucleolo pertenece a cada intervalo")
+CRITERIO_TAU = (
+    "tau de Tijs: M_i=c(N)-c(N\\{i}), "
+    "m_i=max_{S con i}(c(S)-sum_{j en S\\{i}} M_j), "
+    "tau=m+lambda(M-m), lambda=(c(N)-sum m)/(sum M-sum m)")
+
+
+def _vertices_least_core(deltas: dict[tuple[str, ...], int],
+                         clases: tuple[str, ...]) -> tuple[Fraction, list]:
+    """Vértices exactos del least core por intersección de hiperplanos.
+
+    Para `n` clases, todo vértice de `C_{ε*}(c)` es la solución única de
+    `x(N)=c(N)` junto con `n−1` coaliciones propias activas `x(S)=c(S)+ε*`.
+    Se recorren las `C(2^n−2, n−1)` combinaciones, se descartan los sistemas
+    singulares y los puntos que violan alguna cota, y se deduplican. La
+    inversa de cada matriz solo depende de las coaliciones elegidas, de modo
+    que el caché de `_sistema_exacto` la reutiliza entre juegos.
+    """
+    from itertools import combinations
+
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (2 <= n <= 5):
+        raise ValueError("vertices requiere entre dos y cinco clases")
+    eps = epsilon_least_core(deltas, clases)
+    g = _g(deltas)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    indices = _indices_clases(clases)
+    vertices: list[list[Fraction]] = []
+    vistos: set[tuple] = set()
+    for combo in combinations(propias, n - 1):
+        A = [[1] * n]
+        b = [g(clases)]
+        for s in combo:
+            A.append(_fila_sub(s, indices, n))
+            b.append(g(s) + eps)
+        sol = _sistema_exacto(A, b)
+        if sol is None:
+            continue
+        if any(_exceso_nu(sol, indices, g, s) > eps for s in propias):
+            continue
+        clave = tuple(sol)
+        if clave in vistos:
+            continue
+        vistos.add(clave)
+        vertices.append(sol)
+    if not vertices:
+        raise ValueError("least core sin vertices")
+    return eps, vertices
+
+
+def _bloque_vertices(eps: Fraction, vertices: list,
+                     clases: tuple[str, ...], delta_union: int) -> dict:
+    filas = []
+    for v in vertices:
+        suma = sum(v, Fraction(0))
+        filas.append({
+            "valores": [_racional(x) for x in v],
+            "suma": _racional(suma),
+            "eficiente": suma == delta_union,
+        })
+    return {
+        "metodo": "interseccion-hiperplanos-v1",
+        "criterio": CRITERIO_VERTICES,
+        "clases": list(clases),
+        "epsilon_least_core": _racional(eps),
+        "delta_g_union": delta_union,
+        "numero": len(filas),
+        "vertices": filas,
+        "todos_eficientes": all(f["eficiente"] for f in filas),
+    }
+
+
+def _bloque_intervalos(vertices: list, clases: tuple[str, ...],
+                       x_nu: list[Fraction]) -> dict:
+    filas = []
+    for i, c in enumerate(clases):
+        valores = [v[i] for v in vertices]
+        minimo, maximo = min(valores), max(valores)
+        filas.append({
+            "clase": c,
+            "minimo": _racional(minimo),
+            "maximo": _racional(maximo),
+            "amplitud": _racional(maximo - minimo),
+            "contiene_nucleolo": minimo <= x_nu[i] <= maximo,
+        })
+    return {
+        "criterio": CRITERIO_INTERVALOS,
+        "clases": list(clases),
+        "vertices": len(vertices),
+        "intervalos": filas,
+        "nucleolo_dentro": all(f["contiene_nucleolo"] for f in filas),
+    }
+
+
+def valor_tau(deltas: dict[tuple[str, ...], int],
+              clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Valor τ de Tijs del juego de coste, exacto y con bandera `definido`.
+
+    En un juego arbitrario los vectores `m` y `M` pueden no dejar `λ` en
+    `[0, 1]`, o la recta puede no cortar la eficiencia (`ΣM = Σm`). El bloque
+    publica `M`, `m`, `λ` y τ, y solo marca `definido` cuando τ es eficiente
+    **y** `λ ∈ [0, 1]`: la coincidencia con el nucleolo solo se exige en ese
+    caso y en juegos simétricos.
+    """
+    clases = tuple(sorted(clases))
+    if len(clases) < 2:
+        raise ValueError("valor_tau requiere al menos dos clases")
+    g = _g(deltas)
+    total = g(clases)
+    superior = {}
+    for c in clases:
+        resto = tuple(x for x in clases if x != c)
+        superior[c] = total - g(resto)
+    inferior = {}
+    for c in clases:
+        inferior[c] = max(
+            g(s) - sum((superior[j] for j in s if j != c), Fraction(0))
+            for s in _subconjuntos(clases) if c in s)
+    suma_sup = sum(superior.values(), Fraction(0))
+    suma_inf = sum(inferior.values(), Fraction(0))
+    razon = suma_sup - suma_inf
+    lam = Fraction(0) if razon == 0 else (total - suma_inf) / razon
+    valores = [inferior[c] + lam * (superior[c] - inferior[c])
+               for c in clases]
+    eficiente = sum(valores, Fraction(0)) == total
+    definido = eficiente and Fraction(0) <= lam <= 1
+    return {
+        "metodo": "tijs-tau-v1",
+        "criterio": CRITERIO_TAU,
+        "clases": list(clases),
+        "delta_g_union": total,
+        "vector_superior": [{"clase": c, "valor": _racional(superior[c])}
+                            for c in clases],
+        "vector_inferior": [{"clase": c, "valor": _racional(inferior[c])}
+                            for c in clases],
+        "suma_superior": _racional(suma_sup),
+        "suma_inferior": _racional(suma_inf),
+        "lambda": _racional(lam),
+        "valores": [{"clase": c, "valor": _racional(valores[i])}
+                    for i, c in enumerate(clases)],
+        "eficiente": eficiente,
+        "definido": definido,
+    }
+
+
 def _medir_parte(raiz: Path, clases: tuple[str, ...], clasificador) -> tuple[int, int]:
     """Materializa las clases pedidas y devuelve `(ficheros, ΔG)`."""
     import shutil
@@ -1137,6 +1292,13 @@ def acoplamiento_k(raiz: Path, union: dict,
         bloque["kohlberg"] = kohlberg_verificado(deltas, x_nu, clases)
         bloque["divergencia_shapley_nucleolo"] = (
             divergencia_shapley_nucleolo(phi, x_nu, clases))
+        # H25_2 · la geometría completa del least core viaja en el recibo.
+        eps25, verts25 = _vertices_least_core(deltas, clases)
+        bloque["nucleo_vertices"] = _bloque_vertices(
+            eps25, verts25, clases, delta_union)
+        bloque["intervalos_nucleo"] = _bloque_intervalos(
+            verts25, clases, x_nu)
+        bloque["valor_tau"] = valor_tau(deltas, clases)
     return bloque
 
 
@@ -1952,12 +2114,77 @@ def _self_test() -> int:
                       f"nu={[v['texto'] for v in _bloque_nucleolo(x_s, niv_s, ('a','b'), 5)['valores']]} "
                       f"eps={_racional(eps_s)['texto']}", None))
 
+        # H25_1 · unanimidad: el least core es singleton, su único vértice es
+        # el reparto a tercios y τ de Tijs coincide con ν.
+        eps_vu, verts_vu = _vertices_least_core(unan, ("a", "b", "c"))
+        bv_u = _bloque_vertices(eps_vu, verts_vu, ("a", "b", "c"), 1)
+        bi_u = _bloque_intervalos(verts_vu, ("a", "b", "c"), x_u)
+        tau_u = valor_tau(unan, ("a", "b", "c"))
+        tau_u_vals = [Fraction(v["valor"]["num"], v["valor"]["den"])
+                      for v in tau_u["valores"]]
+        ok_vu = (eps_vu == Fraction(-1, 3) and bv_u["numero"] == 1
+                 and bv_u["vertices"][0]["valores"][0]["texto"] == "1/3"
+                 and bv_u["todos_eficientes"]
+                 and bi_u["nucleolo_dentro"]
+                 and tau_u["definido"] and tau_u["eficiente"]
+                 and tau_u_vals == x_u)
+        casos.append(("vertices_unanimidad", ok_vu,
+                      f"vertices={bv_u['numero']} "
+                      f"eps={_racional(eps_vu)['texto']} "
+                      f"tau={[v['valor']['texto'] for v in tau_u['valores']]}",
+                      None))
+
+        # H25_1 · sinergia pura: un solo vértice (5/2, 5/2) y τ = ν.
+        eps_vs, verts_vs = _vertices_least_core(sin2, ("a", "b"))
+        bv_s = _bloque_vertices(eps_vs, verts_vs, ("a", "b"), 5)
+        tau_s = valor_tau(sin2, ("a", "b"))
+        ok_vs = (eps_vs == Fraction(5, 2) and bv_s["numero"] == 1
+                 and tau_s["definido"]
+                 and [Fraction(v["valor"]["num"], v["valor"]["den"])
+                      for v in tau_s["valores"]]
+                 == [Fraction(5, 2), Fraction(5, 2)])
+        casos.append(("vertices_sinergia", ok_vs,
+                      f"vertices={bv_s['numero']} "
+                      f"eps={_racional(eps_vs)['texto']} "
+                      f"tau={[v['valor']['texto'] for v in tau_s['valores']]}",
+                      None))
+
+        # H25_1 · juego de tres clases con dos vértices: ε* = 1,
+        # C_ε = conv{(3,1,1),(2,1,2)}, intervalos [2,3]×[1,1]×[1,2] y el
+        # nucleolo (5/2,1,3/2) estrictamente dentro. τ no es el nucleolo aquí
+        # porque el juego no es simétrico.
+        juego_g3 = {
+            ("a",): 2, ("b",): 0, ("c",): 1,
+            ("a", "b"): 3, ("a", "c"): 3, ("b", "c"): 2,
+            ("a", "b", "c"): 5,
+        }
+        eps_g3, verts_g3 = _vertices_least_core(juego_g3, ("a", "b", "c"))
+        x_g3, _niv_g3 = _peeling_nucleolo(juego_g3, ("a", "b", "c"))
+        bi_g3 = _bloque_intervalos(verts_g3, ("a", "b", "c"), x_g3)
+        conj = sorted(tuple(v) for v in verts_g3)
+        ok_g3 = (eps_g3 == 1
+                 and conj == [(Fraction(2), Fraction(1), Fraction(2)),
+                              (Fraction(3), Fraction(1), Fraction(1))]
+                 and [f["minimo"]["texto"] for f in bi_g3["intervalos"]]
+                 == ["2/1", "1/1", "1/1"]
+                 and [f["maximo"]["texto"] for f in bi_g3["intervalos"]]
+                 == ["3/1", "1/1", "2/1"]
+                 and x_g3 == [Fraction(5, 2), Fraction(1), Fraction(3, 2)]
+                 and bi_g3["nucleolo_dentro"])
+        casos.append(("vertices_multiple", ok_g3,
+                      f"vertices={[tuple(str(x) for x in v) for v in conj]} "
+                      f"nu={[str(x) for x in x_g3]}", None))
+
         # H24_1 · barrido determinista de 120 juegos (mismo LCG que H23). Se
         # exige: ν eficiente, ε* igual al máximo exceso propio de ν, Kohlberg
         # verificado, y ε* <= 0 ⇔ ν en el núcleo (cero excesos positivos).
         estado24 = 20261203
         fallos24 = []
+        fallos25 = []
         rondas24 = 0
+        max_vertices25 = 0
+        multivertice25 = 0
+        tau_definido25 = 0
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -2002,9 +2229,69 @@ def _self_test() -> int:
                         and div24["l1"]["texto"] == _racional(l1)["texto"]
                         and l1 >= 0):
                     fallos24.append((familia, eps24, mx24))
+                # H25_1 · cada vértice es eficiente, alcanza ε* como máximo
+                # exceso propio, y el nucleolo cae en todos los intervalos.
+                eps25, verts25 = _vertices_least_core(juego, clases24)
+                if eps25 != eps24:
+                    fallos25.append((familia, "epsilon", eps25, eps24))
+                max_vertices25 = max(max_vertices25, len(verts25))
+                if len(verts25) > 1:
+                    multivertice25 += 1
+                for v25 in verts25:
+                    if sum(v25, Fraction(0)) != g24(clases24):
+                        fallos25.append((familia, "eficiente", v25))
+                    if max(_exceso_nu(v25, idx24, g24, s)
+                           for s in _subconjuntos(clases24)
+                           if s != clases24) != eps25:
+                        fallos25.append((familia, "exceso", v25))
+                for i25 in range(4):
+                    if not (min(v[i25] for v in verts25)
+                            <= x24[i25]
+                            <= max(v[i25] for v in verts25)):
+                        fallos25.append((familia, "intervalo", i25))
+                tau25 = valor_tau(juego, clases24)
+                tau25_vals = [Fraction(v["valor"]["num"], v["valor"]["den"])
+                              for v in tau25["valores"]]
+                if not (tau25["eficiente"]
+                        and sum(tau25_vals, Fraction(0)) == g24(clases24)):
+                    fallos25.append((familia, "tau_eficiente", tau25["lambda"]))
+                if tau25["definido"]:
+                    tau_definido25 += 1
         casos.append(("nucleolo_barrido", not fallos24,
                       f"juegos=120 fallos={len(fallos24)} "
                       f"rondas_max={rondas24}", None))
+        casos.append(("vertices_barrido", not fallos25,
+                      f"juegos=120 fallos={len(fallos25)} "
+                      f"vertices_max={max_vertices25} "
+                      f"multivertice={multivertice25} "
+                      f"tau_definido={tau_definido25}", None))
+
+        # H25_1 · barrido simetrico: c(S) solo depende de |S|. Cuando τ esta
+        # definido y el nucleo no es vacio (ε* <= 0), τ debe coincidir con ν.
+        estado25s = 20261204
+        fallos_sim = []
+        definidos_sim = 0
+        for _ in range(60):
+            f25 = {}
+            for k in range(1, 5):
+                estado25s = (1103515245 * estado25s + 12345) % (2 ** 31)
+                f25[k] = estado25s % 9
+            sim = {sub: f25[len(sub)] for n in range(1, 5)
+                   for sub in _comb_s(("a", "b", "c", "d"), n)}
+            x_sim, _niv_sim = _peeling_nucleolo(sim, clases24)
+            eps_sim = epsilon_least_core(sim, clases24)
+            tau_sim = valor_tau(sim, clases24)
+            if tau_sim["definido"]:
+                definidos_sim += 1
+                vals = [Fraction(v["valor"]["num"], v["valor"]["den"])
+                        for v in tau_sim["valores"]]
+                if eps_sim <= 0 and vals != x_sim:
+                    fallos_sim.append((f25, vals, x_sim))
+                if any(v != vals[0] for v in vals):
+                    fallos_sim.append((f25, "simetria", vals))
+        casos.append(("tau_simetrico", not fallos_sim,
+                      f"juegos=60 definidos={definidos_sim} "
+                      f"fallos={len(fallos_sim)}", None))
 
         # H24_1 · el bloque real publica ν, ε*, Kohlberg y la divergencia.
         nb = kk.get("nucleolo") or {}
@@ -2021,6 +2308,26 @@ def _self_test() -> int:
                       f"nu={[v['texto'] for v in nb.get('valores') or []]} "
                       f"eps={eb.get('texto')} "
                       f"l1={db.get('l1', {}).get('texto')}", None))
+
+        # H25_2 · el bloque real de cuatro clases publica la geometria del
+        # least core: vertices eficientes, intervalos con ν dentro y τ de Tijs.
+        nv = kk.get("nucleo_vertices") or {}
+        iv = kk.get("intervalos_nucleo") or {}
+        tv = kk.get("valor_tau") or {}
+        ok_geo_k = (nv.get("metodo") == "interseccion-hiperplanos-v1"
+                    and nv.get("numero") == len(nv.get("vertices") or [])
+                    and nv.get("todos_eficientes") is True
+                    and nv.get("epsilon_least_core", {}).get("texto")
+                    == eb.get("texto")
+                    and iv.get("nucleolo_dentro") is True
+                    and len(iv.get("intervalos") or []) == 4
+                    and tv.get("metodo") == "tijs-tau-v1"
+                    and isinstance(tv.get("definido"), bool)
+                    and len(tv.get("valores") or []) == 4)
+        casos.append(("nucleolo_geometria_k4", ok_geo_k,
+                      f"vertices={nv.get('numero')} "
+                      f"intervalos={len(iv.get('intervalos') or [])} "
+                      f"tau_def={tv.get('definido')}", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 

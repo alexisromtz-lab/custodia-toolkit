@@ -550,11 +550,140 @@ def _nk_divergencia(phi, x, clases):
     }
 
 
+CRITERIO_VERTICES = (
+    "vertices de C_eps(c) = {x : x(N)=c(N), x(S)-c(S)<=eps} por "
+    "interseccion exacta de x(N)=c(N) con n-1 coaliciones propias activas")
+CRITERIO_INTERVALOS = (
+    "intervalo_i = [min_v x_i, max_v x_i] sobre los vertices exactos; "
+    "el nucleolo pertenece a cada intervalo")
+CRITERIO_TAU = (
+    "tau de Tijs: M_i=c(N)-c(N\\{i}), "
+    "m_i=max_{S con i}(c(S)-sum_{j en S\\{i}} M_j), "
+    "tau=m+lambda(M-m), lambda=(c(N)-sum m)/(sum M-sum m)")
+
+
+def _nk_vertices(g, clases):
+    """Vertices exactos del least core por interseccion de hiperplanos."""
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (2 <= n <= 5):
+        raise ValueError("vertices requiere entre dos y cinco clases")
+    eps = _nk_eps(g, clases)
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    indices = _nk_indices(clases)
+    vertices = []
+    vistos = set()
+    for combo in combinations(propias, n - 1):
+        A = [[1] * n]
+        b = [g(clases)]
+        for s in combo:
+            A.append(_nk_fila(s, indices, n))
+            b.append(g(s) + eps)
+        sol = _nk_sistema(A, b)
+        if sol is None:
+            continue
+        if any(_nk_exceso(sol, indices, g, s) > eps for s in propias):
+            continue
+        clave = tuple(sol)
+        if clave in vistos:
+            continue
+        vistos.add(clave)
+        vertices.append(sol)
+    if not vertices:
+        raise ValueError("least core sin vertices")
+    return eps, vertices
+
+
+def _nk_bloque_vertices(eps, vertices, clases, delta_union):
+    filas = []
+    for v in vertices:
+        suma = sum(v, Fraction(0))
+        filas.append({
+            "valores": [_nk_rat(x) for x in v],
+            "suma": _nk_rat(suma),
+            "eficiente": suma == delta_union,
+        })
+    return {
+        "metodo": "interseccion-hiperplanos-v1",
+        "criterio": CRITERIO_VERTICES,
+        "clases": list(clases),
+        "epsilon_least_core": _nk_rat(eps),
+        "delta_g_union": delta_union,
+        "numero": len(filas),
+        "vertices": filas,
+        "todos_eficientes": all(f["eficiente"] for f in filas),
+    }
+
+
+def _nk_bloque_intervalos(vertices, clases, x_nu):
+    filas = []
+    for i, c in enumerate(clases):
+        valores = [v[i] for v in vertices]
+        minimo, maximo = min(valores), max(valores)
+        filas.append({
+            "clase": c,
+            "minimo": _nk_rat(minimo),
+            "maximo": _nk_rat(maximo),
+            "amplitud": _nk_rat(maximo - minimo),
+            "contiene_nucleolo": minimo <= x_nu[i] <= maximo,
+        })
+    return {
+        "criterio": CRITERIO_INTERVALOS,
+        "clases": list(clases),
+        "vertices": len(vertices),
+        "intervalos": filas,
+        "nucleolo_dentro": all(f["contiene_nucleolo"] for f in filas),
+    }
+
+
+def _nk_tau(g, clases):
+    """Valor tau de Tijs exacto, con bandera `definido`."""
+    clases = tuple(sorted(clases))
+    if len(clases) < 2:
+        raise ValueError("tau requiere al menos dos clases")
+    total = g(clases)
+    superior = {}
+    for c in clases:
+        resto = tuple(x for x in clases if x != c)
+        superior[c] = total - g(resto)
+    inferior = {}
+    for c in clases:
+        inferior[c] = max(
+            g(s) - sum((superior[j] for j in s if j != c), Fraction(0))
+            for s in _nk_subs(clases) if c in s)
+    suma_sup = sum(superior.values(), Fraction(0))
+    suma_inf = sum(inferior.values(), Fraction(0))
+    razon = suma_sup - suma_inf
+    lam = Fraction(0) if razon == 0 else (total - suma_inf) / razon
+    valores = [inferior[c] + lam * (superior[c] - inferior[c])
+               for c in clases]
+    eficiente = sum(valores, Fraction(0)) == total
+    definido = eficiente and Fraction(0) <= lam <= 1
+    return {
+        "metodo": "tijs-tau-v1",
+        "criterio": CRITERIO_TAU,
+        "clases": list(clases),
+        "delta_g_union": total,
+        "vector_superior": [{"clase": c, "valor": _nk_rat(superior[c])}
+                            for c in clases],
+        "vector_inferior": [{"clase": c, "valor": _nk_rat(inferior[c])}
+                            for c in clases],
+        "suma_superior": _nk_rat(suma_sup),
+        "suma_inferior": _nk_rat(suma_inf),
+        "lambda": _nk_rat(lam),
+        "valores": [{"clase": c, "valor": _nk_rat(valores[i])}
+                    for i, c in enumerate(clases)],
+        "eficiente": eficiente,
+        "definido": definido,
+    }
+
+
 def nucleolo_k(ak, g, clases, phi, e):
-    """Rehace el nucleolo y exige que los cuatro bloques coincidan."""
+    """Rehace el nucleolo y exige que los bloques geometricos coincidan."""
     n = len(clases)
     nombres = ("nucleolo", "epsilon_least_core", "kohlberg",
-               "divergencia_shapley_nucleolo")
+               "divergencia_shapley_nucleolo", "nucleo_vertices",
+               "intervalos_nucleo", "valor_tau")
     if n > 5:
         chk(e, all(ak.get(k) is None for k in nombres),
             "nucleolo: bloque inesperado")
@@ -572,6 +701,15 @@ def nucleolo_k(ak, g, clases, phi, e):
     if ak.get("divergencia_shapley_nucleolo") != _nk_divergencia(
             phi, x, clases):
         e.append("divergencia_shapley_nucleolo: no coincide")
+    eps, vertices = _nk_vertices(g, clases)
+    if ak.get("nucleo_vertices") != _nk_bloque_vertices(
+            eps, vertices, clases, g(clases)):
+        e.append("nucleo_vertices: no coincide")
+    if ak.get("intervalos_nucleo") != _nk_bloque_intervalos(
+            vertices, clases, x):
+        e.append("intervalos_nucleo: no coincide")
+    if ak.get("valor_tau") != _nk_tau(g, clases):
+        e.append("valor_tau: no coincide")
 
 
 def acop_k(c, e):
@@ -595,7 +733,8 @@ def acop_k(c, e):
         return
     chk(e, clases == sorted(clases), "acoplamiento_k: orden de clases")
     extra = {"nucleolo", "epsilon_least_core", "kohlberg",
-             "divergencia_shapley_nucleolo"}
+             "divergencia_shapley_nucleolo", "nucleo_vertices",
+             "intervalos_nucleo", "valor_tau"}
     chk(e, set(ak) == claves | (extra if len(clases) <= 5 else set()),
         "acoplamiento_k: claves")
     from itertools import combinations

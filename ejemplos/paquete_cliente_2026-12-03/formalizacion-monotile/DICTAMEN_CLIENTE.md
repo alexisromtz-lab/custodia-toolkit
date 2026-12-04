@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `0f1706920122fd90` |
-| `A` | atestación Lean | sí | 0 | 0 | 0 | `184d3e8bf1cca3a5` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `d76f002956c3229d` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `334f41f61887f5ed` |
+| `A` | atestación Lean | sí | 0 | 0 | 0 | `32015a59c66fbefd` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `a4c5c72ec6f57f01` |
 
 - materia medida: 59
 - identidad entre aristas: cierra
@@ -154,6 +154,53 @@ vacío y entonces `ν` pertenece al núcleo.
 
 - Kohlberg: verificado en 4 niveles de exceso
 - divergencia con Shapley ‖φ−ν‖₁: 0/1 (no negativa)
+
+### Vértices del least core
+
+`C_ε(c) = {x : x(N)=c(N), x(S)−c(S) ≤ ε}`. Todo vértice es la
+intersección exacta de la eficiencia con `n−1` coaliciones propias
+activas; se enumeran, se descartan los sistemas singulares y se
+deduplican. Cada vértice publicado alcanza `ε*` como exceso máximo.
+
+- método: `interseccion-hiperplanos-v1`
+- ε*: 0/1 · vértices: 4
+- todos eficientes: sí
+
+| vértice | `cli_ejemplos` | `documentacion` | `nucleo` | `pruebas` |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0/1 | 0/1 | 0/1 | 0/1 |
+| 2 | -35/1 | 11/1 | 24/1 | 0/1 |
+| 3 | -11/1 | 11/1 | 0/1 | 0/1 |
+| 4 | -24/1 | 0/1 | 24/1 | 0/1 |
+
+### Intervalos del núcleo
+
+Cada coordenada se mueve entre su mínimo y su máximo sobre los
+vértices exactos. El nucleolo pertenece a todos los intervalos.
+
+| clase | mínimo | máximo | amplitud | contiene ν |
+| --- | ---: | ---: | ---: | --- |
+| `cli_ejemplos` | -35/1 | 0/1 | 35/1 | sí |
+| `documentacion` | 0/1 | 11/1 | 11/1 | sí |
+| `nucleo` | 0/1 | 24/1 | 24/1 | sí |
+| `pruebas` | 0/1 | 0/1 | 0/1 | sí |
+
+### Valor τ de Tijs
+
+`M_i = c(N) − c(N\{i})`, `m_i = max_{S∋i}(c(S) − Σ_{j∈S\{i}} M_j)`
+y `τ = m + λ(M−m)` con `λ = (c(N) − Σm)/(ΣM − Σm)`. Solo se
+declara definido si τ es eficiente y `λ ∈ [0,1]`; fuera de ese
+caso se publican `M`, `m` y `λ`, sin afirmar coincidencia con ν.
+
+- definido: sí · eficiente: sí · λ: 3/4
+- suma superior: -35/1 · suma inferior: 105/1
+
+| clase | M_i | m_i | τ_i |
+| --- | ---: | ---: | ---: |
+| `cli_ejemplos` | -35/1 | 0/1 | -105/4 |
+| `documentacion` | 0/1 | 35/1 | 35/4 |
+| `nucleo` | 0/1 | 35/1 | 35/4 |
+| `pruebas` | 0/1 | 35/1 | 35/4 |
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;
 κ = 0 indica que las dos partes se sostienen por separado. El término

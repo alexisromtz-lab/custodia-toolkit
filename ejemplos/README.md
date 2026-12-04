@@ -1111,6 +1111,105 @@ conservación sigue `68/68`.
 por escrituras ajenas); es **bloqueo externo**, no se repina. `__pycache__` y
 `*.pyc`: cero.
 
+### Acto 25 · geometría del least core: vértices, intervalos y valor τ
+
+**H25_1 · del centro a la geometría.** El Acto 24 fijaba el nucleolo `ν`, pero
+un punto no dice cuánto puede moverse el reparto sin salir del least core. El
+Acto 25 enumera los vértices de
+`C_{ε*}(c) = {x ∈ Q^k : x(N) = c(N), x(S) − c(S) ≤ ε*}` por intersección
+exacta: la igualdad de eficiencia más `k−1` coaliciones propias activas
+`x(S) = c(S) + ε*`. Para `k = 4` son `C(14,3) = 364` sistemas, resueltos con
+eliminación entera de Bareiss y sustitución final en `Fraction`; se descartan
+los singulares y los que violan alguna cota, se comprueba `e_x(S) ≤ ε*` en
+todas las coaliciones propias y se deduplican. De ahí salen los intervalos
+`[x_i^min, x_i^max]` y el valor τ de Tijs:
+
+```
+M_i = c(N) − c(N\{i})
+m_i = max_{S ∋ i} ( c(S) − Σ_{j∈S\{i}} M_j )
+τ = m + λ(M − m),  λ = (c(N) − Σm) / (ΣM − Σm)
+```
+
+τ se marca `definido` solo si es eficiente y `λ ∈ [0,1]`; `ΣM = Σm` se publica
+con `λ = 0`. El barrido determinista de `120` juegos (`60` libres y `60`
+submodulares, mismo LCG sin `random`) cierra con `0` fallos,
+`vertices_max = 6`, `multivertice = 80` y `tau_definido = 92`; un segundo
+barrido simétrico de `60` juegos da `39` τ definidos y `0` fallos. En los casos
+mínimos, la unanimidad de tres clases tiene un solo vértice `(1/3,1/3,1/3)` con
+`ε* = −1/3` y `τ = ν`; la sinergia pura de dos clases da `(5/2,5/2)` con
+`ε* = 5/2`; y el juego de tres clases con `ε* = 1` tiene vértices `(2,1,2)` y
+`(3,1,1)`, intervalos `[2,3] × [1,1] × [1,2]` y `ν = (5/2,1,3/2)`
+estrictamente dentro. Cada vértice verifica `v(N) = c(N)` y
+`max_S(v(S) − c(S)) = ε*`; cada intervalo contiene a `ν`; y `τ(N) = c(N)`.
+
+Corrida real sobre los tres paquetes:
+
+| cliente | `ε*` | vértices | intervalos (cli, doc, núcleo, pruebas) | `τ` | `λ` | `ν` |
+|---|---:|---:|---|---:|---:|---|
+| `agent-browser` | `0` | 1 | `[0,0]`, `[0,0]`, `[0,0]`, `[0,0]` | `0, 0, 0, 0` | `1` | `0, 0, 0, 0` |
+| `formalizacion-monotile` | `0` | 4 | `[−35,0]`, `[0,11]`, `[0,24]`, `[0,0]` | `−105/4, 35/4, 35/4, 35/4` | `3/4` | `−35/2, 11/2, 12, 0` |
+| `ace-step-ui` | `0` | 2 | `[0,0]`, `[0,4]`, `[2,6]`, `[0,0]` | `1, 1, 3, 1` | `3/4` | `0, 2, 4, 0` |
+
+En `agent-browser` el least core es un punto y `τ = ν = 0`; en los otros dos el
+politopo tiene varios vértices, `ν` cae dentro y `τ` es un reparto distinto: el
+valor de Tijs no sustituye al nucleolo, lo contrasta.
+
+**H25_2 · propagación a recibos, dictámenes y verificador.**
+`acoplamiento_k` publica tres sub-bloques nuevos (`nucleo_vertices`,
+`intervalos_nucleo` y `valor_tau`) cuando hay entre dos y cinco clases. La
+plantilla autónoma replica el kernel exacto (`_nk_vertices`,
+`_nk_bloque_vertices`, `_nk_bloque_intervalos` y `_nk_tau`), recalcula la
+geometría desde `delta_g_subconjuntos` y compara el bloque completo, no un
+resumen. `DICTAMEN_CLIENTE.md` presenta los vértices, los intervalos, `τ` y su
+`λ`. Los tres paquetes se regeneraron en sus commits fijados con clon temporal
+(`git clone --shared` + `checkout`) y conservan exactamente cuatro ficheros:
+
+| cliente | commit | ficheros | veredicto | `RC` | `cmp` verificador |
+|---|---|---:|---|---:|---|
+| `agent-browser` | `6323df571ffd` | 4 | `APTO` | 0 | byte a byte |
+| `formalizacion-monotile` | `8d36465de411` | 4 | `APTO_CON_FRONTERA` | 0 | byte a byte |
+| `ace-step-ui` | `a1fdf91829ec` | 4 | `NO_APTO` | 1 | byte a byte |
+
+Los tres `MANIFIESTO_SHA256.txt` verifican con `shasum -a 256 -c`; los tres
+verificadores son el mismo fichero que la plantilla y no hay rutas absolutas
+reales. Los canarios mutan un dígito dentro de un vértice y dentro de un `τ_i`,
+re-sellan el digesto y el manifiesto para que el único defecto sea la
+aritmética, y el verificador devuelve `RC 3` con `nucleo_vertices: no coincide`
+y `valor_tau: no coincide`, respectivamente. El self-test recorre cada byte de
+los cuatro ficheros: `61 561`, `63 284` y `64 102` mutantes, todos detectados.
+
+**H25_3 · `K8` Anillos 10–12, `H_ELQ_10–11` y `M12`.** Los pines suben a
+`protocol-core 7173be8`, `exact-lattice-quantiles 49af498` e
+`investigacion-espectral-fibracion 041d972`; además de los JSON ya medidos, se
+leen `COMPOSICION.md` y `README.md` en sus commits. Las `59` leyes nuevas atan:
+los Anillos 10–12 (`2x₁+2x₂=5` con `g=2`; `10 cajas = 120 piezas` contra `100`
+deja residual `20`; `12x₁+10x₂=14` con `gcd=2` que divide pero no representa,
+primer elemento del semigrupo `22`, `delta_agregado = −14`; techo `(1,1)` con
+exceso `8` sobre `30` y `ceil(1/2)=1`; mochila `(1,2)` sin entero para `24` y
+`32` con `(1,2)`; testigo de Gomory `(−12,−10)`, término `−24`, módulo `5`,
+residuo `2` fuera de `[0,1]`; digestos `d194c70f`, `fa3992cb` y `f34f53f`
+intactos); `H_ELQ_10–11` (`10a` REFUTADA con `rho_lib* = 4/9` y
+`delta_espera = 0`, testigo `80/180 → 150/180`; `10b` reserva = menor catálogo
+con `548` casos, `18 190` minutos y `8/19`; `11a` CONFIRMADA con
+`rho_mig* = 11/20` y `delta_irrev = 19/180`; `11b` oráculo `975 715` de
+`1 327 120` minutos, congestión `351 405`, y las `6` políticas con
+`servido + regret = oráculo`); y `M12` (`112` chequeos, `0` fallos, `6`
+teoremas, `86/86` manifiestos, `pin_ok`, `sin_temporal`, `no_escribio` y diez
+`sha256` de módulo).
+
+Corrida real: `K8 · leyes=201 conformes=201 divergentes=0 no_medidas=0
+no_aplica=0`, `RC 0`; `59` nuevas = `22` de Anillos 10–12, `22` de
+`H_ELQ_10–11` y `15` de `M12`. Canario externo: `17/17` mutantes caen con
+`RC 1`, el limpio queda en `RC 0` y ninguna ley `NO_APLICA`.
+
+**H25_4 · cierre.** Batería: `verify_all --self-test` `24/24`,
+`custodia-audit --self-test` `8/8`, `empaquetar --self-test` `83/83`,
+`recibo_unificado --self-test` `33/33`, `auditar_conservacion --self-test`
+`68/68` y `--externos` `201/201`. `verify_all --handoff-check` sigue `RC 1`
+(`2/10`: `investigacion-espectral-fibracion` y `formalizacion-monotile`, ambos
+por escrituras ajenas); es **bloqueo externo**, no se repina. `__pycache__` y
+`*.pyc`: cero.
+
 ## Lo que este índice no dice
 
 - No re-mide los sujetos: los conteos son los de cada dictamen, con su fecha y
@@ -1188,3 +1287,13 @@ por escrituras ajenas); es **bloqueo externo**, no se repina. `__pycache__` y
   `COMPOSICION.md`, los tests P-136 y el README de ELQ: verifican que el texto
   no se contradice, no que el test externo se ejecute ni que la cota `4/9` sea
   óptima. `ε* = 0` significa «el núcleo es no vacío», no «el reparto es justo».
+- El Acto 25 enumera los vértices del least core, no todas las caras: la
+  intersección de `x(N) = c(N)` con `k−1` coaliciones activas da los puntos
+  extremos, no la parametrización del politopo. Los intervalos son cotas
+  coordenada a coordenada, no una descripción del conjunto: dos repartos con
+  las mismas cotas pueden diferir en el resto. El valor τ de Tijs es una
+  convención distinta del nucleolo —la recta entre las contribuciones
+  marginales máxima y mínima—, así que `τ ≠ ν` no es un error, y `τ` puede no
+  estar definido cuando `λ ∉ [0,1]`; el barrido lo mide (`92/120` definidos),
+  no lo demuestra. Los vértices se calculan sobre `c(S) = ΔG(S)`, igual que el
+  Acto 24: describen la geometría de esa tabla, no la del sistema real.
