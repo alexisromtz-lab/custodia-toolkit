@@ -1025,6 +1025,92 @@ reales. Los canarios re-sellados del empaquetador mutan `kappa_total`, un
 `h16 d593de73fd7429f3`): el SARIF mide declaración, no el reparto del déficit.
 `verify_all --handoff-check` sigue `RC 1` (`2/10`, bloqueo externo).
 
+### Acto 24 · nucleolo, least core y criterio de Kohlberg
+
+**H24_1 · del reparto al centro.** El Acto 23 preguntó si `φ` estaba en el
+núcleo; el núcleo puede ser grande y contener repartos muy distintos. El
+nucleolo `ν` es el centro lexicográfico de los excesos `e_x(S) = x(S) − c(S)`:
+primero minimiza el exceso máximo, después el segundo, y así hasta fijar `k−1`
+coaliciones. Se calcula con *peeling* de Maschler–Peleg sobre el *least core*,
+enumerando los conjuntos activos exactos y resolviendo cada nivel por
+eliminación gaussiana con **Bareiss entero** y sustitución final en `Fraction`.
+`ε* = min_x max_{S⊊N} e_x(S)` se obtiene por el dual de colecciones balanceadas,
+sin `float` y sin red.
+
+El banco determinista de `120` juegos (`60` libres y `60` submodulares, sin
+`random`) cierra con `0` fallos y comprueba cuatro identidades: (a) el máximo
+exceso de `ν` sobre coaliciones propias es exactamente `ε*`; (b) `ε* ≤ 0` si y
+sólo si el núcleo es no vacío, y en ese caso `ν` pertenece al núcleo;
+(c) el criterio de Kohlberg —`D(ε) = {S : e_ν(S) ≥ ε}` contiene una colección
+balanceada para cada nivel de exceso— se verifica en los `120` juegos; y
+(d) `‖φ − ν‖₁ ≥ 0` coincide con la suma de divergencias por clase. El barrido
+usa hasta `3` rondas de *peeling*.
+
+Corrida real sobre los tres paquetes:
+
+| cliente | `ε*` | `ν` (cli, doc, núcleo, pruebas) | rondas | `‖φ−ν‖₁` | Kohlberg |
+|---|---:|---|---:|---:|---|
+| `agent-browser` | `0` | `0, 0, 0, 0` | 1 | `4/3` | sí (2 niveles) |
+| `formalizacion-monotile` | `0` | `−35/2, 11/2, 12, 0` | 3 | `0` | sí (4 niveles) |
+| `ace-step-ui` | `0` | `0, 2, 4, 0` | 2 | `0` | sí (2 niveles) |
+
+En `agent-browser` el núcleo es no vacío (`ε* = 0`) y el nucleolo es `0`,
+mientras el reparto de Shapley queda fuera con exceso máximo `1/3`: el Acto 23
+medía inestabilidad de `φ`, no ausencia de núcleo. En los otros dos, `ν = φ` y
+la divergencia es `0`.
+
+**H24_2 · propagación a recibos, dictámenes y verificador.** `acoplamiento_k`
+publica cuatro sub-bloques nuevos (`nucleolo`, `epsilon_least_core`, `kohlberg`
+y `divergencia_shapley_nucleolo`) cuando hay entre dos y cinco clases. La
+plantilla autónoma incorpora el mismo kernel exacto con cachés por matriz y por
+juego, recalcula `ν` desde `delta_g_subconjuntos` y compara el bloque completo,
+no un resumen. `DICTAMEN_CLIENTE.md` presenta `ε*`, `ν`, rondas, niveles,
+Kohlberg y `‖φ−ν‖₁`. Dos canarios re-sellados del empaquetador mutan un `ν_i` y
+`ε*`: ambos devuelven `RC 3` aunque el digesto se recalcule, porque la
+aritmética se recompone antes de comparar.
+
+Los tres paquetes se regeneraron en sus commits fijados con clon temporal
+(`git clone --shared` + `checkout`), sin tocar el sujeto:
+
+| cliente | commit | ficheros | veredicto | `RC` | `cmp` 2 corridas |
+|---|---|---:|---|---:|---|
+| `agent-browser` | `6323df571ffd` | 4 | `APTO` | 0 | byte a byte |
+| `formalizacion-monotile` | `8d36465de411` | 4 | `APTO_CON_FRONTERA` | 0 | byte a byte |
+| `ace-step-ui` | `a1fdf91829ec` | 4 | `NO_APTO` | 1 | byte a byte |
+
+Los tres `MANIFIESTO_SHA256.txt` verifican (`shasum -c`), los verificadores
+autónomos dan `RC 0`, `RC 0`, `RC 1`, sus self-tests mutan cada byte
+(`52 261`, `53 204` y `54 571` mutantes, todos detectados) y no hay rutas
+absolutas reales.
+
+**H24_3 · `K8` Anillo 9 y `H_ELQ_9`.** Los pines suben a `protocol-core
+70f2d13` y `exact-lattice-quantiles db6b834`; además de los JSON ya medidos, se
+leen artefactos de texto con `git show` (`COMPOSICION.md`,
+`tests/test_composicion.py` y `README.md`). Las leyes nuevas atan la aritmética
+declarada: el corte contraído `100` entrantes / `120` salientes deja residual
+`−20`, que es la ecuación `−x = 20` sin solución no negativa; el digesto del
+anillo 8 (`d194c70f…`) viaja intacto; los cinco testigos P-136 reconstruyen
+`5+5+10 = 20`, `20−15 = +5`, el signo opuesto `−5`, el cero que no publica, el
+flujo deducido `30` y las `2` deducciones con `2·1 − 0`; y la tabla `H_ELQ_9`
+cierra `5 440` casos, `541` pérdidas y `17 920` minutos perdidos de `1 327 120`
+solicitados, con `4/9 > 8/19` porque `76 > 72` y
+`escasez_semigrupo ≡ menor_catalogo`.
+
+Corrida real: `K8 · leyes=142 conformes=142 divergentes=0 no_medidas=0
+no_aplica=0`, `RC 0`; las `26` leyes nuevas se reparten en `3` de
+`COMPOSICION.md`, `12` de los tests P-136 y `11` del README de ELQ. El canario
+externo muta `9` campos JSON y `5` agujas de texto: `14/14` mutantes caen con
+`RC 1`, y el limpio queda en `RC 0` con cero leyes `NO_APLICA`. El self-test de
+conservación sigue `68/68`.
+
+**H24_4 · cierre.** Batería: `verify_all --self-test` `24/24`,
+`custodia-audit --self-test` `8/8`, `empaquetar --self-test` `83/83`,
+`recibo_unificado --self-test` `27/27`, `auditar_conservacion --self-test`
+`68/68` y `--externos` `142/142`. `verify_all --handoff-check` sigue `RC 1`
+(`2/10`: `investigacion-espectral-fibracion` y `formalizacion-monotile`, ambos
+por escrituras ajenas); es **bloqueo externo**, no se repina. `__pycache__` y
+`*.pyc`: cero.
+
 ## Lo que este índice no dice
 
 - No re-mide los sujetos: los conteos son los de cada dictamen, con su fecha y
@@ -1093,3 +1179,12 @@ reales. Los canarios re-sellados del empaquetador mutan `kappa_total`, un
   lectura por pares no basta, no qué interacción de orden superior es la causa.
   La equivalencia `δ ≤ 0 ⟺ δ₂ ≤ 0` vale para funciones de conjuntos sobre un
   universo finito; el barrido la comprueba sobre `120` juegos, no la demuestra.
+- El Acto 24 calcula el nucleolo sobre el juego declarado `c(S) = ΔG(S)`, no
+  sobre el sistema real: un `ν` exacto sigue siendo una convención de reparto,
+  y los niveles del *peeling* dependen de la tabla de `delta_g_subconjuntos`,
+  no de que esa tabla describa bien el sujeto. Kohlberg se comprueba
+  numéricamente en `120` juegos y en los tres paquetes; no es una prueba
+  formal. Las leyes `K8` del Anillo 9 leen la aritmética que declaran
+  `COMPOSICION.md`, los tests P-136 y el README de ELQ: verifican que el texto
+  no se contradice, no que el test externo se ejecute ni que la cota `4/9` sea
+  óptima. `ε* = 0` significa «el núcleo es no vacío», no «el reparto es justo».

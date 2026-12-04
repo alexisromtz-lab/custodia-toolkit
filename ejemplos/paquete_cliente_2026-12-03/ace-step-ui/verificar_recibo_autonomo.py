@@ -212,6 +212,368 @@ def _mobius_de(valores, clases):
     return salida
 
 
+# --------------------------------------------------------------------------
+# H24_2 · nucleolo, least core y criterio de Kohlberg
+#
+# El verificador no confia en el bloque declarado: rehace el *peeling* de
+# Maschler-Peleg sobre la tabla `delta_g_subconjuntos` y exige que cada
+# racional publicado coincida. Toda la aritmetica es `Fraction`; no se usa
+# coma flotante. Las colecciones balanceadas solo dependen del numero de
+# clases, de modo que se enumeran una vez por proceso.
+# --------------------------------------------------------------------------
+
+CRITERIO_NUCLEOLO = (
+    "nu = centro lexicografico de los excesos e_x(S)=x(S)-c(S); "
+    "peeling de Maschler-Peleg sobre el least core; "
+    "epsilon* = min_x max_{S<N} e_x(S) por dual de colecciones balanceadas")
+CRITERIO_KOHLBERG = (
+    "D(eps) = {S : e_x(S) >= eps} contiene una coleccion "
+    "balanceada para todo nivel de exceso")
+CRITERIO_DIVERGENCIA = "l1 = suma_i |phi_i - nu_i|; l1 >= 0 siempre"
+
+_NK_INVERSAS = {}
+_NK_MINIMAS = {}
+_NK_PEELING = {}
+
+
+def _nk_rat(v):
+    return {"num": v.numerator, "den": v.denominator,
+            "texto": "%d/%d" % (v.numerator, v.denominator)}
+
+
+def _nk_inversa(A):
+    n = len(A)
+    m = [list(map(Fraction, fila)) + [Fraction(1 if i == j else 0)
+                                     for j in range(n)]
+         for i, fila in enumerate(A)]
+    for col in range(n):
+        piv = None
+        for i in range(col, n):
+            if m[i][col] != 0:
+                piv = i
+                break
+        if piv is None:
+            return None
+        m[col], m[piv] = m[piv], m[col]
+        pv = m[col][col]
+        m[col] = [v / pv for v in m[col]]
+        for i in range(n):
+            if i != col and m[i][col] != 0:
+                f = m[i][col]
+                m[i] = [a - f * b for a, b in zip(m[i], m[col])]
+    return tuple(tuple(m[i][n + j] for j in range(n)) for i in range(n))
+
+
+def _nk_sistema(A, b):
+    clave = tuple(tuple(fila) for fila in A)
+    if clave not in _NK_INVERSAS:
+        _NK_INVERSAS[clave] = _nk_inversa(A)
+    inv = _NK_INVERSAS[clave]
+    if inv is None:
+        return None
+    n = len(b)
+    return [sum((inv[i][j] * b[j] for j in range(n)), Fraction(0))
+            for i in range(n)]
+
+
+def _nk_unico(A, b):
+    filas = len(A)
+    cols = len(A[0])
+    m = [list(map(Fraction, fila)) + [Fraction(v)]
+         for fila, v in zip(A, b)]
+    r = 0
+    pivotes = []
+    for col in range(cols):
+        piv = None
+        for i in range(r, filas):
+            if m[i][col] != 0:
+                piv = i
+                break
+        if piv is None:
+            continue
+        m[r], m[piv] = m[piv], m[r]
+        pv = m[r][col]
+        m[r] = [v / pv for v in m[r]]
+        for i in range(filas):
+            if i != r and m[i][col] != 0:
+                f = m[i][col]
+                m[i] = [a - f * c for a, c in zip(m[i], m[r])]
+        pivotes.append(col)
+        r += 1
+    for i in range(r, filas):
+        if all(m[i][j] == 0 for j in range(cols)) and m[i][cols] != 0:
+            return None
+    if r != cols:
+        return None
+    sol = [Fraction(0)] * cols
+    for i, col in enumerate(pivotes):
+        sol[col] = m[i][cols]
+    return sol
+
+
+def _nk_subs(clases):
+    return [tuple(s) for n in range(1, len(clases) + 1)
+            for s in combinations(clases, n)]
+
+
+def _nk_minimas(clases):
+    clave = tuple(sorted(clases))
+    if clave in _NK_MINIMAS:
+        return _NK_MINIMAS[clave]
+    n = len(clave)
+    pot = _nk_subs(clave)
+    salida = []
+    for k in range(1, n + 1):
+        for sup in combinations(pot, k):
+            A = [[1 if c in s else 0 for s in sup] for c in clave]
+            sol = _nk_unico(A, [1] * n)
+            if sol is None or not all(v > 0 for v in sol):
+                continue
+            total = sum(sol, Fraction(0))
+            salida.append(tuple((s, v / total) for s, v in zip(sup, sol)))
+    soportes = [frozenset(s for s, _ in b) for b in salida]
+    keep = [b for i, b in enumerate(salida)
+            if not any(i != j and soportes[j] < soportes[i]
+                       for j in range(len(salida)))]
+    _NK_MINIMAS[clave] = tuple(keep)
+    return _NK_MINIMAS[clave]
+
+
+def _nk_eps(g, clases):
+    clases = tuple(sorted(clases))
+    total = frozenset({clases})
+    mejor = None
+    for b in _nk_minimas(clases):
+        if frozenset(s for s, _ in b) == total:
+            continue
+        lam = sum((w for s, w in b if clases[0] in s), Fraction(0))
+        obj = lam * g(clases) - sum((w * g(s) for s, w in b), Fraction(0))
+        if mejor is None or obj > mejor:
+            mejor = obj
+    return mejor
+
+
+def _nk_indices(clases):
+    return {s: tuple(i for i, c in enumerate(clases) if c in s)
+            for s in _nk_subs(clases)}
+
+
+def _nk_fila(sub, indices, n):
+    fila = [0] * n
+    for i in indices[sub]:
+        fila[i] = 1
+    return fila
+
+
+def _nk_exceso(x, indices, g, sub):
+    return sum((x[i] for i in indices[sub]), Fraction(0)) - g(sub)
+
+
+def _nk_rango(A):
+    m = [list(map(Fraction, fila)) for fila in A]
+    filas = len(m)
+    cols = len(m[0]) if m else 0
+    r = 0
+    for col in range(cols):
+        piv = None
+        for i in range(r, filas):
+            if m[i][col] != 0:
+                piv = i
+                break
+        if piv is None:
+            continue
+        m[r], m[piv] = m[piv], m[r]
+        pv = m[r][col]
+        m[r] = [v / pv for v in m[r]]
+        for i in range(filas):
+            if i != r and m[i][col] != 0:
+                f = m[i][col]
+                m[i] = [a - f * b for a, b in zip(m[i], m[r])]
+        r += 1
+    return r
+
+
+def _nk_peeling(g, clases):
+    clases = tuple(sorted(clases))
+    firma = (clases, tuple(g(s) for s in _nk_subs(clases)))
+    if firma in _NK_PEELING:
+        return _NK_PEELING[firma]
+    n = len(clases)
+    if not (2 <= n <= 5):
+        raise ValueError("nucleolo requiere entre dos y cinco clases")
+    pot = _nk_subs(clases)
+    indices = _nk_indices(clases)
+    fijas = []
+    congeladas = set()
+    niveles = []
+    x = None
+    for _ronda in range(2 * n + 4):
+        R = [s for s in pot if s != clases and s not in congeladas]
+        f = len(fijas)
+        if not niveles:
+            eps = _nk_eps(g, clases)
+        else:
+            d = n - f
+            mejor = None
+            for combo in combinations(R, d):
+                A = [[1] * n + [0]]
+                bvec = [g(clases)]
+                for s, ee in fijas:
+                    A.append(_nk_fila(s, indices, n) + [0])
+                    bvec.append(g(s) + ee)
+                for s in combo:
+                    A.append(_nk_fila(s, indices, n) + [-1])
+                    bvec.append(g(s))
+                sol = _nk_sistema(A, bvec)
+                if sol is None:
+                    continue
+                xx, e2 = sol[:n], sol[n]
+                if all(_nk_exceso(xx, indices, g, s) <= e2 for s in R):
+                    if mejor is None or e2 < mejor[1]:
+                        mejor = (xx, e2)
+            if mejor is None:
+                raise ValueError("nucleolo: sin nivel factible")
+            eps = mejor[1]
+        m = n - 1 - f
+        verts = []
+        if m == 0:
+            A = [[1] * n]
+            bvec = [g(clases)]
+            for s, ee in fijas:
+                A.append(_nk_fila(s, indices, n))
+                bvec.append(g(s) + ee)
+            sol = _nk_sistema(A, bvec)
+            if sol is not None:
+                verts.append(sol)
+        else:
+            for combo in combinations(R, m):
+                A = [[1] * n]
+                bvec = [g(clases)]
+                for s, ee in fijas:
+                    A.append(_nk_fila(s, indices, n))
+                    bvec.append(g(s) + ee)
+                for s in combo:
+                    A.append(_nk_fila(s, indices, n))
+                    bvec.append(g(s) + eps)
+                sol = _nk_sistema(A, bvec)
+                if sol is None:
+                    continue
+                if all(_nk_exceso(sol, indices, g, s) <= eps for s in R):
+                    verts.append(sol)
+        if not verts:
+            raise ValueError("nucleolo: least core sin vertices")
+        E = tuple(s for s in R
+                  if all(_nk_exceso(v, indices, g, s) == eps for v in verts))
+        x = verts[0]
+        A = [[1] * n]
+        for s, _e in fijas:
+            A.append(_nk_fila(s, indices, n))
+        rango = _nk_rango(A)
+        for s in E:
+            fila = _nk_fila(s, indices, n)
+            r2 = _nk_rango(A + [fila])
+            if r2 > rango:
+                fijas.append((s, eps))
+                A.append(fila)
+                rango = r2
+        congeladas.update(E)
+        niveles.append((eps, E))
+        if len(fijas) >= n - 1 or not R:
+            break
+    if x is None:
+        raise ValueError("nucleolo: sin solucion")
+    _NK_PEELING[firma] = (x, niveles)
+    return _NK_PEELING[firma]
+
+
+def _nk_bloque(x, niveles, clases, delta_union):
+    suma = sum(x, Fraction(0))
+    return {
+        "metodo": "nucleolo-peeling-v1",
+        "clases": list(clases),
+        "criterio": CRITERIO_NUCLEOLO,
+        "valores": [{"clase": c, **_nk_rat(x[i])}
+                    for i, c in enumerate(clases)],
+        "suma": _nk_rat(suma),
+        "delta_g_union": delta_union,
+        "cierra": suma == delta_union,
+        "rondas": len(niveles),
+        "niveles": [{"nivel": _nk_rat(eps),
+                     "coaliciones": [list(s) for s in E]}
+                    for eps, E in niveles],
+    }
+
+
+def _nk_kohlberg(g, x, clases):
+    clases = tuple(sorted(clases))
+    indices = _nk_indices(clases)
+    pot = _nk_subs(clases)
+    excesos = {s: _nk_exceso(x, indices, g, s) for s in pot}
+    minimas = _nk_minimas(clases)
+    registro = []
+    for eps in sorted(set(excesos.values()), reverse=True):
+        D = {s for s in pot if excesos[s] >= eps}
+        testigo = None
+        for b in minimas:
+            if all(s in D for s, _w in b):
+                testigo = b
+                break
+        registro.append({
+            "nivel": _nk_rat(eps),
+            "coaliciones": len(D),
+            "balanceada": testigo is not None,
+            "coleccion": [] if testigo is None else [
+                {"subconjunto": list(s), "peso": _nk_rat(w)}
+                for s, w in testigo],
+        })
+    return {
+        "criterio": CRITERIO_KOHLBERG,
+        "niveles": registro,
+        "medidos": len(registro),
+        "verificado": all(n["balanceada"] for n in registro),
+    }
+
+
+def _nk_divergencia(phi, x, clases):
+    clases = tuple(sorted(clases))
+    partes = []
+    total = Fraction(0)
+    for i, c in enumerate(clases):
+        d = abs(phi[c] - x[i])
+        total += d
+        partes.append({"clase": c, "valor": _nk_rat(d)})
+    return {
+        "criterio": CRITERIO_DIVERGENCIA,
+        "por_clase": partes,
+        "l1": _nk_rat(total),
+        "no_negativa": total >= 0,
+    }
+
+
+def nucleolo_k(ak, g, clases, phi, e):
+    """Rehace el nucleolo y exige que los cuatro bloques coincidan."""
+    n = len(clases)
+    nombres = ("nucleolo", "epsilon_least_core", "kohlberg",
+               "divergencia_shapley_nucleolo")
+    if n > 5:
+        chk(e, all(ak.get(k) is None for k in nombres),
+            "nucleolo: bloque inesperado")
+        return
+    if any(not isinstance(ak.get(k), dict) for k in nombres):
+        e.append("nucleolo: bloques ausentes")
+        return
+    x, niveles = _nk_peeling(g, clases)
+    if ak.get("nucleolo") != _nk_bloque(x, niveles, clases, g(clases)):
+        e.append("nucleolo: bloque no coincide")
+    if ak.get("epsilon_least_core") != _nk_rat(_nk_eps(g, clases)):
+        e.append("epsilon_least_core: no coincide")
+    if ak.get("kohlberg") != _nk_kohlberg(g, x, clases):
+        e.append("kohlberg: no coincide")
+    if ak.get("divergencia_shapley_nucleolo") != _nk_divergencia(
+            phi, x, clases):
+        e.append("divergencia_shapley_nucleolo: no coincide")
+
+
 def acop_k(c, e):
     """Verifica el bloque k-ario: tabla, Möbius exacto e identidad."""
     ak = c.get("acoplamiento_k")
@@ -222,7 +584,7 @@ def acop_k(c, e):
               "delta_g_union", "pares", "mobius",
               "sinergia_orden_superior", "kappa_total", "identidad",
               "reparto", "nucleo", "submodularidad"}
-    if not isinstance(ak, dict) or set(ak) != claves:
+    if not isinstance(ak, dict):
         e.append("acoplamiento_k: bloque mal formado")
         return
     clases = ak.get("clases")
@@ -232,6 +594,10 @@ def acop_k(c, e):
         e.append("acoplamiento_k: clases")
         return
     chk(e, clases == sorted(clases), "acoplamiento_k: orden de clases")
+    extra = {"nucleolo", "epsilon_least_core", "kohlberg",
+             "divergencia_shapley_nucleolo"}
+    chk(e, set(ak) == claves | (extra if len(clases) <= 5 else set()),
+        "acoplamiento_k: claves")
     from itertools import combinations
     subs = ["+".join(sub) for n in range(1, len(clases) + 1)
             for sub in combinations(clases, n)]
@@ -474,6 +840,7 @@ def reparto_k(ak, g, clases, e):
     chk(e, v2 == delta2, "submodularidad: testigo2 no alcanza")
     chk(e, su.get("equivalencia_segundo_orden") is ((delta <= 0) == (delta2 <= 0)),
         "submodularidad: equivalencia")
+    nucleolo_k(ak, gv, clases, phi, e)
 
 
 def cliente(c, e):

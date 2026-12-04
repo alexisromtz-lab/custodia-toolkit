@@ -4,7 +4,7 @@
 
 **Veredicto: `APTO`** (rc 0).
 
-**Cliente:** `ab` · commit `6323df571ffd` · árbol `7fe2d79c7b33` · sucias 0 · h16 `e3b0c44298fc1c14`.
+**Cliente:** `agent-browser` · commit `6323df571ffd` · árbol `7fe2d79c7b33` · sucias 0 · h16 `e3b0c44298fc1c14`.
 
 Este paquete mide **un solo sujeto** y no contiene rutas, hashes ni
 recibos de otros repositorios. `D` mide deriva declarativa, `A` mide
@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `73c548abb818a6eb` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `334caa2a9562441a` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `787c119705fcd1b6` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `1d2fa6a4440f9f7c` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `4eb08a5e4214c20e` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `acff0e106313e8c7` |
 
 - materia medida: 14
 - identidad entre aristas: cierra
@@ -123,6 +123,29 @@ submodularidad y garantiza que el reparto de Shapley es estable;
 - δ: 2 · δ₂: 2 · submodular: no
 - testigo de δ: `cli_ejemplos+nucleo` vs `documentacion+nucleo`
 - testigo de δ₂: `nucleo` con `cli_ejemplos` y `documentacion`
+
+### Nucleolo del juego de déficit
+
+El nucleolo `ν` es el centro lexicográfico de los excesos: minimiza
+primero el exceso de la coalición peor tratada, luego el de la
+segunda, y así hasta quedar fijado (peeling de Maschler–Peleg).
+`ε*` es el mínimo del exceso máximo; `ε* ≤ 0` equivale a núcleo no
+vacío y entonces `ν` pertenece al núcleo.
+
+- ε* (least core): 0/1
+- suma: 0/1 = ΔG unión (0) · cierra
+- rondas de peeling: 1
+
+| clase | ν_i |
+| --- | ---: |
+| `cli_ejemplos` | 0/1 |
+| `documentacion` | 0/1 |
+| `nucleo` | 0/1 |
+| `pruebas` | 0/1 |
+- nivel 0/1: `cli_ejemplos` · `documentacion` · `pruebas` · `cli_ejemplos+documentacion` · `cli_ejemplos+nucleo` · `cli_ejemplos+pruebas` · `documentacion+nucleo` · `documentacion+pruebas` · `cli_ejemplos+documentacion+nucleo` · `cli_ejemplos+documentacion+pruebas` · `cli_ejemplos+nucleo+pruebas` · `documentacion+nucleo+pruebas`
+
+- Kohlberg: verificado en 2 niveles de exceso
+- divergencia con Shapley ‖φ−ν‖₁: 4/3 (no negativa)
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;
 κ = 0 indica que las dos partes se sostienen por separado. El término

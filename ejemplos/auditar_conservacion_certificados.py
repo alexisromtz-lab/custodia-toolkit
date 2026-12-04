@@ -2289,7 +2289,7 @@ RAICES_K8_EXTERNAS = {
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
     "exact-lattice-quantiles": {
-        "commit": "6cdaa7fa2db572d9ef0aed2460b6250ef1afa81c",
+        "commit": "db6b8342467eb3a2b895175bd3f4d56d0e5fcaea",
         "artefactos": {
             "capacidad": "src/exact_lattice_quantiles/manifests/"
                          "recibo_capacidad_20261203.json",
@@ -2298,6 +2298,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "ventanas": "src/exact_lattice_quantiles/manifests/"
                         "recibo_ventanas_20261203.json",
         },
+        "textos": {"readme9": "README.md"},
     },
     "formalizacion-monotile": {
         "commit": "56f83a61b9d298ae6588f4f0908a947ad6bd1c28",
@@ -2319,9 +2320,13 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
     },
     "protocol-core": {
-        "commit": "f0abaf45d97de3eb3147c4f811c6a11ae99a7b2d",
+        "commit": "70f2d13d0e29988f934456260ab28f6a1776898a",
         "artefactos": {
             "recibo": "examples/dictamen-red-tipado-b2b/recibo.json",
+        },
+        "textos": {
+            "composicion": "COMPOSICION.md",
+            "tests": "tests/test_composicion.py",
         },
     },
 }
@@ -2355,6 +2360,15 @@ def _git_mostrar_json(raiz: Path, commit: str, rel: str) -> tuple[dict | None, s
         return json.loads(hecho.stdout), None
     except ValueError as exc:
         return None, f"JSON ilegible: {exc}"
+
+
+def _git_mostrar_texto(raiz: Path, commit: str, rel: str
+                       ) -> tuple[str | None, str | None]:
+    """Lee un texto del ODB sin checkout ni red; nunca escribe en el sujeto."""
+    hecho = _git(raiz, ["show", f"{commit}:{rel}"])
+    if hecho.returncode != 0:
+        return None, (hecho.stderr or "git show falló").strip()[:160]
+    return hecho.stdout, None
 
 
 def _k8_ley(reg: Registro, cid: str, rel: str, esperado: object,
@@ -3234,12 +3248,219 @@ def k8_elq_ventanas(reg: Registro, rel: str, doc: dict) -> None:
             "semigrupo_y_tau = ideal - producto")
 
 
+def _texto_int(texto: str, patron: str, grupo: int = 1) -> int | None:
+    """Primer entero del grupo indicado; los separadores de miles no cuentan."""
+    m = re.search(patron, texto)
+    if m is None:
+        return None
+    try:
+        return int(m.group(grupo).replace(",", ""))
+    except (ValueError, IndexError):
+        return None
+
+
+def k8_protocol_composicion(reg: Registro, rel: str, texto: str) -> None:
+    """Anillo 9: la fuga del corte contraido se reconstruye desde el relato.
+
+    El ejemplo canonico de `COMPOSICION.md` declara `100` entrantes y `120`
+    salientes: el residual es `-20`, que es exactamente la ecuacion
+    `-x = 20` sin solucion no negativa. El digesto abreviado del anillo 8
+    viaja al anillo 9 sin reescribirse.
+    """
+    m = re.search(r"«`(\d+)` entran, `(\d+)` salen", texto)
+    x = _texto_int(texto, r"la ecuación obliga a `x = -(\d+)`")
+    if m is None or x is None:
+        reg.no_medido(f"K8.{rel}.corte", "externo", "K8", "lectura", rel,
+                      "no se encuentra el ejemplo 100/120 ni la ecuacion -x")
+        return
+    entran, salen = int(m.group(1)), int(m.group(2))
+    _k8_ley(reg, f"K8.{rel}.residual", rel, entran - salen, -x,
+            "residual = entregado entrante - declarado saliente")
+    _k8_ley(reg, f"K8.{rel}.obstruccion", rel, True, x > 0,
+            "una rama ciega entrante con saldo positivo exige x < 0")
+    _k8_ley(reg, f"K8.{rel}.digesto", rel, True, "d194c70f" in texto,
+            "el digesto abreviado del anillo 8 se conserva en el anillo 9")
+
+
+def k8_protocol_tests(reg: Registro, rel: str, texto: str) -> None:
+    """P-136: los cinco testigos del anillo 9 se atan por su aritmetica.
+
+    `5+5+10 = 20` y `20-15 = +5` (9a); el signo opuesto da `-5` y el cero no
+    se publica (P-136b); `120-100 = 20` obliga a `-x = 20` (9b); una rama
+    ciega con 30 declarados fuerza `U->B = 30`; y dos columnas paralelas
+    dejan `2*1 - 0 = 2` deducciones con grado efectivo cero.
+    """
+    m = re.search(
+        r"entra (\d+)\+(\d+)\+(\d+) = (\d+) y sale (\d+): residual \+(\d+)",
+        texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.corte", "externo", "K8", "lectura", rel,
+                      "no se encuentra el testigo P-136a")
+        return
+    a, b, c, total, sale, residual = (int(v) for v in m.groups())
+    _k8_ley(reg, f"K8.{rel}.a.suma", rel, total, a + b + c,
+            "5+5+10 = 20 entrantes")
+    _k8_ley(reg, f"K8.{rel}.a.residual", rel, residual, total - sale,
+            "residual = entrantes - salientes")
+
+    negativo = _texto_int(texto, r"Sale mas de lo que entra: residual (-?\d+)")
+    exacto = _texto_int(texto, r"\| -5 \| exacto (\d+) no publica")
+    if negativo is None or exacto is None:
+        reg.no_medido(f"K8.{rel}.b", "externo", "K8", "lectura", rel,
+                      "no se encuentra el testigo P-136b")
+    else:
+        _k8_ley(reg, f"K8.{rel}.b.signo", rel, residual, -negativo,
+                "mismo borde medido: el residual cambia de signo")
+        _k8_ley(reg, f"K8.{rel}.b.cero", rel, 0, exacto,
+                "un borde exacto no publica corte con fuga")
+
+    m2 = re.search(r"B recibe (\d+) medidos y declara (\d+): le faltan (\d+)",
+                   texto)
+    x_neg = _texto_int(texto, r"-x = (\d+) \| sin solucion")
+    if m2 is None or x_neg is None:
+        reg.no_medido(f"K8.{rel}.c", "externo", "K8", "lectura", rel,
+                      "no se encuentra el testigo P-136c")
+    else:
+        recibe, declara, falta = (int(v) for v in m2.groups())
+        _k8_ley(reg, f"K8.{rel}.c.falta", rel, falta, recibe - declara,
+                "lo que falta = recibido medido - declarado")
+        _k8_ley(reg, f"K8.{rel}.c.negativo", rel, -falta, -x_neg,
+                "la ecuacion -x = delta obliga a x = -delta")
+
+    m3 = re.search(r"B declara (\d+) y no recibe nada medido", texto)
+    flujo = _texto_int(texto, r"forzada a (\d+)")
+    if m3 is None or flujo is None:
+        reg.no_medido(f"K8.{rel}.d", "externo", "K8", "lectura", rel,
+                      "no se encuentra el testigo P-136d")
+    else:
+        _k8_ley(reg, f"K8.{rel}.d.flujo", rel, int(m3.group(1)), flujo,
+                "flujo deducido = lo declarado sin entradas medidas")
+        _k8_ley(reg, f"K8.{rel}.d.no_negativo", rel, True, flujo >= 0,
+                "un flujo deducido nunca es negativo")
+
+    # Los grados se buscan dentro del propio testigo P-136e: el archivo
+    # declara otros grados en tests vecinos y el primero no seria el suyo.
+    m_ini = re.search(r"def test_p136e", texto)
+    bloque_e = ""
+    if m_ini is not None:
+        m_fin = texto.find("MEDICION | P-136e", m_ini.start())
+        if m_fin != -1:
+            bloque_e = texto[m_ini.start():m_fin]
+    estructural = _texto_int(
+        bloque_e, r'grados_libertad_estructurales"\], (\d+)\)')
+    no_medidos = _texto_int(
+        bloque_e, r'grados_libertad_no_medidos"\], (\d+)\)')
+    m4 = re.search(r"grados (\d+) -> (\d+) \| (\d+) deducidas", texto)
+    if None in (estructural, no_medidos) or m4 is None:
+        reg.no_medido(f"K8.{rel}.e", "externo", "K8", "lectura", rel,
+                      "no se encuentra el testigo P-136e")
+    else:
+        ini, fin, deducidas = (int(v) for v in m4.groups())
+        _k8_ley(reg, f"K8.{rel}.e.estructural", rel, estructural, ini,
+                "grados estructurales antes de la no-negatividad")
+        _k8_ley(reg, f"K8.{rel}.e.efectivo", rel, no_medidos, fin,
+                "grados efectivos tras la no-negatividad")
+        _k8_ley(reg, f"K8.{rel}.e.deducidas", rel, deducidas,
+                2 * estructural - no_medidos,
+                "dos columnas paralelas: 2*estructural - efectivo deducidas")
+
+    completo = re.search(
+        r'_DIGESTO_ANILLO8 = \(\s*"([0-9a-f]{64})"', texto)
+    corto = re.search(
+        r"P-136g \| anillo 8 compatible \| digest ([0-9a-f]{8})", texto)
+    if completo is None or corto is None:
+        reg.no_medido(f"K8.{rel}.digesto", "externo", "K8", "lectura", rel,
+                      "no se encuentra el digesto del anillo 8")
+    else:
+        _k8_ley(reg, f"K8.{rel}.digesto", rel, completo.group(1)[:8],
+                corto.group(1), "el digesto abreviado es prefijo del completo")
+
+
+def k8_elq_readme9(reg: Registro, rel: str, texto: str) -> None:
+    """H_ELQ_9: la tabla, el bloque `agenda-minimax` y la cota minimax.
+
+    La escasez del semigrupo es exactamente el menor catalogo (negativo
+    honesto), el peor caso pierde 17 920 minutos en 541 casos, y la cota
+    `4/9` supera el piso `8/19` porque `4*19 = 76 > 72 = 8*9`.
+    """
+    filas = re.findall(
+        r"^\| `([a-z_]+)` \| ([\d,]+) \| ([\d,]+) \| (\d+/\d+) \|$",
+        texto, re.MULTILINE)
+    tabla = {}
+    for politica, casos, minutos, ratio in filas:
+        r = _racional(ratio)
+        if r is not None:
+            tabla[politica] = (int(casos.replace(",", "")),
+                               int(minutos.replace(",", "")), r)
+    requeridas = {"primero_libre", "menor_catalogo", "potencial_semigrupo",
+                  "escasez_semigrupo", "minimo_peor_caso"}
+    if not requeridas <= set(tabla):
+        reg.no_medido(f"K8.{rel}.tabla", "externo", "K8", "lectura", rel,
+                      "la tabla H_ELQ_9 no declara las cinco politicas")
+        return
+
+    _k8_ley(reg, f"K8.{rel}.escasez", rel, tabla["menor_catalogo"],
+            tabla["escasez_semigrupo"],
+            "escasez_semigrupo = menor_catalogo en casos, minutos y ratio")
+
+    m = re.search(
+        r"cases with a loss[ \t]+(\d+)\n[ \t]*lost minutes[ \t]+(\d+)",
+        texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.minimax", "externo", "K8", "lectura", rel,
+                      "no se encuentra el bloque agenda-minimax")
+    else:
+        casos, minutos = int(m.group(1)), int(m.group(2))
+        _k8_ley(reg, f"K8.{rel}.minimax.casos", rel, casos,
+                tabla["minimo_peor_caso"][0],
+                "casos con perdida del minimax = fila minimo_peor_caso")
+        _k8_ley(reg, f"K8.{rel}.minimax.minutos", rel, minutos,
+                tabla["minimo_peor_caso"][1],
+                "minutos perdidos del minimax = fila minimo_peor_caso")
+
+    m2 = re.search(
+        r"`(\d+)/(\d+) > (\d+)/(\d+)` \((\d+) > (\d+)\)", texto)
+    if m2 is None:
+        reg.no_medido(f"K8.{rel}.cota", "externo", "K8", "lectura", rel,
+                      "no se encuentra la comparacion 4/9 > 8/19 (76 > 72)")
+    else:
+        pn, pd, qn, qd, izq, der = (int(v) for v in m2.groups())
+        _k8_ley(reg, f"K8.{rel}.cota.izq", rel, izq, pn * qd,
+                "producto cruzado del numerador izquierdo")
+        _k8_ley(reg, f"K8.{rel}.cota.der", rel, der, qn * pd,
+                "producto cruzado del numerador derecho")
+        _k8_ley(reg, f"K8.{rel}.cota.orden", rel, True, izq > der,
+                "4/9 > 8/19 porque 76 > 72")
+        _k8_ley(reg, f"K8.{rel}.cota.minimo", rel, Fraction(pn, pd),
+                tabla["minimo_peor_caso"][2],
+                "la cota comparada es el ratio del minimo_peor_caso")
+        _k8_ley(reg, f"K8.{rel}.cota.piso", rel, Fraction(qn, qd),
+                tabla["menor_catalogo"][2],
+                "el piso comparado es el ratio de menor_catalogo")
+
+    _k8_ley(reg, f"K8.{rel}.primero", rel, Fraction(2, 7),
+            tabla["primero_libre"][2], "primero_libre cae a 2/7")
+    _k8_ley(reg, f"K8.{rel}.potencial", rel, Fraction(8, 19),
+            tabla["potencial_semigrupo"][2], "el potencial no supera 8/19")
+    _k8_ley(reg, f"K8.{rel}.piso_superado", rel, True,
+            tabla["minimo_peor_caso"][2] > tabla["menor_catalogo"][2],
+            "el minimo supera estrictamente el piso 8/19")
+
+
+K8_TEXTOS = {
+    ("protocol-core", "composicion"): k8_protocol_composicion,
+    ("protocol-core", "tests"): k8_protocol_tests,
+    ("exact-lattice-quantiles", "readme9"): k8_elq_readme9,
+}
+
+
 def auditar_externos(raices: dict[str, Path],
                      pines: dict[str, dict] | None = None) -> dict:
     """Mide el corpus externo en los commits declarados, sin checkout."""
     pines = pines or PINES_K8_EXTERNOS
     reg = Registro()
     docs: dict[tuple[str, str], dict] = {}
+    textos: dict[tuple[str, str], str] = {}
     leidos: dict[str, str] = {}
     for nombre in sorted(pines):
         pin = pines[nombre]
@@ -3257,6 +3478,15 @@ def auditar_externos(raices: dict[str, Path],
                 continue
             docs[(nombre, clave)] = doc
             leidos[f"{nombre}/{clave}"] = _sha256(_canon(doc))
+        for clave in sorted(pin.get("textos", {})):
+            rel = pin["textos"][clave]
+            texto, err = _git_mostrar_texto(Path(raiz), pin["commit"], rel)
+            if texto is None:
+                reg.no_medido(f"K8.{nombre}.{clave}", "externo", "K8",
+                              "lectura", f"{nombre}/{clave}", err or "ilegible")
+                continue
+            textos[(nombre, clave)] = texto
+            leidos[f"{nombre}/{clave}"] = _sha256(texto.encode("utf-8"))
 
     elq = {clave: doc for (nombre, clave), doc in docs.items()
            if nombre == "exact-lattice-quantiles"}
@@ -3277,6 +3507,15 @@ def auditar_externos(raices: dict[str, Path],
             k8_scb_maestro(reg, rel, doc, elq)
         elif nombre == "protocol-core" and clave == "recibo":
             k8_protocol_nodal(reg, rel, doc)
+
+    for (nombre, clave), texto in sorted(textos.items()):
+        rel = f"{nombre}/{clave}"
+        ley = K8_TEXTOS.get((nombre, clave))
+        if ley is None:
+            reg.no_medido(f"K8.{rel}.leyes", "externo", "K8", "lectura", rel,
+                          "artefacto de texto sin leyes declaradas")
+            continue
+        ley(reg, rel, texto)
 
     if fm:
         k8_fm_h14(reg, fm, pines.get("formalizacion-monotile", {}).get("esperado"))
@@ -4418,9 +4657,11 @@ def _fixture_k8(mutacion: str | None = None):
     }
 
 
-def _sembrar_k8(base: Path, docs: dict[str, dict[str, dict]]):
+def _sembrar_k8(base: Path, docs: dict[str, dict[str, dict]],
+                textos: dict[str, dict[str, str]] | None = None):
     raices: dict[str, Path] = {}
     pines: dict[str, dict] = {}
+    textos = textos or {}
     esperado = docs.pop("_esperado", {})
     for nombre, archivos in sorted(docs.items()):
         raiz = base / nombre
@@ -4428,13 +4669,17 @@ def _sembrar_k8(base: Path, docs: dict[str, dict[str, dict]]):
         for clave, doc in sorted(archivos.items()):
             (raiz / f"{clave}.json").write_text(
                 json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        for clave, texto in sorted(textos.get(nombre, {}).items()):
+            (raiz / f"{clave}.txt").write_text(texto, encoding="utf-8")
         _git_init(raiz)
         commit = subprocess.run(
             ["git", "-C", str(raiz), "rev-parse", "HEAD"],
             capture_output=True, text=True).stdout.strip()
         raices[nombre] = raiz
         pines[nombre] = {"commit": commit,
-                         "artefactos": {c: f"{c}.json" for c in archivos}}
+                         "artefactos": {c: f"{c}.json" for c in archivos},
+                         "textos": {c: f"{c}.txt"
+                                    for c in textos.get(nombre, {})}}
     for nombre, extra in esperado.items():
         pines[nombre]["esperado"] = extra
     return raices, pines
@@ -4913,10 +5158,32 @@ _MUTACIONES_EXTERNAS = (
 )
 
 
+# Los artefactos de texto se mutan sobre una aguja literal unica; el primer
+# digito de la aguja cambia y la ley que la ata debe divergir.
+_MUTACIONES_EXTERNAS_TEXTO = (
+    ("protocol-core", "composicion", "`100` entran, `120` salen"),
+    ("protocol-core", "tests", "entra 5+5+10 = 20 y sale 15"),
+    ("exact-lattice-quantiles", "readme9",
+     "`escasez_semigrupo` | 548 | 18,190"),
+    ("exact-lattice-quantiles", "readme9",
+     "`minimo_peor_caso` | 541 | 17,920"),
+    ("exact-lattice-quantiles", "readme9", "(76 > 72)"),
+)
+
+
 def _mutar_digito_texto(texto: str) -> str:
     for i, c in enumerate(texto):
         if c.isdigit():
             return texto[:i] + ("0" if c != "0" else "1") + texto[i + 1:]
+    return texto
+
+
+def _mutar_aguja(texto: str, aguja: str) -> str:
+    """Muta el primer digito de la primera aparicion de `aguja`."""
+    i = texto.index(aguja)
+    for j, c in enumerate(aguja):
+        if c.isdigit():
+            return texto[:i + j] + ("0" if c != "0" else "1") + texto[i + j + 1:]
     return texto
 
 
@@ -4934,6 +5201,7 @@ def canario_externos(raices: dict[str, Path],
 
     pines = pines or PINES_K8_EXTERNOS
     docs: dict[str, dict[str, dict]] = {}
+    textos: dict[str, dict[str, str]] = {}
     for nombre in sorted(pines):
         raiz = raices.get(nombre)
         if raiz is None or not Path(raiz).is_dir():
@@ -4948,18 +5216,43 @@ def canario_externos(raices: dict[str, Path],
                       f"{err or 'ilegible'}", file=sys.stderr)
                 return 3
             docs.setdefault(nombre, {})[clave] = doc
+        for clave, rel in sorted(pines[nombre].get("textos", {}).items()):
+            texto, err = _git_mostrar_texto(Path(raiz),
+                                            pines[nombre]["commit"], rel)
+            if texto is None:
+                print(f"CANARIO EXTERNO FALLO · {nombre}/{clave}: "
+                      f"{err or 'ilegible'}", file=sys.stderr)
+                return 3
+            textos.setdefault(nombre, {})[clave] = texto
 
     mutaciones = [m for m in _MUTACIONES_EXTERNAS if m[0] in docs
                   and m[1] in docs[m[0]]]
+    mutaciones_txt = [m for m in _MUTACIONES_EXTERNAS_TEXTO
+                      if m[0] in textos and m[1] in textos[m[0]]]
     resultados: list[tuple[str, str, str, dict]] = []
     with tempfile.TemporaryDirectory(prefix="k-canario-ext-") as tmp:
         plantilla = Path(tmp) / "plantilla"
         raices_seed, pines_seed = _sembrar_k8(
-            plantilla, json.loads(json.dumps(docs)))
+            plantilla, json.loads(json.dumps(docs)),
+            json.loads(json.dumps(textos)))
         for nombre, extra in pines.items():
             if "esperado" in extra:
                 pines_seed[nombre]["esperado"] = extra["esperado"]
         integro = auditar_externos(raices_seed, pines_seed)
+
+        def commit_y_pines(destino: Path) -> dict:
+            for args in (["add", "-A"], ["-c", "user.email=t@t",
+                                         "-c", "user.name=t",
+                                         "commit", "-qm", "mutacion"]):
+                subprocess.run(["git", "-C", str(destino), *args],
+                               capture_output=True)
+            return {n: {"commit": subprocess.run(
+                ["git", "-C", str(destino / n), "rev-parse", "HEAD"],
+                capture_output=True, text=True).stdout.strip(),
+                "artefactos": p["artefactos"],
+                "textos": p.get("textos", {}),
+                **({"esperado": p["esperado"]} if "esperado" in p else {})}
+                for n, p in pines_seed.items()}
 
         for i, (nombre, clave, camino) in enumerate(mutaciones):
             destino = Path(tmp) / f"mut-{i}"
@@ -4975,18 +5268,24 @@ def canario_externos(raices: dict[str, Path],
                 viejo[camino[-1]] = _mutar_entero(viejo[camino[-1]])
             archivo.write_text(json.dumps(doc, ensure_ascii=False),
                                encoding="utf-8")
-            for args in (["add", "-A"], ["-c", "user.email=t@t",
-                                         "-c", "user.name=t",
-                                         "commit", "-qm", "mutacion"]):
-                subprocess.run(["git", "-C", str(destino / nombre), *args],
-                               capture_output=True)
-            pines_caso = {n: {"commit": subprocess.run(
-                ["git", "-C", str(destino / n), "rev-parse", "HEAD"],
-                capture_output=True, text=True).stdout.strip(),
-                "artefactos": p["artefactos"],
-                **({"esperado": p["esperado"]} if "esperado" in p else {})}
-                for n, p in pines_seed.items()}
+            pines_caso = commit_y_pines(destino / nombre)
             resultados.append((nombre, clave, ".".join(camino),
+                               auditar_externos(
+                                   {n: destino / n for n in pines_seed},
+                                   pines_caso)))
+
+        for j, (nombre, clave, aguja) in enumerate(mutaciones_txt):
+            destino = Path(tmp) / f"mut-txt-{j}"
+            shutil.copytree(plantilla, destino)
+            archivo = destino / nombre / f"{clave}.txt"
+            texto = archivo.read_text(encoding="utf-8")
+            if texto.count(aguja) != 1:
+                print(f"CANARIO EXTERNO FALLO · aguja no unica en "
+                      f"{nombre}/{clave}: {aguja}", file=sys.stderr)
+                return 3
+            archivo.write_text(_mutar_aguja(texto, aguja), encoding="utf-8")
+            pines_caso = commit_y_pines(destino / nombre)
+            resultados.append((nombre, clave, f"texto:{aguja}",
                                auditar_externos(
                                    {n: destino / n for n in pines_seed},
                                    pines_caso)))
@@ -5003,8 +5302,9 @@ def canario_externos(raices: dict[str, Path],
             ok = False
         print(f"CANARIO EXTERNO · {nombre}/{clave} mutado rc={r['rc']} "
               f"div={k8c['divergentes']} mutacion={camino}")
+    total = len(mutaciones) + len(mutaciones_txt)
     print(f"CANARIO {'OK' if ok else 'FALLO'} · limpio=0 "
-          f"mutados=1 exigidos · {len(resultados)}/{len(mutaciones)} casos")
+          f"mutados=1 exigidos · {len(resultados)}/{total} casos")
     return 0 if ok else 1
 
 

@@ -471,6 +471,52 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             f"con `{su['testigo_segundo_orden']['i']}` y "
             f"`{su['testigo_segundo_orden']['j']}`",
         ]
+    nb = ak.get("nucleolo") or {}
+    eb = ak.get("epsilon_least_core") or {}
+    kb = ak.get("kohlberg") or {}
+    db = ak.get("divergencia_shapley_nucleolo") or {}
+    if nb:
+        lineas += [
+            "",
+            "### Nucleolo del juego de déficit",
+            "",
+            "El nucleolo `ν` es el centro lexicográfico de los excesos: minimiza",
+            "primero el exceso de la coalición peor tratada, luego el de la",
+            "segunda, y así hasta quedar fijado (peeling de Maschler–Peleg).",
+            "`ε*` es el mínimo del exceso máximo; `ε* ≤ 0` equivale a núcleo no",
+            "vacío y entonces `ν` pertenece al núcleo.",
+            "",
+        ]
+        if eb:
+            lineas.append(f"- ε* (least core): {eb['texto']}")
+        lineas += [
+            f"- suma: {nb['suma']['texto']} = ΔG unión "
+            f"({nb['delta_g_union']}) · "
+            f"{'cierra' if nb.get('cierra') else 'NO cierra'}",
+            f"- rondas de peeling: {nb.get('rondas')}",
+            "",
+            "| clase | ν_i |",
+            "| --- | ---: |",
+        ]
+        lineas += [f"| `{v['clase']}` | {v['texto']} |"
+                   for v in nb["valores"]]
+        for niv in nb.get("niveles", []):
+            coal = " · ".join(
+                "`" + "+".join(c) + "`" for c in niv["coaliciones"]) or "∅"
+            lineas.append(f"- nivel {niv['nivel']['texto']}: {coal}")
+        if kb:
+            lineas += [
+                "",
+                f"- Kohlberg: "
+                f"{'verificado' if kb.get('verificado') else 'NO verificado'} "
+                f"en {kb.get('medidos')} niveles de exceso",
+            ]
+        if db:
+            lineas += [
+                f"- divergencia con Shapley ‖φ−ν‖₁: "
+                f"{db['l1']['texto']} "
+                f"({'no negativa' if db.get('no_negativa') else 'negativa'})",
+            ]
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -1244,7 +1290,15 @@ def _self_test() -> int:
                       and isinstance(ak.get("nucleo", {})
                                      .get("pertenece"), bool)
                       and ak.get("submodularidad", {})
-                      .get("equivalencia_segundo_orden") is True,
+                      .get("equivalencia_segundo_orden") is True
+                      and ak.get("nucleolo", {}).get("metodo")
+                      == "nucleolo-peeling-v1"
+                      and ak.get("nucleolo", {}).get("cierra") is True
+                      and isinstance(ak.get("epsilon_least_core", {})
+                                     .get("texto"), str)
+                      and ak.get("kohlberg", {}).get("verificado") is True
+                      and ak.get("divergencia_shapley_nucleolo", {})
+                      .get("no_negativa") is True,
                       f"rc={corrida_k.returncode} "
                       f"pares={len(ak.get('pares', []))} "
                       f"kappa_total={ak.get('kappa_total')} "
@@ -1284,6 +1338,20 @@ def _self_test() -> int:
         casos.append(("cliente_k_submodular",
                       _resellar(doc_s, raiz / "cliente-k-submodular") == 3,
                       "defecto incoherente -> rc 3"))
+        doc_n = _copy.deepcopy(res_k["rec"])
+        fila = doc_n["acoplamiento_k"]["nucleolo"]["valores"][1]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_nucleolo",
+                      _resellar(doc_n, raiz / "cliente-k-nucleolo") == 3,
+                      "nu_i incoherente -> rc 3"))
+        doc_e = _copy.deepcopy(res_k["rec"])
+        ee = doc_e["acoplamiento_k"]["epsilon_least_core"]
+        ee["num"] += ee["den"]
+        ee["texto"] = f"{ee['num']}/{ee['den']}"
+        casos.append(("cliente_k_epsilon",
+                      _resellar(doc_e, raiz / "cliente-k-epsilon") == 3,
+                      "epsilon* incoherente -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

@@ -669,6 +669,380 @@ def defecto_submodularidad(deltas: dict[tuple[str, ...], int],
     }
 
 
+# --------------------------------------------------------------------------
+# H24_1 · nucleolo ν, least core ε* y criterio de Kohlberg
+# --------------------------------------------------------------------------
+
+CRITERIO_NUCLEOLO = (
+    "nu = centro lexicografico de los excesos e_x(S)=x(S)-c(S); "
+    "peeling de Maschler-Peleg sobre el least core; "
+    "epsilon* = min_x max_{S<N} e_x(S) por dual de colecciones balanceadas")
+
+_CACHE_INVERSAS: dict[tuple, tuple | None] = {}
+_CACHE_MINIMAS: dict[tuple[str, ...], tuple] = {}
+
+
+def _inversa_exacta(A: list[list[int]]):
+    """Inversa exacta de una matriz cuadrada entera, o `None` si es singular.
+
+    Gauss-Jordan con `Fraction`; el resultado se cachea por la matriz, de modo
+    que las miles de resoluciones de un mismo sistema solo pagan una inversión.
+    """
+    n = len(A)
+    m = [list(map(Fraction, fila)) + [Fraction(1 if i == j else 0)
+                                     for j in range(n)]
+         for i, fila in enumerate(A)]
+    for col in range(n):
+        piv = None
+        for i in range(col, n):
+            if m[i][col] != 0:
+                piv = i
+                break
+        if piv is None:
+            return None
+        m[col], m[piv] = m[piv], m[col]
+        pv = m[col][col]
+        m[col] = [v / pv for v in m[col]]
+        for i in range(n):
+            if i != col and m[i][col] != 0:
+                f = m[i][col]
+                m[i] = [a - f * b for a, b in zip(m[i], m[col])]
+    return tuple(tuple(m[i][n + j] for j in range(n)) for i in range(n))
+
+
+def _sistema_exacto(A: list[list[int]], b: list) -> list[Fraction] | None:
+    """Resuelve `A x = b` con la inversa exacta cacheada; `None` si singular."""
+    clave = tuple(tuple(fila) for fila in A)
+    if clave not in _CACHE_INVERSAS:
+        _CACHE_INVERSAS[clave] = _inversa_exacta(A)
+    inv = _CACHE_INVERSAS[clave]
+    if inv is None:
+        return None
+    n = len(b)
+    return [sum((inv[i][j] * b[j] for j in range(n)), Fraction(0))
+            for i in range(n)]
+
+
+def _sistema_unico(A: list[list[int]], b: list[int]) -> list[Fraction] | None:
+    """Solución única exacta de un sistema rectangular coherente, o `None`."""
+    filas = len(A)
+    cols = len(A[0])
+    m = [list(map(Fraction, fila)) + [Fraction(v)]
+         for fila, v in zip(A, b)]
+    r = 0
+    pivotes = []
+    for col in range(cols):
+        piv = None
+        for i in range(r, filas):
+            if m[i][col] != 0:
+                piv = i
+                break
+        if piv is None:
+            continue
+        m[r], m[piv] = m[piv], m[r]
+        pv = m[r][col]
+        m[r] = [v / pv for v in m[r]]
+        for i in range(filas):
+            if i != r and m[i][col] != 0:
+                f = m[i][col]
+                m[i] = [a - f * c for a, c in zip(m[i], m[r])]
+        pivotes.append(col)
+        r += 1
+    for i in range(r, filas):
+        if all(m[i][j] == 0 for j in range(cols)) and m[i][cols] != 0:
+            return None
+    if r != cols:
+        return None
+    sol = [Fraction(0)] * cols
+    for i, col in enumerate(pivotes):
+        sol[col] = m[i][cols]
+    return sol
+
+
+def _colecciones_minimas(clases: tuple[str, ...]) -> tuple:
+    """Colecciones balanceadas minimales, con pesos que suman uno.
+
+    Se enumeran los soportes de tamaño `≤ n` porque todo vértice del politopo
+    dual —`Σ λ_S 1_S = μ·1`, `Σ λ_S = 1`— tiene a lo sumo `n` coordenadas no
+    nulas. Se conservan solo los soportes que no contienen otro soporte
+    balanceado; el testigo `{N}` también se conserva y se descarta al calcular
+    `ε*`, que solo mira coaliciones propias.
+    """
+    clave = tuple(sorted(clases))
+    if clave in _CACHE_MINIMAS:
+        return _CACHE_MINIMAS[clave]
+    n = len(clave)
+    pot = _subconjuntos(clave)
+    salida = []
+    for k in range(1, n + 1):
+        from itertools import combinations
+        for sup in combinations(pot, k):
+            A = [[1 if c in s else 0 for s in sup] for c in clave]
+            sol = _sistema_unico(A, [1] * n)
+            if sol is None or not all(v > 0 for v in sol):
+                continue
+            total = sum(sol, Fraction(0))
+            salida.append(tuple((s, v / total) for s, v in zip(sup, sol)))
+    soportes = [frozenset(s for s, _ in b) for b in salida]
+    keep = [b for i, b in enumerate(salida)
+            if not any(i != j and soportes[j] < soportes[i]
+                       for j in range(len(salida)))]
+    _CACHE_MINIMAS[clave] = tuple(keep)
+    return _CACHE_MINIMAS[clave]
+
+
+def epsilon_least_core(deltas: dict[tuple[str, ...], int],
+                       clases: tuple[str, ...] = CLASES_K) -> Fraction:
+    """`ε* = min_x max_{S ⊊ N} [x(S) − c(S)]`, exacto por dual.
+
+    El dual recorre las colecciones balanceadas de coaliciones propias:
+    `ε* = max_λ [μ·c(N) − Σ λ_S c(S)]`, con `μ` la cobertura común. `ε* ≤ 0`
+    equivale a núcleo no vacío y el nucleolo siempre pertenece al núcleo cuando
+    `ε* ≤ 0`.
+    """
+    clases = tuple(sorted(clases))
+    if len(clases) < 2:
+        raise ValueError("epsilon_least_core requiere al menos dos clases")
+    g = _g(deltas)
+    total = frozenset({clases})
+    mejor: Fraction | None = None
+    for b in _colecciones_minimas(clases):
+        if frozenset(s for s, _ in b) == total:
+            continue
+        lam = sum((w for s, w in b if clases[0] in s), Fraction(0))
+        obj = lam * g(clases) - sum((w * g(s) for s, w in b), Fraction(0))
+        if mejor is None or obj > mejor:
+            mejor = obj
+    if mejor is None:
+        raise ValueError("epsilon_least_core sin colecciones propias")
+    return mejor
+
+
+def _indices_clases(clases: tuple[str, ...]) -> dict[tuple[str, ...], tuple[int, ...]]:
+    return {s: tuple(i for i, c in enumerate(clases) if c in s)
+            for s in _subconjuntos(clases)}
+
+
+def _fila_sub(sub: tuple[str, ...],
+              indices: dict[tuple[str, ...], tuple[int, ...]],
+              n: int) -> list[int]:
+    fila = [0] * n
+    for i in indices[sub]:
+        fila[i] = 1
+    return fila
+
+
+def _exceso_nu(x: list[Fraction],
+               indices: dict[tuple[str, ...], tuple[int, ...]],
+               g, sub: tuple[str, ...]) -> Fraction:
+    return sum((x[i] for i in indices[sub]), Fraction(0)) - g(sub)
+
+
+def _peeling_nucleolo(deltas: dict[tuple[str, ...], int],
+                      clases: tuple[str, ...]) -> tuple[list[Fraction], list]:
+    """Nucleolo por peeling lexicográfico del least core (Maschler–Peleg)."""
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (2 <= n <= 5):
+        raise ValueError("nucleolo requiere entre dos y cinco clases")
+    pot = _subconjuntos(clases)
+    indices = _indices_clases(clases)
+    g = _g(deltas)
+    fijas: list[tuple[tuple[str, ...], Fraction]] = []
+    congeladas: set[tuple[str, ...]] = set()
+    niveles: list[tuple[Fraction, tuple]] = []
+    x: list[Fraction] | None = None
+    for _ronda in range(2 * n + 4):
+        R = [s for s in pot if s != clases and s not in congeladas]
+        f = len(fijas)
+        if not niveles:
+            eps = epsilon_least_core(deltas, clases)
+        else:
+            d = n - f
+            mejor = None
+            from itertools import combinations
+            for combo in combinations(R, d):
+                A = [[1] * n + [0]]
+                bvec = [g(clases)]
+                for s, e in fijas:
+                    A.append(_fila_sub(s, indices, n) + [0])
+                    bvec.append(g(s) + e)
+                for s in combo:
+                    A.append(_fila_sub(s, indices, n) + [-1])
+                    bvec.append(g(s))
+                sol = _sistema_exacto(A, bvec)
+                if sol is None:
+                    continue
+                xx, ee = sol[:n], sol[n]
+                if all(_exceso_nu(xx, indices, g, s) <= ee for s in R):
+                    if mejor is None or ee < mejor[1]:
+                        mejor = (xx, ee)
+            if mejor is None:
+                raise ValueError("nucleolo: sin nivel factible")
+            eps = mejor[1]
+        m = n - 1 - f
+        from itertools import combinations
+        verts: list[list[Fraction]] = []
+        if m == 0:
+            A = [[1] * n]
+            bvec = [g(clases)]
+            for s, e in fijas:
+                A.append(_fila_sub(s, indices, n))
+                bvec.append(g(s) + e)
+            sol = _sistema_exacto(A, bvec)
+            if sol is not None:
+                verts.append(sol)
+        else:
+            for combo in combinations(R, m):
+                A = [[1] * n]
+                bvec = [g(clases)]
+                for s, e in fijas:
+                    A.append(_fila_sub(s, indices, n))
+                    bvec.append(g(s) + e)
+                for s in combo:
+                    A.append(_fila_sub(s, indices, n))
+                    bvec.append(g(s) + eps)
+                sol = _sistema_exacto(A, bvec)
+                if sol is None:
+                    continue
+                if all(_exceso_nu(sol, indices, g, s) <= eps for s in R):
+                    verts.append(sol)
+        if not verts:
+            raise ValueError("nucleolo: least core sin vertices")
+        E = tuple(s for s in R
+                  if all(_exceso_nu(v, indices, g, s) == eps for v in verts))
+        x = verts[0]
+        A = [[1] * n]
+        for s, _e in fijas:
+            A.append(_fila_sub(s, indices, n))
+        rango = _rango_entero(A)
+        for s in E:
+            fila = _fila_sub(s, indices, n)
+            r2 = _rango_entero(A + [fila])
+            if r2 > rango:
+                fijas.append((s, eps))
+                A.append(fila)
+                rango = r2
+        congeladas.update(E)
+        niveles.append((eps, E))
+        if len(fijas) >= n - 1 or not R:
+            break
+    if x is None:
+        raise ValueError("nucleolo: sin solucion")
+    return x, niveles
+
+
+def _rango_entero(A: list[list[int]]) -> int:
+    """Rango exacto de una matriz entera, con eliminación en `Fraction`."""
+    m = [list(map(Fraction, fila)) for fila in A]
+    filas = len(m)
+    cols = len(m[0]) if m else 0
+    r = 0
+    for col in range(cols):
+        piv = None
+        for i in range(r, filas):
+            if m[i][col] != 0:
+                piv = i
+                break
+        if piv is None:
+            continue
+        m[r], m[piv] = m[piv], m[r]
+        pv = m[r][col]
+        m[r] = [v / pv for v in m[r]]
+        for i in range(filas):
+            if i != r and m[i][col] != 0:
+                f = m[i][col]
+                m[i] = [a - f * b for a, b in zip(m[i], m[r])]
+        r += 1
+    return r
+
+
+def _bloque_nucleolo(x: list[Fraction], niveles: list,
+                     clases: tuple[str, ...], delta_union: int) -> dict:
+    suma = sum(x, Fraction(0))
+    return {
+        "metodo": "nucleolo-peeling-v1",
+        "clases": list(clases),
+        "criterio": CRITERIO_NUCLEOLO,
+        "valores": [{"clase": c, **_racional(x[i])}
+                    for i, c in enumerate(clases)],
+        "suma": _racional(suma),
+        "delta_g_union": delta_union,
+        "cierra": suma == delta_union,
+        "rondas": len(niveles),
+        "niveles": [{"nivel": _racional(eps),
+                     "coaliciones": [list(s) for s in E]}
+                    for eps, E in niveles],
+    }
+
+
+def nucleolo(deltas: dict[tuple[str, ...], int],
+             clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Nucleolo del juego de déficit, en aritmética racional exacta."""
+    clases = tuple(sorted(clases))
+    x, niveles = _peeling_nucleolo(deltas, clases)
+    return _bloque_nucleolo(x, niveles, clases, _g(deltas)(clases))
+
+
+def kohlberg_verificado(deltas: dict[tuple[str, ...], int],
+                        x: list[Fraction],
+                        clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Comprueba el criterio de Kohlberg para el vector `x` declarado.
+
+    Para cada nivel de exceso `ε`, el conjunto `D(ε) = {S : e_x(S) ≥ ε}` debe
+    contener una colección balanceada. Se recorre de mayor a menor y se publica
+    el testigo exacto; `verificado` exige que todos los niveles lo tengan.
+    """
+    clases = tuple(sorted(clases))
+    indices = _indices_clases(clases)
+    g = _g(deltas)
+    pot = _subconjuntos(clases)
+    excesos = {s: _exceso_nu(x, indices, g, s) for s in pot}
+    minimas = _colecciones_minimas(clases)
+    registro = []
+    for eps in sorted(set(excesos.values()), reverse=True):
+        D = {s for s in pot if excesos[s] >= eps}
+        testigo = None
+        for b in minimas:
+            if all(s in D for s, _w in b):
+                testigo = b
+                break
+        registro.append({
+            "nivel": _racional(eps),
+            "coaliciones": len(D),
+            "balanceada": testigo is not None,
+            "coleccion": [] if testigo is None else [
+                {"subconjunto": list(s), "peso": _racional(w)}
+                for s, w in testigo],
+        })
+    return {
+        "criterio": ("D(eps) = {S : e_x(S) >= eps} contiene una coleccion "
+                     "balanceada para todo nivel de exceso"),
+        "niveles": registro,
+        "medidos": len(registro),
+        "verificado": all(n["balanceada"] for n in registro),
+    }
+
+
+def divergencia_shapley_nucleolo(phi: dict[str, Fraction],
+                                 x: list[Fraction],
+                                 clases: tuple[str, ...] = CLASES_K) -> dict:
+    """`||φ − ν||₁`, que es un racional no negativo por construcción."""
+    clases = tuple(sorted(clases))
+    partes = []
+    total = Fraction(0)
+    for i, c in enumerate(clases):
+        d = abs(phi[c] - x[i])
+        total += d
+        partes.append({"clase": c, "valor": _racional(d)})
+    return {
+        "criterio": "l1 = suma_i |phi_i - nu_i|; l1 >= 0 siempre",
+        "por_clase": partes,
+        "l1": _racional(total),
+        "no_negativa": total >= 0,
+    }
+
+
 def _medir_parte(raiz: Path, clases: tuple[str, ...], clasificador) -> tuple[int, int]:
     """Materializa las clases pedidas y devuelve `(ficheros, ΔG)`."""
     import shutil
@@ -729,7 +1103,7 @@ def acoplamiento_k(raiz: Path, union: dict,
     kappa_total = sum(v for s, v in mobius.items() if len(s) >= 2)
     suma = sum(mobius.values())
     phi = _shapley_diferencias(deltas, clases)
-    return {
+    bloque = {
         "clases": list(clases),
         "criterio": CRITERIO_K,
         "ficheros": {"+".join(s): n for s, n in sorted(ficheros.items())},
@@ -753,6 +1127,17 @@ def acoplamiento_k(raiz: Path, union: dict,
             "cierra": suma == delta_union,
         },
     }
+    if len(clases) <= 5:
+        # H24_2 · el nucleolo y el least core viajan con el mismo recibo.
+        x_nu, niveles = _peeling_nucleolo(deltas, clases)
+        bloque["nucleolo"] = _bloque_nucleolo(x_nu, niveles, clases,
+                                             delta_union)
+        bloque["epsilon_least_core"] = _racional(
+            epsilon_least_core(deltas, clases))
+        bloque["kohlberg"] = kohlberg_verificado(deltas, x_nu, clases)
+        bloque["divergencia_shapley_nucleolo"] = (
+            divergencia_shapley_nucleolo(phi, x_nu, clases))
+    return bloque
 
 
 def _hallazgos(d: dict, a: dict, k: dict, aplica: dict[str, bool]) -> list[str]:
@@ -1538,6 +1923,104 @@ def _self_test() -> int:
                       f"phi={[v['texto'] for v in rk['valores']]} "
                       f"nucleo={kk['nucleo']['pertenece']} "
                       f"delta={kk['submodularidad']['defecto']}", None))
+
+        # H24_1 · nucleolo del juego de unanimidad: ν reparte a tercios y el
+        # least core queda por debajo del núcleo (ε* = -1/3). Kohlberg debe
+        # cerrar en todos los niveles y la divergencia con φ es cero.
+        x_u, niv_u = _peeling_nucleolo(unan, ("a", "b", "c"))
+        eps_u = epsilon_least_core(unan, ("a", "b", "c"))
+        kol_u = kohlberg_verificado(unan, x_u, ("a", "b", "c"))
+        div_u = divergencia_shapley_nucleolo(phi_u, x_u, ("a", "b", "c"))
+        ok_nu_u = (x_u == [Fraction(1, 3)] * 3
+                   and eps_u == Fraction(-1, 3)
+                   and kol_u["verificado"]
+                   and div_u["l1"]["texto"] == "0/1"
+                   and div_u["no_negativa"])
+        casos.append(("nucleolo_unanimidad", ok_nu_u,
+                      f"nu={[v['texto'] for v in _bloque_nucleolo(x_u, niv_u, ('a','b','c'), 1)['valores']]} "
+                      f"eps={_racional(eps_u)['texto']} "
+                      f"kohlberg={kol_u['verificado']}", None))
+
+        # H24_1 · sinergia pura sin núcleo: ν = (5/2, 5/2), ε* = 5/2 > 0.
+        x_s, niv_s = _peeling_nucleolo(sin2, ("a", "b"))
+        eps_s = epsilon_least_core(sin2, ("a", "b"))
+        kol_s = kohlberg_verificado(sin2, x_s, ("a", "b"))
+        ok_nu_s = (x_s == [Fraction(5, 2), Fraction(5, 2)]
+                   and eps_s == Fraction(5, 2)
+                   and kol_s["verificado"])
+        casos.append(("nucleolo_sinergia", ok_nu_s,
+                      f"nu={[v['texto'] for v in _bloque_nucleolo(x_s, niv_s, ('a','b'), 5)['valores']]} "
+                      f"eps={_racional(eps_s)['texto']}", None))
+
+        # H24_1 · barrido determinista de 120 juegos (mismo LCG que H23). Se
+        # exige: ν eficiente, ε* igual al máximo exceso propio de ν, Kohlberg
+        # verificado, y ε* <= 0 ⇔ ν en el núcleo (cero excesos positivos).
+        estado24 = 20261203
+        fallos24 = []
+        rondas24 = 0
+        for familia in ("libre", "submodular"):
+            for _ in range(60):
+                juego = {sub: 0 for n in range(1, 5)
+                         for sub in _comb_s(("a", "b", "c", "d"), n)}
+                if familia == "libre":
+                    for sub in juego:
+                        estado24 = (1103515245 * estado24 + 12345) % (2 ** 31)
+                        juego[sub] = estado24 % 9
+                else:
+                    base = {}
+                    for c in ("a", "b", "c", "d"):
+                        estado24 = (1103515245 * estado24 + 12345) % (2 ** 31)
+                        base[c] = estado24 % 5
+                    pares_neg = {}
+                    for i, j in _comb_s(("a", "b", "c", "d"), 2):
+                        estado24 = (1103515245 * estado24 + 12345) % (2 ** 31)
+                        pares_neg[(i, j)] = -(estado24 % 4)
+                    for sub in juego:
+                        juego[sub] = (sum(base[c] for c in sub)
+                                      + sum(pares_neg[(i, j)]
+                                            for i, j in _comb_s(sub, 2)))
+                clases24 = ("a", "b", "c", "d")
+                x24, niv24 = _peeling_nucleolo(juego, clases24)
+                eps24 = epsilon_least_core(juego, clases24)
+                g24 = _g(juego)
+                idx24 = _indices_clases(clases24)
+                exc24 = {s: _exceso_nu(x24, idx24, g24, s)
+                         for s in _subconjuntos(clases24)}
+                mx24 = max(v for s, v in exc24.items() if s != clases24)
+                en_nucleo = all(v <= 0 for v in exc24.values())
+                kol24 = kohlberg_verificado(juego, x24, clases24)
+                phi24 = _shapley_diferencias(juego, clases24)
+                div24 = divergencia_shapley_nucleolo(phi24, x24, clases24)
+                l1 = sum((abs(phi24[c] - x24[i])
+                          for i, c in enumerate(clases24)), Fraction(0))
+                rondas24 = max(rondas24, len(niv24))
+                if not (sum(x24, Fraction(0)) == g24(clases24)
+                        and mx24 == eps24
+                        and kol24["verificado"]
+                        and (eps24 <= 0) == en_nucleo
+                        and (not en_nucleo or eps24 <= 0)
+                        and div24["l1"]["texto"] == _racional(l1)["texto"]
+                        and l1 >= 0):
+                    fallos24.append((familia, eps24, mx24))
+        casos.append(("nucleolo_barrido", not fallos24,
+                      f"juegos=120 fallos={len(fallos24)} "
+                      f"rondas_max={rondas24}", None))
+
+        # H24_1 · el bloque real publica ν, ε*, Kohlberg y la divergencia.
+        nb = kk.get("nucleolo") or {}
+        eb = kk.get("epsilon_least_core") or {}
+        kb = kk.get("kohlberg") or {}
+        db = kk.get("divergencia_shapley_nucleolo") or {}
+        ok_nu_k = (nb.get("metodo") == "nucleolo-peeling-v1"
+                   and nb.get("cierra") is True
+                   and len(nb.get("valores") or []) == 4
+                   and eb.get("texto") is not None
+                   and kb.get("verificado") is True
+                   and db.get("no_negativa") is True)
+        casos.append(("nucleolo_k4", ok_nu_k,
+                      f"nu={[v['texto'] for v in nb.get('valores') or []]} "
+                      f"eps={eb.get('texto')} "
+                      f"l1={db.get('l1', {}).get('texto')}", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
