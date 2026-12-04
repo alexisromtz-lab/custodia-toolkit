@@ -386,14 +386,15 @@ clientes y un SARIF:
 
 | cliente | commit | estado | digesto |
 |---|---|---|---|
-| `agent-browser` | `6323df571ffd` | `APTO` (rc 0) | `7ffdab2e74d3b904` |
-| `formalizacion-monotile` | `8d36465de411` | `APTO_CON_FRONTERA` (rc 0) | `faa71abc3291069b` |
-| `ace-step-ui` | `a1fdf91829ec` | `NO_APTO` (rc 1) | `5e0420b80e215942` |
+| `agent-browser` | `6323df571ffd` | `APTO` (rc 0) | `042895a0aa83e350` |
+| `formalizacion-monotile` | `8d36465de411` | `APTO_CON_FRONTERA` (rc 0) | `3b88589b6527becc` |
+| `ace-step-ui` | `a1fdf91829ec` | `NO_APTO` (rc 1) | `df2cf8aa6fa985b3` |
 
-Los paquetes se re-emitieron en el Acto 17 para que sus recibos lleven el bloque
-de superficie; los commits y veredictos son los mismos de la foto del Acto 16.
-`custodia.sarif` se re-emitió sobre la cartera de ocho sujetos: `45` resultados
-`D1`/`D2`/`D3` en `34 312` B (con los tres clientes tenía `23`). El paquete de
+Los paquetes se regeneraron en el Acto 21 con el bloque de acoplamiento y el
+desglose de brecha; los commits y veredictos son los mismos de la foto del Acto
+16. `custodia.sarif` se re-emitió sobre la cartera de ocho sujetos: `50` resultados
+`D1`/`D2`/`D3` (`11 error`, `39 warning`) en `37 801` B; con los tres clientes
+tenía `23`. El paquete de
 `formalizacion-monotile` se generó sobre una copia congelada del sujeto porque
 el original recibió escrituras ajenas durante la sesión; la ficha declara
 `commit`, `sucias` y `h16`, y no promete el futuro del repositorio.
@@ -816,6 +817,29 @@ canarios de un dígito —capacidad, estaciones, resumen de M9, discrepancias de
 maestro y sello— dan `RC 1` con `2`, `5`, `1`, `1` y `2` leyes divergentes; el
 self-test de conservación cierra `55/55`.
 
+**H21_2b · recibos heterogéneos y layout uniforme.** El mismo `--raiz` reconoce
+dos familias que no comparten el esquema `recibo-/1`: el recibo heterogéneo de
+`exact-lattice-quantiles` (`hash_scope`, `modelo.estaciones` y `cotas`) y el
+`b2b-layout-v1` de 77 fichas geométricas. Las leyes se derivan de los campos y
+no de un nombre fijo: agenda (`ciclo = servicio + transición`, citas, minutos),
+solicitud, cotas (`producto_divisible ≥ empaquetado_exacto ≥ miope`),
+asignación y ventanas (`pérdida` y `fracción`), cancelación (`congelado`,
+`reubicado`, `rescate`), exactitud entera y digesto canónico; para los barridos,
+los perfiles, los agregados `empaquetado`/`rescate`, el testigo y las
+discrepancias contra el oráculo exacto.
+
+| sujeto | pin | artefactos | leyes | resultado |
+|---|---|---|---:|---|
+| `exact-lattice-quantiles` | `7395faf56473` | `recibo_heterogeneo.json` + `barrido_heterogeneo.json` | 66 (`K8`) | `65` conformes, `0` divergentes, `1` no aplica, `RC 0` |
+| `formalizacion-monotile` | `3293291abc59` | `RECIBO_H12_77_Z12.json` + `LAYOUT_H12_77_Z12.json` | 6 (`K8`) + 14 (`K6`) | `RC 0` |
+
+La única `NO_APLICA` de ELQ es `K8.recibo_heterogeneo.json.discrepancias`: el
+recibo no las declara porque las mide el barrido. Los canarios re-sellados de un
+dígito dan `RC 1`: `asignacion.perdida 100 → 101` en ELQ (`1` crítica) y
+`vertices 1001 → 1002` en el layout de FM (`3` críticas: `K6.vertices`,
+`K8.vertices_aridad` y `K8.geometria.vertices`). El self-test barre las tres
+familias con `16` mutaciones por campo y cierra `55/55`.
+
 **H21_3 · arnés V2.** El subagente auditor sube de `steps: 12` a `steps: 20`,
 recibe permiso para los dos self-tests nuevos y para `--externos`, y acceso de
 solo lectura a las tres raíces `K8`. El contrato de cierre del proyecto vive en
@@ -836,8 +860,8 @@ habilitadas solo para lectura. No se editó ningún fichero sellado por
 `auditar_conservacion_certificados.py --self-test` `RC 0` (`55/55`),
 `recibo_unificado_custodia.py --self-test` `RC 0` (`13/13`) y
 `auditar_conservacion_certificados.py --externos` `RC 0` (52 leyes). El SARIF de
-la cartera se regeneró con 23 resultados (`6 error`, `17 warning`) y `0` rutas
-absolutas. `verify_all --handoff-check` sigue `RC 1` (`2/10`:
+la cartera se regeneró con 50 resultados (`11 error`, `39 warning`), 3 reglas y
+`0` rutas absolutas. `verify_all --handoff-check` sigue `RC 1` (`2/10`:
 `investigacion-espectral-fibracion` y `formalizacion-monotile`, con escrituras
 ajenas); es **bloqueo externo**, no se repina. `__pycache__ = 0`, temporales
 borrados y `git status` limpio tras el commit.
