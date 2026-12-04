@@ -1,0 +1,613 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "runs": [
+    {
+      "results": [
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/setup.sh"
+                },
+                "region": {
+                  "startLine": 70
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D1 SIN_OBJETO: migrate (script no declarado en package.json)"
+          },
+          "properties": {
+            "estado": "SIN_OBJETO",
+            "objetivo": "migrate"
+          },
+          "ruleId": "D1",
+          "ruleIndex": 0
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/server/scripts/format_sample.py"
+                },
+                "region": {
+                  "startLine": 15
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable ACESTEP_PATH leída en server/scripts/format_sample.py:15 (os.environ.get)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.environ.get",
+            "variable": "ACESTEP_PATH"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/server/scripts/get_limits.py"
+                },
+                "region": {
+                  "startLine": 6
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable ACESTEP_PATH leída en server/scripts/get_limits.py:6 (os.environ.get)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.environ.get",
+            "variable": "ACESTEP_PATH"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/server/scripts/simple_generate.py"
+                },
+                "region": {
+                  "startLine": 15
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable ACESTEP_PATH leída en server/scripts/simple_generate.py:15 (os.environ.get)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.environ.get",
+            "variable": "ACESTEP_PATH"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/server/src/config/index.ts"
+                },
+                "region": {
+                  "startLine": 40
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable DATASETS_DIR leída en server/src/config/index.ts:40 (process.env.N)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "process.env.N",
+            "variable": "DATASETS_DIR"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/server/src/config/index.ts"
+                },
+                "region": {
+                  "startLine": 41
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable DATASETS_UPLOADS_DIR leída en server/src/config/index.ts:41 (process.env.N)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "process.env.N",
+            "variable": "DATASETS_UPLOADS_DIR"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/server/src/routes/generate.ts"
+                },
+                "region": {
+                  "startLine": 601
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable ACESTEP_PATH leída en server/src/routes/generate.ts:601 (process.env.N)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "process.env.N",
+            "variable": "ACESTEP_PATH"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/server/src/routes/generate.ts"
+                },
+                "region": {
+                  "startLine": 708
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable ACESTEP_PATH leída en server/src/routes/generate.ts:708 (process.env.N)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "process.env.N",
+            "variable": "ACESTEP_PATH"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/server/src/routes/generate.ts"
+                },
+                "region": {
+                  "startLine": 839
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable ACESTEP_PATH leída en server/src/routes/generate.ts:839 (process.env.N)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "process.env.N",
+            "variable": "ACESTEP_PATH"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/server/src/routes/referenceTrack.ts"
+                },
+                "region": {
+                  "startLine": 42
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 CRITICA: variable WHISPER_CMD leída en server/src/routes/referenceTrack.ts:42 (process.env.N)"
+          },
+          "properties": {
+            "estado": "CRITICA",
+            "fuente": "process.env.N",
+            "variable": "WHISPER_CMD"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/server/src/routes/referenceTrack.ts"
+                },
+                "region": {
+                  "startLine": 43
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 CRITICA: variable WHISPER_PATH leída en server/src/routes/referenceTrack.ts:43 (process.env.N)"
+          },
+          "properties": {
+            "estado": "CRITICA",
+            "fuente": "process.env.N",
+            "variable": "WHISPER_PATH"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/server/src/routes/training.ts"
+                },
+                "region": {
+                  "startLine": 67
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable ACESTEP_PATH leída en server/src/routes/training.ts:67 (process.env.N)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "process.env.N",
+            "variable": "ACESTEP_PATH"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/server/src/services/acestep.ts"
+                },
+                "region": {
+                  "startLine": 33
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable ACESTEP_PATH leída en server/src/services/acestep.ts:33 (process.env.N)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "process.env.N",
+            "variable": "ACESTEP_PATH"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/server/src/services/acestep.ts"
+                },
+                "region": {
+                  "startLine": 44
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 CRITICA: variable PYTHON_PATH leída en server/src/services/acestep.ts:44 (process.env.N)"
+          },
+          "properties": {
+            "estado": "CRITICA",
+            "fuente": "process.env.N",
+            "variable": "PYTHON_PATH"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/server/src/services/acestep.ts"
+                },
+                "region": {
+                  "startLine": 45
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 CRITICA: variable PYTHON_PATH leída en server/src/services/acestep.ts:45 (process.env.N)"
+          },
+          "properties": {
+            "estado": "CRITICA",
+            "fuente": "process.env.N",
+            "variable": "PYTHON_PATH"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/services/geminiService.ts"
+                },
+                "region": {
+                  "startLine": 3
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable API_KEY leída en services/geminiService.ts:3 (process.env.N)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "process.env.N",
+            "variable": "API_KEY"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/vite.config.ts"
+                },
+                "region": {
+                  "startLine": 39
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable API_KEY leída en vite.config.ts:39 (process.env.N)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "process.env.N",
+            "variable": "API_KEY"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ace-step-ui/vite.config.ts"
+                },
+                "region": {
+                  "startLine": 40
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 CRITICA: variable GEMINI_API_KEY leída en vite.config.ts:40 (process.env.N)"
+          },
+          "properties": {
+            "estado": "CRITICA",
+            "fuente": "process.env.N",
+            "variable": "GEMINI_API_KEY"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "agent-browser/evals/context-footprint.ts"
+                },
+                "region": {
+                  "startLine": 23
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable AGENT_BROWSER_BIN leída en evals/context-footprint.ts:23 (process.env.N)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "process.env.N",
+            "variable": "AGENT_BROWSER_BIN"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "agent-browser/examples/environments/scripts/create-snapshot.ts"
+                },
+                "region": {
+                  "startLine": 22
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable VERCEL_OIDC_TOKEN leída en examples/environments/scripts/create-snapshot.ts:22 (process.env.N)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "process.env.N",
+            "variable": "VERCEL_OIDC_TOKEN"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "agent-browser/packages/dashboard/next.config.ts"
+                },
+                "region": {
+                  "startLine": 3
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable DAEMON_URL leída en packages/dashboard/next.config.ts:3 (process.env.N)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "process.env.N",
+            "variable": "DAEMON_URL"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "agent-browser/packages/dashboard/src/store/chat.ts"
+                },
+                "region": {
+                  "startLine": 8
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable NEXT_PUBLIC_DAEMON_URL leída en packages/dashboard/src/store/chat.ts:8 (process.env.N)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "process.env.N",
+            "variable": "NEXT_PUBLIC_DAEMON_URL"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "agent-browser/scripts/postinstall.js"
+                },
+                "region": {
+                  "startLine": 95
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable npm_config_user_agent leída en scripts/postinstall.js:95 (process.env.N)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "process.env.N",
+            "variable": "npm_config_user_agent"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        }
+      ],
+      "tool": {
+        "driver": {
+          "name": "custodia-audit",
+          "rules": [
+            {
+              "id": "D1",
+              "name": "deriva-declarativa-scripts",
+              "shortDescription": {
+                "text": "Comando declarado en script que no existe en el árbol o en package.json"
+              }
+            },
+            {
+              "id": "D2",
+              "name": "deriva-declarativa-entorno",
+              "shortDescription": {
+                "text": "Variable de entorno leída sin plantilla, reserva ni documentación"
+              }
+            },
+            {
+              "id": "D3",
+              "name": "deriva-declarativa-anclas",
+              "shortDescription": {
+                "text": "Línea declarada en manifiesto JSON que no coincide con el fuente citado"
+              }
+            }
+          ],
+          "semanticVersion": "16.0.0"
+        }
+      }
+    }
+  ],
+  "version": "2.1.0"
+}

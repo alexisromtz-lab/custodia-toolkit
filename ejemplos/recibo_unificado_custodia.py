@@ -179,6 +179,11 @@ def medir(raiz: Path, odbs: list[Path]) -> dict:
 
     rc = 1 if criticos else (2 if no_medidos else 0)
     dictamen = {0: "APTO", 1: "NO_APTO", 2: "INDETERMINADO"}[rc]
+    frontera_a = a["axiomas"].get("frontera") or atestacion._frontera_vacia()
+    if rc == 0 and aplica["A"] and frontera_a.get("estado") == "declarada":
+        # Deuda axiomática declarada y sellada por el propio sujeto: no es un
+        # verde intacto, pero tampoco una divergencia. Se nombra.
+        dictamen = "APTO_CON_FRONTERA"
 
     aristas = {}
     for nombre, rc_arista, c_, n_ in (("D", d["rc"], d["criticos"], d["no_medidos"]),
@@ -193,6 +198,8 @@ def medir(raiz: Path, odbs: list[Path]) -> dict:
             "no_medidos": n_ if aplica[nombre] else 0,
             "digesto": digestos[nombre],
         }
+    aristas["A"]["frontera"] = (frontera_a if aplica["A"]
+                                else {"estado": "no_aplica"})
 
     return {
         "raiz": str(raiz),
@@ -216,7 +223,8 @@ def medir(raiz: Path, odbs: list[Path]) -> dict:
 
 
 def agregar(mediciones: list[dict]) -> dict:
-    conteo = {"APTO": 0, "NO_APTO": 0, "INDETERMINADO": 0}
+    conteo = {"APTO": 0, "APTO_CON_FRONTERA": 0, "NO_APTO": 0,
+              "INDETERMINADO": 0}
     for m in mediciones:
         conteo[m["dictamen"]] += 1
     if any(m["rc"] == 1 for m in mediciones):
@@ -225,9 +233,11 @@ def agregar(mediciones: list[dict]) -> dict:
         rc = 2
     else:
         rc = 0
+    dictamen = {0: "APTO", 1: "NO_APTO", 2: "INDETERMINADO"}[rc]
+    if rc == 0 and conteo["APTO_CON_FRONTERA"]:
+        dictamen = "APTO_CON_FRONTERA"
     return {"esquema": ESQUEMA, "sujetos": mediciones, "conteo": conteo,
-            "dictamen": {0: "APTO", 1: "NO_APTO", 2: "INDETERMINADO"}[rc],
-            "rc": rc}
+            "dictamen": dictamen, "rc": rc}
 
 
 def recibo(r: dict) -> dict:
@@ -252,6 +262,51 @@ def recibo(r: dict) -> dict:
     return carga
 
 
+def recibo_cliente(m: dict, etiqueta: str) -> dict:
+    """Recibo autocontenido de un solo sujeto, sin rutas ni hashes ajenos.
+
+    La etiqueta es el basename del sujeto; no se publica su ruta absoluta ni se
+    incorpora ningun recibo de otro repositorio. El digesto cubre todo menos
+    el mismo, igual que en el recibo unificado.
+    """
+    frontera = dict(m["aristas"]["A"].get("frontera") or {})
+    if frontera.get("estado") in (None, "no_aplica"):
+        frontera = {"estado": "sin_frontera", "axiomas": [], "sellada_en": [],
+                    "no_declarados": [], "sorry": 0}
+    carga = {
+        "esquema": "recibo-cliente-v1",
+        "sujeto": {
+            "etiqueta": etiqueta,
+            "commit": m["commit"],
+            "arbol": m["arbol"],
+            "sucias": m["sucias"],
+            "h16": m["h16"],
+            "versionados": m["versionados"],
+        },
+        "frontera": frontera,
+        "aristas": {
+            a: {k: m["aristas"][a][k] for k in
+                ("nombre", "aplica", "motivo_no_aplica", "rc", "criticos",
+                 "no_medidos", "digesto")}
+            for a in ARISTAS
+        },
+        "materia": m["materia"],
+        "materia_vacia": m["materia_vacia"],
+        "identidad_cierra": m["identidad"]["cierra"],
+        "no_aplica": m["no_aplica"],
+        "criticos": m["criticos"],
+        "no_medidos": m["no_medidos"],
+        "dictamen": m["dictamen"],
+        "rc": m["rc"],
+        "hallazgos": list(m["hallazgos"])[:64],
+    }
+    carga["digesto"] = {
+        "algoritmo": "sha256(utf8(json_canonico_sin_digesto))",
+        "sha256": _sha256(_canon(carga)),
+    }
+    return carga
+
+
 def _fila(m: dict) -> str:
     aristas = " · ".join(
         f"{a}={m['aristas'][a]['rc']}" if m["aristas"][a]["aplica"] else f"{a}=—"
@@ -265,7 +320,9 @@ def dictamen_md(r: dict, recibos: dict[str, dict], alcance: str | None = None) -
         "# Dictamen · Recibo Unificado de Custodia",
         "",
         f"**Veredicto global: `{r['dictamen']}`** (rc {r['rc']}). "
-        f"{r['conteo']['APTO']} APTO · {r['conteo']['NO_APTO']} NO_APTO · "
+        f"{r['conteo']['APTO']} APTO · "
+        f"{r['conteo']['APTO_CON_FRONTERA']} APTO_CON_FRONTERA · "
+        f"{r['conteo']['NO_APTO']} NO_APTO · "
         f"{r['conteo']['INDETERMINADO']} INDETERMINADO.",
         "",
         "Tres instrumentos independientes sobre el mismo árbol. `D` mide deriva",

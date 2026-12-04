@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Verificador autonomo de un paquete B2B de UN solo cliente.
+
+Solo stdlib, sin red y sin acceso al sujeto original. Recalcula el digesto del
+recibo, las leyes de agregacion, la frontera axiomatica declarada y el
+manifiesto. No conoce ni necesita rutas, hashes ni recibos de otros repositorios.
+
+Uso: python3 verificar_recibo_autonomo.py [DIR] [--self-test]
+Codigos: 0 APTO, 1 NO_APTO, 2 INDETERMINADO, 3 el paquete no cierra.
+"""
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+D = {0: "APTO", 1: "NO_APTO", 2: "INDETERMINADO"}
+G = ("DICTAMEN_CLIENTE.md", "MANIFIESTO_SHA256.txt",
+     "recibo_cliente.json", "verificar_recibo_autonomo.py")
+ENTREGADOS = tuple(n for n in G if n != "MANIFIESTO_SHA256.txt")
+ARISTAS = ("D", "A", "K")
+
+
+def canon(o):
+    return json.dumps(o, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False).encode("utf-8")
+
+
+def sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def ley(c, n):
+    return 1 if c else (2 if n else 0)
+
+
+def chk(e, c, m):
+    if not c:
+        e.append(m)
+
+
+def hash_de(d):
+    return (d.get("digesto") or {}).get("sha256")
+
+
+def sella(d):
+    v = hash_de(d)
+    return (isinstance(v, str) and len(v) == 64
+            and sha(canon({k: x for k, x in d.items() if k != "digesto"})) == v)
+
+
+def cliente(c, e):
+    chk(e, c.get("esquema") == "recibo-cliente-v1", "cliente: esquema")
+    su = c.get("sujeto") or {}
+    for k in ("etiqueta", "commit", "arbol", "sucias", "h16", "versionados"):
+        chk(e, k in su, "cliente: sujeto sin " + k)
+    etiqueta = su.get("etiqueta")
+    chk(e, isinstance(etiqueta, str) and etiqueta not in ("", ".", "..")
+        and "/" not in etiqueta and "\\" not in etiqueta,
+        "cliente: etiqueta no portable")
+    ar = c.get("aristas") or {}
+    chk(e, set(ar) == set(ARISTAS), "cliente: aristas != D,A,K")
+    for k, a in ar.items():
+        rc = a.get("rc")
+        esperado = ley(a.get("criticos", 0), a.get("no_medidos", 0)) \
+            if a.get("aplica") else 0
+        chk(e, rc == esperado, "cliente/" + k + ": rc")
+        chk(e, a.get("aplica") or not (a.get("criticos")
+                                       or a.get("no_medidos")),
+            "cliente/" + k + ": no aplica con medicion")
+        chk(e, isinstance(a.get("digesto"), str)
+            and len(a.get("digesto", "")) == 64,
+            "cliente/" + k + ": digesto")
+    criticos = sum(a.get("criticos", 0) for a in ar.values()
+                   if a.get("aplica"))
+    no_medidos = sum(a.get("no_medidos", 0) for a in ar.values()
+                     if a.get("aplica"))
+    penal = int(bool(c.get("materia_vacia"))) \
+        + (0 if c.get("identidad_cierra") else 1)
+    chk(e, c.get("criticos") == criticos, "cliente: criticos")
+    chk(e, c.get("no_medidos") == no_medidos + penal, "cliente: no_medidos")
+    chk(e, c.get("no_aplica") == sum(1 for a in ar.values()
+                                     if not a.get("aplica")),
+        "cliente: no_aplica")
+    rc = c.get("rc")
+    dictamen = c.get("dictamen")
+    chk(e, isinstance(rc, int) and rc in D
+        and (dictamen == D[rc]
+             or (rc == 0 and dictamen == "APTO_CON_FRONTERA")),
+        "cliente: rc/dictamen")
+    fr = c.get("frontera") or {}
+    estado = fr.get("estado")
+    chk(e, estado in ("sin_frontera", "declarada", "rota"),
+        "cliente: frontera estado")
+    chk(e, fr.get("sorry") == 0 or estado != "declarada",
+        "cliente: frontera declarada con sorry")
+    if dictamen == "APTO_CON_FRONTERA":
+        chk(e, rc == 0 and estado == "declarada"
+            and fr.get("sorry") == 0 and bool(fr.get("axiomas")),
+            "cliente: frontera no sostiene APTO_CON_FRONTERA")
+    elif dictamen == "APTO":
+        chk(e, estado == "sin_frontera", "cliente: APTO con frontera")
+    chk(e, sella(c), "cliente: digesto")
+
+
+def man(a, e):
+    b = a.get("MANIFIESTO_SHA256.txt")
+    if b is None:
+        return
+    try:
+        t = b.decode("utf-8")
+    except UnicodeDecodeError:
+        e.append("manifiesto: no es UTF-8")
+        return
+    v = {}
+    for ln in t.splitlines():
+        q = ln.split("  ")
+        if len(q) != 2 or len(q[0]) != 64:
+            e.append("manifiesto: linea mal formada")
+            return
+        v[q[1]] = q[0]
+    chk(e, set(v) == set(ENTREGADOS), "manifiesto: ficheros")
+    for n, d in v.items():
+        chk(e, n not in a or sha(a[n]) == d,
+            "manifiesto: %s no coincide" % n)
+
+
+def ver(a):
+    e = []
+    chk(e, set(a) == set(G), "el paquete no tiene exactamente sus cuatro ficheros")
+    if "recibo_cliente.json" not in a:
+        return e + ["falta recibo_cliente.json"]
+    try:
+        doc = json.loads(a["recibo_cliente.json"].decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return e + ["recibo_cliente.json: no es JSON UTF-8"]
+    cliente(doc, e)
+    man(a, e)
+    return e
+
+
+def auto(base):
+    a = {n: (base / n).read_bytes() for n in G if (base / n).is_file()}
+    fallos, total = len(ver(a)), 0
+    for n, b in a.items():
+        for i in range(len(b)):
+            m = bytearray(b)
+            m[i] ^= 0xFF
+            total += 1
+            fallos += 0 if ver({**a, n: bytes(m)}) else 1
+    print("SELF-TEST %s · mutaciones %d/%d"
+          % ("OK" if not fallos else "FALLO", total - fallos, total))
+    return 0 if not fallos else 1
+
+
+def main(argv=None):
+    args = list(argv if argv is not None else sys.argv[1:])
+    test = "--self-test" in args
+    args = [x for x in args if x != "--self-test"]
+    base = Path(args[0] if args else ".").resolve()
+    if test:
+        return auto(base)
+    a = {n: (base / n).read_bytes() for n in G if (base / n).is_file()}
+    e = ver(a)
+    for x in e:
+        print("NO CIERRA · " + x)
+    if e:
+        print("VEREDICTO: el paquete no cierra (3)")
+        return 3
+    c = json.loads(a["recibo_cliente.json"].decode("utf-8"))
+    print("PAQUETE CIERRA · cliente %s · digesto %s"
+          % (c["sujeto"]["etiqueta"], c["digesto"]["sha256"][:16]))
+    print("VEREDICTO: %s (%d)" % (c["dictamen"], c["rc"]))
+    return c["rc"]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

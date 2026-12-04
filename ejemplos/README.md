@@ -4,10 +4,11 @@ Cuatro recibos de auditoría **en solo lectura** sobre repositorios ajenos, todo
 del `2026-12-03`, producidos con `custodia-audit`, más el Acto 12 (el patrón de
 esos recibos codificado como falsador), el Acto 13 (recibo canónico del
 detector y auditor de atestaciones Lean 4), el Acto 14 (leyes de conservación
-algebraica sobre certificados y un recibo unificado de las tres aristas) y el
+algebraica sobre certificados y un recibo unificado de las tres aristas), el
 Acto 15 (paquete B2B verificable y composición `recibo-dag/1` de una cartera
-multi-sujeto). Cada dictamen es la autoridad; este índice solo lo localiza y
-resume lo que ya está medido.
+multi-sujeto) y el Acto 16 (paquete aislado por cliente, SARIF para CI y
+frontera axiomática declarada). Cada dictamen es la autoridad; este índice solo
+lo localiza y resume lo que ya está medido.
 
 Regla de la casa: aquí no hay veredictos nuevos. Si una fila de este índice
 discrepa con su dictamen, manda el dictamen.
@@ -322,6 +323,79 @@ ajenas mientras se mide. Por eso cada ficha declara `sucias` y `h16`, que fijan
 el estado exacto medido; el paquete certifica esa foto, no el futuro del
 repositorio. El `--handoff-check` sigue en `RC 1` (`2/10`) y no se repina.
 
+### Acto 16 · cliente único, SARIF y frontera declarada
+
+El Acto 15 servía para enseñar una cartera; el Acto 16 sirve para entregar un
+solo cliente sin filtrar los demás. Un paquete B2B no puede contener rutas,
+hashes ni recibos de otros repositorios, y un CI no puede adivinar dónde está
+la grieta. El Acto 16 añade tres piezas:
+
+**H16_1 · paquete aislado de cuatro ficheros.** `empaquetar_auditoria_b2b.py`
+admite `--sujeto-unico RUTA --salida-dir DIR`. Emite exactamente
+`DICTAMEN_CLIENTE.md`, `MANIFIESTO_SHA256.txt`, `recibo_cliente.json` y
+`verificar_recibo_autonomo.py`; el recibo solo publica la etiqueta del sujeto,
+nunca su ruta absoluta, y no incorpora hashes ni documentos de terceros. La
+plantilla nueva (`plantilla_verificar_recibo_cliente.py`, `178` líneas) es
+autocontenida: recalcula el digesto, las leyes de arista, la coherencia de la
+frontera y el manifiesto. Su `--self-test` muta cada byte de los cuatro
+ficheros y exige detección total: `9 465/9 465` en `agent-browser`,
+`10 106/10 106` en `formalizacion-monotile` y `9 996/9 996` en `ace-step-ui`.
+
+**H16_2 · SARIF 2.1.0 determinista.** `--sarif RUTA.sarif` emite un documento
+válido con las reglas `D1` (scripts), `D2` (entorno) y `D3` (anclas). Cada
+resultado lleva `level=error` solo para los estados críticos y una `location`
+exacta `archivo:linea`; `D1`/`D2` usan el `origen` medido y `D3` apunta a la
+línea del manifiesto que contiene la declaración desfasada. Dos corridas
+consecutivas del mismo sujeto dan `cmp` idéntico, y el SARIF de la cartera de
+ejemplo se ordena por regla, URI y línea, no por el orden de entrada.
+
+**H16_3 · `APTO` no es lo mismo que `APTO_CON_FRONTERA`.** Un axioma
+`native_decide` no es deuda nueva si coincide **1:1** con el manifiesto sellado
+del propio sujeto (`archivos` de `EVIDENCIA_P1_KERNEL.json`, con
+`modificado:false` y sello vigente por `sha256`, `bytes` y `lineas`). En ese
+caso el axioma extra deja de contar como crítico y se nombra la frontera; el
+dictamen pasa a `APTO_CON_FRONTERA`. Cualquier `sorry`, cualquier axioma extra
+no declarado y cualquier sello roto siguen siendo `NO_APTO`. El emparejamiento
+normaliza el prefijo de módulo (`HatP0.`) pero no acepta coincidencias por
+sufijo arbitrario.
+
+Canarios `--self-test` del empaquetador: `25/25`. Además de los casos del Acto
+15, cubren los cinco casos de frontera —axioma documentado
+(`APTO_CON_FRONTERA`), segundo `native_decide` no documentado, `sorry`, sello
+lineal roto y axioma renombrado—, el paquete de cliente con y sin hallazgos, la
+ausencia de referencias ajenas, el determinismo byte a byte y el SARIF con
+`D1`/`D3` en `error` y línea exacta.
+
+**Paquetes de ejemplo.** `ejemplos/paquete_cliente_2026-12-03/` contiene tres
+clientes y un SARIF:
+
+| cliente | commit | estado | digesto |
+|---|---|---|---|
+| `agent-browser` | `6323df571ffd` | `APTO` (rc 0) | `ff5938432079cb7b` |
+| `formalizacion-monotile` | `b5c7718a128f` | `APTO_CON_FRONTERA` (rc 0) | `a4b72236f3b43439` |
+| `ace-step-ui` | `a1fdf91829ec` | `NO_APTO` (rc 1) | `de2f037bf9067d04` |
+
+`custodia.sarif` reúne las tres fotos con `23` resultados. El paquete de
+`formalizacion-monotile` se generó sobre una copia congelada del sujeto porque
+el original recibió escrituras ajenas durante la sesión; la ficha declara
+`commit`, `sucias` y `h16`, y no promete el futuro del repositorio.
+
+**Hipótesis estratégica · de la geometría al grado de libertad.** Leído en
+conjunto, el corpus no avanza acumulando teoremas: avanza **reduciendo grados
+de libertad**. Una separación geométrica, una tabla de cuantiles exactos o un
+sello Lean valen porque acotan el espacio de configuraciones realizables y
+declaran dónde termina lo demostrado. La custodia mide esa misma frontera en
+otro plano: no «¿es correcto?», sino «¿cuántos grados de libertad declara el
+sujeto y cuántos puede sostener con evidencia?». De ahí una hipótesis
+falsable: el valor comercial no está en el tamaño del repositorio sino en la
+**superficie declarada** —número de afirmaciones, axiomas y artefactos— y en la
+distancia entre lo declarado y lo realizable. La aplicación externa sería
+vender un dictamen de frontera por cliente: bundle verificable y SARIF en su
+CI, precio por superficie expuesta y no por líneas de código, y un registro de
+fronteras declaradas que permita comparar versiones. La hipótesis cae si los
+clientes no pagan por esa frontera o si la medida no anticipa incidentes; hasta
+entonces es una hipótesis, no un resultado.
+
 ## Lo que este índice no dice
 
 - No re-mide los sujetos: los conteos son los de cada dictamen, con su fecha y
@@ -348,6 +422,12 @@ repositorio. El `--handoff-check` sigue en `RC 1` (`2/10`) y no se repina.
   medidos y prueba que no se contradicen, no que el sujeto sea correcto. La
   composición `recibo-dag/1` declara su límite dentro del propio documento. Los
   externos siguen vivos: `sucias` y `h16` fijan la foto, no su porvenir.
+- El Acto 16 aísla la foto por cliente y la expone en SARIF, pero no convierte
+  el SARIF en un veredicto: `D1`/`D2`/`D3` son aristas declarativas, no una
+  prueba de corrección. `APTO_CON_FRONTERA` significa «la deuda axiomática
+  declarada coincide con el sello vigente y no hay `sorry`», no «el teorema es
+  verdadero». La copia congelada de `formalizacion-monotile` fija una foto
+  histórica; el original puede haber cambiado.
 - `verify_all.py --handoff-check` sigue en `RC 1` (`2/10` desfasadas por
   escrituras ajenas). Este índice no repina ese snapshot; los valores de cada
   corrida quedan en `journal/2026-12-03.md`.

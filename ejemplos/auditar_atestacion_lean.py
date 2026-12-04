@@ -14,13 +14,21 @@ Mide tres cosas sobre `INDICE_PROGRESIVO.json` y `EVIDENCIA_ESTADO.json`:
                `[propext, Classical.choice, Quot.sound]`. Además se escanea el
                fuente `.lean` sin comentarios ni strings para exigir `0 sorry`,
                `0 sorryAx` y `0` declaraciones `axiom`.
+  F · frontera  un axioma extra (`native_decide`) no es deuda nueva si coincide
+               1:1 con el manifiesto sellado del propio sujeto (`archivos` de
+               `EVIDENCIA_P1_KERNEL.json`, con `modificado:false` y sello
+               vigente). Esa deuda declarada no cambia el `rc`, pero se expone
+               como `frontera.estado=declarada` para que el recibo unificado
+               pueda distinguir `APTO_CON_FRONTERA` de `APTO`. Un `sorry`, un
+               axioma nuevo no declarado o un sello roto siguen siendo `rc 1`.
   C · merkle   raíz SHA-256 determinista de los módulos certificados, con la
                misma receta que `recibo-merkle-v2` del sujeto: hoja =
                `sha256(json_canónico({ruta, sha256, teoremas_y_axiomas}))`,
                nodo = `sha256(bytes_izq || bytes_der)`, impar se promueve.
 
 Códigos de retorno:
-  0 · todo lo aplicable quedó medido y conforme.
+  0 · todo lo aplicable quedó medido y conforme (una frontera declarada y
+      coincidente 1:1 con el sello del sujeto también deja `rc 0`).
   1 · deriva de hash, `sorry`, axioma declarado o axioma fuera de la frontera.
   2 · índice ausente o arista no medible (no se inventa veredicto).
   3 · el sujeto no es un directorio legible.
@@ -264,17 +272,114 @@ def _medir_evidencia(raiz: Path, evidencia: dict) -> dict:
             "deriva": deriva, "ausentes": sorted(ausentes)}
 
 
-def _medir_axiomas(raiz: Path, indice: dict) -> dict:
+def _json_versionados(raiz: Path) -> list[str]:
+    """JSON del árbol versionado; si no hay git, se recorre sin `.git` ni `.lake`."""
+    proc = _git(raiz, ["ls-files"])
+    if proc.returncode == 0 and proc.stdout.strip():
+        return sorted(x for x in proc.stdout.splitlines()
+                      if x.endswith(".json"))
+    return sorted(str(p.relative_to(raiz)) for p in raiz.rglob("*.json")
+                  if ".git" not in p.parts and ".lake" not in p.parts)
+
+
+def _leer_sellados(raiz: Path) -> dict[str, dict]:
+    """Manifiestos sellados del sujeto: `archivos` con `modificado:false`.
+
+    Solo se aceptan fichas con `sha256` y una lista de `axiomas`; así una
+    evidencia de estado corriente no se confunde con una frontera declarada.
+    """
+    sellados: dict[str, dict] = {}
+    for rel in _json_versionados(raiz):
+        try:
+            datos = json.loads((raiz / rel).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        if not isinstance(datos, dict):
+            continue
+        for clave in ("archivos", "artefactos"):
+            tabla = datos.get(clave)
+            if not isinstance(tabla, dict):
+                continue
+            for archivo, ficha in sorted(tabla.items()):
+                if not isinstance(archivo, str) or not isinstance(ficha, dict):
+                    continue
+                axs = ficha.get("axiomas")
+                if not isinstance(axs, list) or not all(
+                        isinstance(a, str) for a in axs):
+                    continue
+                if ficha.get("modificado") is not False:
+                    continue
+                if not isinstance(ficha.get("sha256"), str):
+                    continue
+                sellados[archivo] = {
+                    "archivo": archivo,
+                    "manifiesto": rel,
+                    "sha256": ficha["sha256"],
+                    "bytes": ficha.get("bytes"),
+                    "lineas": ficha.get("lineas"),
+                    "axiomas": list(axs),
+                }
+    return sellados
+
+
+def _sello_de(sellados: dict[str, dict], rel: str) -> dict | None:
+    if rel in sellados:
+        return sellados[rel]
+    for archivo in sorted(sellados):
+        if rel.endswith("/" + archivo) or archivo.endswith("/" + rel):
+            return sellados[archivo]
+    return None
+
+
+def _sello_vigente(raiz: Path, sello: dict) -> bool:
+    ruta = raiz / sello["archivo"]
+    if not ruta.is_file():
+        return False
+    datos = ruta.read_bytes()
+    if sha256_bytes(datos) != sello["sha256"]:
+        return False
+    for campo, real in (("bytes", len(datos)), ("lineas", lineas_de(datos))):
+        declarado = sello.get(campo)
+        if isinstance(declarado, int) and not isinstance(declarado, bool) \
+                and declarado != real:
+            return False
+    return True
+
+
+def _coincide_axioma(axioma: str, sellado: str, espacio: str) -> bool:
+    """Igualdad o prefijo de módulo, nunca sufijo arbitrario.
+
+    El sello puede escribir `t._native...` y el índice `HatP0.t._native...`.
+    Solo se admite el namespace del propio teorema, para que un axioma nuevo
+    con otro nombre no se cuele por compartir la cola.
+    """
+    if axioma == sellado:
+        return True
+    if not espacio:
+        return False
+    return axioma == espacio + "." + sellado or sellado == espacio + "." + axioma
+
+
+def _frontera_vacia() -> dict:
+    return {"estado": "sin_frontera", "axiomas": [], "sellada_en": [],
+            "no_declarados": [], "sorry": 0, "modulos": []}
+
+
+def _medir_axiomas(raiz: Path, indice: dict,
+                   sellados: dict[str, dict] | None = None) -> dict:
+    sellados = sellados or {}
     modulos = indice.get("modulos")
     if not isinstance(modulos, dict):
         return {"medido": False, "motivo": "sin `modulos`", "lineas": 0,
                 "teoremas": 0, "limpios": 0, "prohibidos": [], "sorry": [],
-                "axiomas_declarados": [], "no_hallados": []}
+                "axiomas_declarados": [], "no_hallados": [],
+                "frontera": _frontera_vacia()}
     lineas = teoremas = limpios = 0
     prohibidos: list[dict] = []
     no_hallados: list[dict] = []
     sorry: list[dict] = []
     declarados: list[dict] = []
+    frontera_modulos: list[dict] = []
     for rel, ficha in sorted(modulos.items()):
         if not isinstance(ficha, dict):
             continue
@@ -293,6 +398,7 @@ def _medir_axiomas(raiz: Path, indice: dict) -> dict:
         registrados = ficha.get("axiomas")
         if not isinstance(registrados, list):
             continue
+        nativos: list[tuple[str, str, str]] = []
         for linea in registrados:
             if not isinstance(linea, str):
                 continue
@@ -309,27 +415,93 @@ def _medir_axiomas(raiz: Path, indice: dict) -> dict:
             if not fuera:
                 limpios += 1
             else:
-                motivos = []
-                for axioma in fuera:
-                    if "sorryAx" in axioma:
-                        motivos.append("SORRY_AX")
-                    elif "native_decide" in axioma:
-                        motivos.append("NATIVE_DECIDE_AX")
-                    else:
-                        motivos.append("AXIOMA_NO_PERMITIDO")
-                prohibidos.append({"modulo": rel, "teorema": nombre,
-                                   "axiomas": fuera, "motivo": "+".join(sorted(set(motivos)))})
+                otros = [a for a in fuera if "native_decide" not in a]
+                native = [a for a in fuera if "native_decide" in a]
+                if otros:
+                    motivos = []
+                    for axioma in otros:
+                        if "sorryAx" in axioma:
+                            motivos.append("SORRY_AX")
+                        else:
+                            motivos.append("AXIOMA_NO_PERMITIDO")
+                    prohibidos.append({"modulo": rel, "teorema": nombre,
+                                       "axiomas": fuera,
+                                       "motivo": "+".join(sorted(set(motivos)))})
+                if native:
+                    espacio = nombre.rsplit(".", 1)[0] if "." in nombre else ""
+                    for axioma in native:
+                        nativos.append((nombre, axioma, espacio))
             base = nombre.rsplit(".", 1)[-1]
             if not re.search(r"^[ \t]*(?:theorem|def|abbrev)[ \t]+"
                              + re.escape(base) + r"\b", limpio, re.M):
                 no_hallados.append({"modulo": rel, "teorema": nombre})
+
+        if nativos:
+            sello = _sello_de(sellados, rel)
+            vigente = sello is not None and _sello_vigente(raiz, sello)
+            declarados_en_sello = sorted(
+                a for a in (sello or {}).get("axiomas", [])
+                if a not in PERMITIDOS)
+            usados = [False] * len(declarados_en_sello)
+            emparejados: list[str] = []
+            no_declarados: list[tuple[str, str]] = []
+            for teorema, axioma, espacio in sorted(nativos):
+                for i, sellado in enumerate(declarados_en_sello):
+                    if not usados[i] and _coincide_axioma(
+                            axioma, sellado, espacio):
+                        usados[i] = True
+                        emparejados.append(axioma)
+                        break
+                else:
+                    no_declarados.append((teorema, axioma))
+            if not vigente:
+                no_declarados = [(t, a) for t, a, _e in sorted(nativos)]
+                emparejados = []
+            por_teorema: dict[str, list[str]] = {}
+            for teorema, axioma in no_declarados:
+                por_teorema.setdefault(teorema, []).append(axioma)
+            for teorema in sorted(por_teorema):
+                prohibidos.append({"modulo": rel, "teorema": teorema,
+                                   "axiomas": sorted(por_teorema[teorema]),
+                                   "motivo": "NATIVE_DECIDE_AX"})
+            completa = (vigente and not no_declarados
+                        and len(emparejados) == len(declarados_en_sello))
+            frontera_modulos.append({
+                "modulo": rel,
+                "estado": "declarada" if completa else "rota",
+                "sello_vigente": vigente,
+                "manifiesto": sello["manifiesto"] if sello else None,
+                "archivo": sello["archivo"] if sello else None,
+                "axiomas": sorted(set(emparejados)),
+                "declarados_en_sello": declarados_en_sello,
+                "no_declarados": sorted({a for _t, a in no_declarados}),
+            })
+
+    if not frontera_modulos:
+        frontera = _frontera_vacia()
+    else:
+        declarada = (all(f["estado"] == "declarada" for f in frontera_modulos)
+                     and not sorry and not declarados and not no_hallados)
+        frontera = {
+            "estado": "declarada" if declarada else "rota",
+            "axiomas": sorted({a for f in frontera_modulos
+                               for a in f["axiomas"]}),
+            "sellada_en": sorted({f["manifiesto"] + "::" + f["archivo"]
+                                  for f in frontera_modulos
+                                  if f["manifiesto"] and f["archivo"]}),
+            "no_declarados": sorted({a for f in frontera_modulos
+                                     for a in f["no_declarados"]}),
+            "sorry": len(sorry),
+            "modulos": frontera_modulos,
+        }
     return {"medido": True, "lineas": lineas, "teoremas": teoremas,
             "limpios": limpios, "prohibidos": sorted(
                 prohibidos, key=lambda x: (x["modulo"], x["teorema"])),
             "sorry": sorted(sorry, key=lambda x: (x["modulo"], x["linea"])),
             "axiomas_declarados": sorted(
                 declarados, key=lambda x: (x["modulo"], x["linea"])),
-            "no_hallados": sorted(no_hallados, key=lambda x: (x["modulo"], x["teorema"]))}
+            "no_hallados": sorted(no_hallados, key=lambda x: (x["modulo"], x["teorema"])),
+            "frontera": frontera}
 
 
 def _merkle(raiz: Path, indice: dict, medidos: dict) -> dict:
@@ -361,6 +533,7 @@ def auditar(raiz: Path) -> dict:
     indice, err_indice = _leer_json(raiz / INDICE)
     evidencia, err_evidencia = _leer_json(raiz / EVIDENCIA)
     estado = estado_sujeto(raiz)
+    sellados = _leer_sellados(raiz)
 
     medidos = _medir_modulos(raiz, indice) if indice is not None else {
         "medido": False, "motivo": err_indice, "total": 0, "conformes": 0,
@@ -368,10 +541,10 @@ def auditar(raiz: Path) -> dict:
     artefactos = _medir_evidencia(raiz, evidencia) if evidencia is not None else {
         "medido": False, "motivo": err_evidencia, "total": 0, "conformes": 0,
         "deriva": [], "ausentes": []}
-    axiomas = _medir_axiomas(raiz, indice) if indice is not None else {
+    axiomas = _medir_axiomas(raiz, indice, sellados) if indice is not None else {
         "medido": False, "motivo": err_indice, "lineas": 0, "teoremas": 0,
         "limpios": 0, "prohibidos": [], "sorry": [], "axiomas_declarados": [],
-        "no_hallados": []}
+        "no_hallados": [], "frontera": _frontera_vacia()}
     merkle = _merkle(raiz, indice, medidos) if indice is not None else {
         "medido": False, "raiz": None, "hojas": 0, "mapa": []}
 
@@ -385,8 +558,9 @@ def auditar(raiz: Path) -> dict:
 
     # Cobertura cruzada: un módulo certificado por el índice que no está sellado
     # en la evidencia no invalida la atestación, pero se declara el hueco.
-    sellados = set((evidencia or {}).get("artefactos", {}) or {})
-    sin_sello = sorted(m for m in (indice or {}).get("modulos", {}) if m not in sellados)
+    sellados_evidencia = set((evidencia or {}).get("artefactos", {}) or {})
+    sin_sello = sorted(m for m in (indice or {}).get("modulos", {})
+                       if m not in sellados_evidencia)
 
     return {
         "raiz": str(raiz),
@@ -461,6 +635,16 @@ def imprimir(r: dict) -> None:
         print(f"  AXIOMA_DECLARADO  {fila['modulo']}:{fila['linea']} :: {fila['axioma']}")
     for fila in ax["no_hallados"]:
         print(f"  NO_HALLADO        {fila['modulo']} :: {fila['teorema']}")
+    fr = ax.get("frontera") or {}
+    if fr.get("estado") == "declarada":
+        print(f"FRONTERA   · declarada · axiomas={len(fr['axiomas'])} · "
+              f"sorry=0 · sello={', '.join(fr['sellada_en'])}")
+        for axioma in fr["axiomas"]:
+            print(f"  FRONTERA_DECLARADA {axioma}")
+    elif fr.get("estado") == "rota":
+        print(f"FRONTERA   · rota · no_declarados="
+              f"{', '.join(fr.get('no_declarados') or []) or '—'} · "
+              f"sorry={fr.get('sorry', 0)}")
     if r["sin_sello_en_evidencia"]:
         print(f"COBERTURA  · sin sello en evidencia={len(r['sin_sello_en_evidencia'])} "
               f"(observación): {', '.join(r['sin_sello_en_evidencia'][:4])}"

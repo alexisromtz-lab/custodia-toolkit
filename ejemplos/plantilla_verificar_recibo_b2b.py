@@ -42,17 +42,31 @@ def suj(s, e, n):
     pen = int(bool(s["materia_vacia"])) + (0 if s["identidad"]["cierra"] else 1)
     chk(e, s["criticos"] == sum(a["criticos"] for a in ar.values() if a["aplica"]), n + ": criticos")
     chk(e, s["no_medidos"] == sum(a["no_medidos"] for a in ar.values() if a["aplica"]) + pen, n + ": no_medidos")
-    chk(e, s["rc"] == ley(s["criticos"], s["no_medidos"]) and s["dictamen"] == D.get(s["rc"]), n + ": rc/dictamen")
+    chk(e, s["rc"] == ley(s["criticos"], s["no_medidos"]) and dictamen_ok(s), n + ": rc/dictamen")
+
+
+def dictamen_ok(s):
+    """APTO_CON_FRONTERA exige rc 0 y una frontera declarada con 0 sorry."""
+    rc, d = s.get("rc"), s.get("dictamen")
+    if rc != 0:
+        return d == D.get(rc)
+    fr = ((s.get("aristas") or {}).get("A") or {}).get("frontera") or {}
+    if d == "APTO":
+        return fr.get("estado") in (None, "sin_frontera", "no_aplica")
+    return (d == "APTO_CON_FRONTERA" and fr.get("estado") == "declarada"
+            and fr.get("sorry") == 0 and bool(fr.get("axiomas")))
+
 
 def uni(u, e):
     chk(e, u.get("esquema") == "recibo-unificado-custodia-v1", "unificado: esquema")
     ss = u.get("sujetos") or []
     for s in ss: suj(s, e, Path(s["raiz"]).name)
-    co = {"APTO": 0, "NO_APTO": 0, "INDETERMINADO": 0}
+    co = {"APTO": 0, "APTO_CON_FRONTERA": 0, "NO_APTO": 0, "INDETERMINADO": 0}
     for s in ss: co[s["dictamen"]] += 1
     chk(e, u.get("conteo") == co, "unificado: conteo")
     rc = 1 if any(s["rc"] == 1 for s in ss) else (2 if any(s["rc"] in (2, 3) for s in ss) else 0)
-    chk(e, u.get("rc") == rc and u.get("dictamen") == D.get(rc), "unificado: veredicto")
+    dictamen = "APTO_CON_FRONTERA" if rc == 0 and co["APTO_CON_FRONTERA"] else D.get(rc)
+    chk(e, u.get("rc") == rc and u.get("dictamen") == dictamen, "unificado: veredicto")
     chk(e, sella(u), "unificado: digesto")
 
 def com(p, u, e):

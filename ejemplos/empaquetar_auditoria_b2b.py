@@ -1,14 +1,25 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Empaqueta una cartera de sujetos en un paquete B2B verificable.
+"""Empaqueta una cartera de sujetos o un cliente único en un paquete verificable.
 
-Produce, en el directorio de salida:
+Modo cartera (`--sujeto` repetible, `--salida DIR`) produce:
 
   recibo_unificado.json      agregado canonico de los sujetos medidos
   recibo_compuesto.json      composicion `recibo-dag/1` de la cartera
   verificar_recibo_autonomo.py  verificador sin dependencias ni red
   DICTAMEN_B2B.md            dictamen ejecutivo legible
   MANIFIESTO_SHA256.txt      integridad de los cuatro ficheros anteriores
+
+Modo cliente único (`--sujeto-unico RUTA --salida-dir DIR`) produce
+exactamente cuatro ficheros autocontenidos:
+
+  recibo_cliente.json        medicion de un solo sujeto, sin rutas ajenas
+  verificar_recibo_autonomo.py  verificador sin dependencias ni red
+  DICTAMEN_CLIENTE.md        dictamen ejecutivo del cliente
+  MANIFIESTO_SHA256.txt      integridad de los tres ficheros anteriores
+
+`--sarif RUTA` exporta las aristas declarativas `D1`/`D2`/`D3` en SARIF 2.1.0
+determinista, para que un CI anote la linea exacta de cada divergencia.
 
 El orden de los sujetos es canonico (por etiqueta), no el de entrada. El
 paquete es determinista byte a byte para el mismo conjunto de sujetos, el
@@ -29,6 +40,7 @@ from pathlib import Path
 
 import plantilla_verificar_recibo_b2b as verificador
 import recibo_unificado_custodia as unificado
+import auditar_deriva_declarativa as deriva
 
 ESQUEMA = "recibo-compuesto-cartera-v1"
 FORMATO = "recibo-dag/1"
@@ -37,6 +49,10 @@ FICHEROS = ("DICTAMEN_B2B.md", "MANIFIESTO_SHA256.txt",
             "recibo_compuesto.json", "recibo_unificado.json",
             "verificar_recibo_autonomo.py")
 ENTREGADOS = tuple(f for f in FICHEROS if f != "MANIFIESTO_SHA256.txt")
+FICHEROS_CLIENTE = ("DICTAMEN_CLIENTE.md", "MANIFIESTO_SHA256.txt",
+                    "recibo_cliente.json", "verificar_recibo_autonomo.py")
+ENTREGADOS_CLIENTE = tuple(f for f in FICHEROS_CLIENTE
+                           if f != "MANIFIESTO_SHA256.txt")
 ARISTAS = ("D", "A", "K")
 
 
@@ -230,6 +246,304 @@ def dictamen_md(r: dict, rec: dict, comp: dict, etiquetas: list[str],
     return "\n".join(lineas)
 
 
+def _frontera_legible(fr: dict) -> list[str]:
+    estado = fr.get("estado", "sin_frontera")
+    if estado == "declarada":
+        lineas = [
+            "**Frontera axiomática declarada.** El sujeto reconoce deuda Lean",
+            "acotada y sellada por él mismo:",
+            "",
+            f"- axiomas extra: {len(fr.get('axiomas') or [])}",
+            f"- sello: `{', '.join(fr.get('sellada_en') or []) or '—'}`",
+            f"- `sorry`: {fr.get('sorry', 0)}",
+            "",
+        ]
+        lineas += [f"- `{a}`" for a in (fr.get("axiomas") or [])]
+        return lineas
+    if estado == "rota":
+        return [
+            "**Frontera axiomática rota.** Hay axiomas extra que no coinciden",
+            "1:1 con el sello del sujeto, o el sello no está vigente:",
+            "",
+        ] + [f"- `{a}`" for a in (fr.get("no_declarados") or [])] + [""]
+    return ["**Sin frontera axiomática declarada.**", ""]
+
+
+def dictamen_cliente_md(rec: dict, fecha: str,
+                        alcance: str | None = None) -> str:
+    su = rec["sujeto"]
+    lineas = [
+        "# Dictamen B2B · Cliente único",
+        "",
+        f"**Fecha de emisión:** {fecha}",
+        "",
+        f"**Veredicto: `{rec['dictamen']}`** (rc {rec['rc']}).",
+        "",
+        f"**Cliente:** `{su['etiqueta']}` · commit "
+        f"`{(su.get('commit') or '-')[:12]}` · árbol "
+        f"`{(su.get('arbol') or '-')[:12]}` · sucias {su['sucias']} · "
+        f"h16 `{su.get('h16') or '—'}`.",
+        "",
+        "Este paquete mide **un solo sujeto** y no contiene rutas, hashes ni",
+        "recibos de otros repositorios. `D` mide deriva declarativa, `A` mide",
+        "atestación Lean y `K` mide conservación algebraica.",
+        "",
+    ]
+    if alcance:
+        lineas += ["**Alcance declarado.** " + alcance, ""]
+    lineas += [
+        "## Aristas",
+        "",
+        "| arista | instrumento | aplica | rc | críticos | no medidos | digesto |",
+        "| --- | --- | --- | ---: | ---: | ---: | --- |",
+    ]
+    for a in ARISTAS:
+        ar = rec["aristas"][a]
+        lineas.append(
+            f"| `{a}` | {ar['nombre']} | "
+            f"{'sí' if ar['aplica'] else '—'} | {ar['rc']} | "
+            f"{ar['criticos']} | {ar['no_medidos']} | "
+            f"`{(ar.get('digesto') or '')[:16]}` |")
+    lineas += [
+        "",
+        f"- materia medida: {rec['materia']}"
+        + (" · **nada que medir**" if rec.get("materia_vacia") else ""),
+        f"- identidad entre aristas: "
+        f"{'cierra' if rec.get('identidad_cierra') else 'NO cierra'}",
+        f"- críticos: {rec['criticos']} · no medidos: {rec['no_medidos']}",
+        "",
+        "## Frontera",
+        "",
+    ]
+    lineas += _frontera_legible(rec.get("frontera") or {})
+    lineas += ["## Hallazgos", ""]
+    if rec.get("hallazgos"):
+        lineas += [f"- {h}" for h in rec["hallazgos"]]
+    else:
+        lineas.append("Sin hallazgos críticos en las aristas medidas.")
+    lineas += [
+        "",
+        "## Verificación independiente",
+        "",
+        "El paquete se verifica sin instalar nada y sin red:",
+        "",
+        "```sh",
+        "python3 verificar_recibo_autonomo.py .",
+        "python3 verificar_recibo_autonomo.py . --self-test",
+        "```",
+        "",
+        "El verificador recalcula el digesto, las leyes de agregación, la",
+        "frontera y el manifiesto. El segundo comando muta cada byte de cada",
+        "fichero entregado y exige detectar el 100 % de las mutaciones.",
+        "Códigos: `0` APTO o APTO_CON_FRONTERA, `1` NO_APTO, `2` INDETERMINADO,",
+        "`3` el paquete no cierra.",
+        "",
+        "## Límites",
+        "",
+        "El recibo compone mediciones ya hechas: no vuelve a medir el sujeto ni",
+        "prueba que su contenido sea correcto. Certifica que lo declarado y lo",
+        "medido no se contradicen en las aristas cubiertas. El sujeto se leyó",
+        "en modo estricto de solo lectura.",
+        "",
+    ]
+    return "\n".join(lineas)
+
+
+def _manifiesto_cliente(contenidos: dict[str, bytes]) -> bytes:
+    lineas = [f"{_sha(contenidos[n])}  {n}"
+              for n in sorted(ENTREGADOS_CLIENTE)]
+    return ("\n".join(lineas) + "\n").encode("utf-8")
+
+
+def empaquetar_cliente(ruta: Path, salida: Path, fecha: str,
+                       alcance: str | None = None) -> dict:
+    """Paquete autocontenido de un único cliente: exactamente cuatro ficheros."""
+    m = unificado.medir(ruta, [])
+    rec = unificado.recibo_cliente(m, ruta.name)
+    plantilla = Path(__file__).with_name("plantilla_verificar_recibo_cliente.py")
+    verificador_txt = plantilla.read_text(encoding="utf-8")
+    if not verificador_txt.endswith("\n"):
+        verificador_txt += "\n"
+    md = dictamen_cliente_md(rec, fecha, alcance)
+    contenidos = {
+        "DICTAMEN_CLIENTE.md": md.encode("utf-8"),
+        "recibo_cliente.json": _linea(rec).encode("utf-8"),
+        "verificar_recibo_autonomo.py": verificador_txt.encode("utf-8"),
+    }
+    contenidos["MANIFIESTO_SHA256.txt"] = _manifiesto_cliente(contenidos)
+    salida.mkdir(parents=True, exist_ok=True)
+    for nombre in FICHEROS_CLIENTE:
+        (salida / nombre).write_bytes(contenidos[nombre])
+    return {"m": m, "rec": rec, "contenidos": contenidos}
+
+
+REGLAS_SARIF = (
+    {"id": "D1", "name": "deriva-declarativa-scripts",
+     "shortDescription": {"text": "Comando declarado en script que no existe en el árbol o en package.json"}},
+    {"id": "D2", "name": "deriva-declarativa-entorno",
+     "shortDescription": {"text": "Variable de entorno leída sin plantilla, reserva ni documentación"}},
+    {"id": "D3", "name": "deriva-declarativa-anclas",
+     "shortDescription": {"text": "Línea declarada en manifiesto JSON que no coincide con el fuente citado"}},
+)
+NIVEL = {
+    "D1": {"SIN_OBJETO": "error", "FUERA_DE_ARBOL": "error",
+           "NO_MEDIDO": "warning", "DINAMICO": "note"},
+    "D2": {"CRITICA": "error", "OBSERVACION": "warning"},
+    "D3": {"DESFASADA": "error", "SIN_ASIGNACION": "error",
+           "DUPLICADA": "error", "LINEAS_DESFASADAS": "error",
+           "NO_MEDIDO": "warning"},
+}
+
+
+def _uri(rel: str) -> str:
+    rel = rel.replace("\\", "/")
+    return rel[2:] if rel.startswith("./") else rel
+
+
+def _linea_en(texto: str, aguja: str) -> int:
+    for numero, linea in enumerate(texto.splitlines(), 1):
+        if aguja in linea:
+            return numero
+    return 1
+
+
+def _origen(origen: str) -> tuple[str, int]:
+    if ":" in origen:
+        rel, crudo = origen.rsplit(":", 1)
+        if crudo.isdigit():
+            return _uri(rel), int(crudo)
+    return _uri(origen), 1
+
+
+def _resultado_sarif(regla: str, estado: str, uri: str, linea: int,
+                     mensaje: str, propiedades: dict) -> dict:
+    return {
+        "ruleId": regla,
+        "ruleIndex": [r["id"] for r in REGLAS_SARIF].index(regla),
+        "level": NIVEL[regla].get(estado, "warning"),
+        "message": {"text": mensaje},
+        "locations": [{
+            "physicalLocation": {
+                "artifactLocation": {"uri": uri},
+                "region": {"startLine": max(1, int(linea))},
+            }
+        }],
+        "properties": {"estado": estado, **propiedades},
+    }
+
+
+def sarif_de(raiz: Path, etiqueta: str | None = None) -> tuple[dict, int]:
+    """SARIF 2.1.0 determinista de las tres aristas declarativas.
+
+    D1 y D2 apuntan a la línea exacta del origen (`archivo:linea`). D3 apunta
+    a la línea del manifiesto donde vive la declaración (`name` o `lines`),
+    porque la divergencia es entre esa declaración y el fuente citado.
+    """
+    r = deriva.auditar(raiz, [])
+    hallazgos = (deriva._hallazgos_d1(r["d1_scripts"])
+                 + deriva._hallazgos_d2(r["d2_entorno"])
+                 + deriva._hallazgos_d3(r["d3_anclas"]))
+    prefijo = (etiqueta + "/") if etiqueta else ""
+    resultados = []
+    vistos = set()
+    for h in hallazgos:
+        arista = h["arista"]
+        estado = h["estado"]
+        if arista in ("D1", "D2"):
+            uri, linea = _origen(h["origen"])
+            uri = prefijo + uri
+            if arista == "D1":
+                mensaje = (f"D1 {estado}: {h['objetivo']} "
+                           f"({h.get('nota', '')})")
+                props = {"objetivo": h["objetivo"]}
+            else:
+                mensaje = (f"D2 {estado}: variable {h['variable']} leída "
+                           f"en {h['origen']} ({h.get('fuente', '')})")
+                props = {"variable": h["variable"], "fuente": h.get("fuente")}
+        else:
+            manifiesto = _uri(h["manifiesto"])
+            uri = prefijo + manifiesto
+            texto = (raiz / h["manifiesto"]).read_text(
+                encoding="utf-8", errors="replace") \
+                if (raiz / h["manifiesto"]).is_file() else ""
+            if "tabla" in h:
+                aguja = '"' + h["tabla"] + '"'
+                linea = _linea_en(texto, aguja)
+                mensaje = (f"D3 {estado}: {h['manifiesto']} :: {h['tabla']} "
+                           f"declarada={h.get('declarada')} "
+                           f"real={h.get('real', '—')}")
+                props = {"tabla": h["tabla"], "declarada": h.get("declarada"),
+                         "real": h.get("real")}
+            elif estado == "LINEAS_DESFASADAS":
+                linea = _linea_en(texto, '"lines"')
+                mensaje = (f"D3 {estado}: {h['manifiesto']} declaradas="
+                           f"{h.get('declaradas')} reales={h.get('reales')}")
+                props = {"declaradas": h.get("declaradas"),
+                         "reales": h.get("reales")}
+            else:
+                linea = _linea_en(texto, '"source"')
+                mensaje = (f"D3 {estado}: {h['manifiesto']} "
+                           f"({h.get('detalle', '')})")
+                props = {}
+        clave = (arista, uri, linea, mensaje)
+        if clave in vistos:
+            continue
+        vistos.add(clave)
+        resultados.append(_resultado_sarif(
+            arista, estado, uri, linea, mensaje, props))
+    resultados.sort(key=lambda x: (x["ruleId"], x["locations"][0]
+                                   ["physicalLocation"]["artifactLocation"]["uri"],
+                                   x["locations"][0]["physicalLocation"]
+                                   ["region"]["startLine"],
+                                   x["message"]["text"]))
+    documento = {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {
+                "name": "custodia-audit",
+                "semanticVersion": "16.0.0",
+                "rules": list(REGLAS_SARIF),
+            }},
+            "results": resultados,
+        }],
+    }
+    return documento, r["rc"]
+
+
+def _escribir_sarif(ruta: Path, documento: dict) -> None:
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_bytes((json.dumps(documento, sort_keys=True, indent=2,
+                                 ensure_ascii=False) + "\n").encode("utf-8"))
+
+
+def _combinar_sarif(pares: list[tuple[Path, str]]) -> tuple[dict, int]:
+    resultados = []
+    rcs = []
+    for ruta, etiqueta in pares:
+        documento, rc = sarif_de(ruta, etiqueta)
+        resultados.extend(documento["runs"][0]["results"])
+        rcs.append(rc)
+    resultados.sort(key=lambda x: (
+        x["ruleId"],
+        x["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+        x["locations"][0]["physicalLocation"]["region"]["startLine"],
+        x["message"]["text"]))
+    rc = 1 if 1 in rcs else (2 if 2 in rcs else 0)
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {
+                "name": "custodia-audit",
+                "semanticVersion": "16.0.0",
+                "rules": list(REGLAS_SARIF),
+            }},
+            "results": resultados,
+        }],
+    }, rc
+
+
 def _manifiesto(contenidos: dict[str, bytes]) -> bytes:
     lineas = [f"{_sha(contenidos[n])}  {n}" for n in sorted(ENTREGADOS)]
     return ("\n".join(lineas) + "\n").encode("utf-8")
@@ -284,6 +598,78 @@ def _preparar(base: Path, tipo: str) -> None:
         unificado._fixture(base, "deriva")
     else:
         unificado._vacio(base)
+    _git_init(base)
+
+
+def _preparar_frontera(base: Path, mutacion: str | None = None) -> None:
+    """Sujeto Lean minimo: un `native_decide` sellado y declarado 1:1."""
+    lean = ("import Mathlib\n"
+            "\n"
+            "theorem patch_disjoint : check tiles = true := by\n"
+            "  native_decide\n")
+    if mutacion == "sorry":
+        lean += "\ntheorem roto : True := by\n  sorry\n"
+    if mutacion == "segundo":
+        lean += ("\ntheorem otro : check tiles = true := by\n"
+                 "  native_decide\n")
+    ruta = base / "FormalizacionMonotile" / "Hat" / "P0.lean"
+    ruta.parent.mkdir(parents=True)
+    datos = lean.encode("utf-8")
+    ruta.write_bytes(datos)
+    total_lineas = datos.count(b"\n") + (0 if datos.endswith(b"\n") else 1)
+    axiomas = ["propext", "Classical.choice", "Quot.sound",
+               "patch_disjoint._native.native_decide.ax_1_1"]
+    base.joinpath("EVIDENCIA_P1_KERNEL.json").write_text(json.dumps({
+        "archivos": {"FormalizacionMonotile/Hat/P0.lean": {
+            "sha256": hashlib.sha256(datos).hexdigest(),
+            "bytes": len(datos), "lineas": total_lineas, "metodo": "lean",
+            "axiomas": axiomas, "modificado": False,
+        }},
+    }, ensure_ascii=False), encoding="utf-8")
+    lineas_indice = [
+        "'HatP0.patch_disjoint' depends on axioms: [propext, "
+        "Classical.choice, Quot.sound, "
+        "HatP0.patch_disjoint._native.native_decide.ax_1_1]",
+    ]
+    if mutacion == "segundo":
+        lineas_indice.append(
+            "'HatP0.otro' depends on axioms: [propext, Classical.choice, "
+            "Quot.sound, HatP0.otro._native.native_decide.ax_1_1]")
+    if mutacion == "renombrado":
+        lineas_indice = [
+            "'HatP0.patch_disjoint' depends on axioms: [propext, "
+            "Classical.choice, Quot.sound, "
+            "HatP0.patch_disjoint._native.native_decide.ax_9_9]",
+        ]
+    base.joinpath("INDICE_PROGRESIVO.json").write_text(json.dumps({
+        "modulos": {"FormalizacionMonotile/Hat/P0.lean": {
+            "bytes": len(datos), "lineas": total_lineas,
+            "sha256_16": hashlib.sha256(datos).hexdigest()[:16],
+            "axiomas": lineas_indice,
+        }},
+    }, ensure_ascii=False), encoding="utf-8")
+    base.joinpath("EVIDENCIA_ESTADO.json").write_text(json.dumps({
+        "artefactos": {},
+    }, ensure_ascii=False), encoding="utf-8")
+    _git_init(base)
+    if mutacion == "linea":
+        ruta.write_text(lean + "\n", encoding="utf-8")
+
+
+def _preparar_declarativa(base: Path) -> None:
+    """Sujeto con una referencia D1 rota y una ancla D3 desfasada."""
+    (base / "scripts").mkdir()
+    (base / "scripts" / "usar.sh").write_text(
+        "#!/bin/sh\n./scripts/falta.sh\n", encoding="utf-8")
+    (base / "mod.py").write_text("modo = 1\n", encoding="utf-8")
+    _git_init(base)
+    blob = subprocess.run(
+        ["git", "-C", str(base), "hash-object", "-w", "mod.py"],
+        capture_output=True, text=True).stdout.strip()
+    (base / "manifiesto.json").write_text(json.dumps({
+        "source": {"path": "mod.py", "blob": blob, "lines": 1,
+                   "tables": [{"name": "modo", "line": 3}]},
+    }, ensure_ascii=False), encoding="utf-8")
     _git_init(base)
 
 
@@ -361,6 +747,103 @@ def _self_test() -> int:
         (roto / "recibo_unificado.json").write_bytes(datos)
         casos.append(("detecta_mutacion", _verificar(roto).returncode == 3,
                       "rc=3" if _verificar(roto).returncode == 3 else "no detecta"))
+
+        # --- H16_1 · paquete de cliente unico, autocontenido ---
+        cliente = raiz / "cliente-apto"
+        res_cli = empaquetar_cliente(sujetos["apto"], cliente, "2026-12-03")
+        casos.append(("cliente_cuatro_ficheros",
+                      sorted(p.name for p in cliente.iterdir())
+                      == sorted(FICHEROS_CLIENTE),
+                      ", ".join(sorted(p.name for p in cliente.iterdir()))))
+        corrida = _verificar(cliente)
+        casos.append(("cliente_verificador", corrida.returncode == 0,
+                      f"rc={corrida.returncode}"))
+        corrida = subprocess.run(
+            [sys.executable, "-B",
+             str(cliente / "verificar_recibo_autonomo.py"),
+             str(cliente), "--self-test"], capture_output=True, text=True)
+        casos.append(("cliente_mutaciones", corrida.returncode == 0,
+                      corrida.stdout.strip().splitlines()[-1]
+                      if corrida.stdout.strip() else corrida.stderr.strip()))
+        cliente2 = raiz / "cliente-apto-2"
+        empaquetar_cliente(sujetos["apto"], cliente2, "2026-12-03")
+        iguales = all((cliente / n).read_bytes()
+                      == (cliente2 / n).read_bytes() for n in FICHEROS_CLIENTE)
+        casos.append(("cliente_determinista", iguales,
+                      "byte a byte" if iguales else "difiere"))
+        texto = b"\n".join((cliente / n).read_bytes()
+                           for n in FICHEROS_CLIENTE)
+        ajenos = (str(raiz).encode(), b"sujeto-no_apto",
+                  b"sujeto-indeterminado", b"recibo_unificado.json",
+                  b"recibo_compuesto.json")
+        casos.append(("cliente_sin_ajenos",
+                      not any(x in texto for x in ajenos),
+                      "sin rutas ni recibos ajenos"))
+
+        cliente_roto = raiz / "cliente-no-apto"
+        res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,
+                                      "2026-12-03")
+        casos.append(("cliente_no_apto",
+                      res_roto["m"]["dictamen"] == "NO_APTO"
+                      and _verificar(cliente_roto).returncode == 1,
+                      f"dictamen={res_roto['m']['dictamen']}"))
+
+        # --- H16_3 · frontera axiomatica declarada ---
+        for nombre, mutacion, esperado in (
+                ("frontera_declarada", None, "APTO_CON_FRONTERA"),
+                ("frontera_segundo", "segundo", "NO_APTO"),
+                ("frontera_sorry", "sorry", "NO_APTO"),
+                ("frontera_linea", "linea", "NO_APTO"),
+                ("frontera_renombrada", "renombrado", "NO_APTO")):
+            base = raiz / nombre
+            base.mkdir()
+            _preparar_frontera(base, mutacion)
+            destino = raiz / ("paquete-" + nombre)
+            res = empaquetar_cliente(base, destino, "2026-12-03")
+            ok = res["m"]["dictamen"] == esperado
+            if esperado == "APTO_CON_FRONTERA":
+                ok = ok and _verificar(destino).returncode == 0
+            elif esperado == "NO_APTO":
+                ok = ok and _verificar(destino).returncode == 1
+            casos.append((nombre, ok,
+                          f"dictamen={res['m']['dictamen']} rc={res['m']['rc']}"))
+
+        # --- H16_2 · SARIF 2.1.0 determinista ---
+        sarif_base = raiz / "sujeto-declarativa"
+        sarif_base.mkdir()
+        _preparar_declarativa(sarif_base)
+        documento, rc_sarif = sarif_de(sarif_base)
+        uno = raiz / "a.sarif"
+        dos = raiz / "b.sarif"
+        _escribir_sarif(uno, documento)
+        _escribir_sarif(dos, sarif_de(sarif_base)[0])
+        casos.append(("sarif_determinista",
+                      uno.read_bytes() == dos.read_bytes(),
+                      "byte a byte" if uno.read_bytes() == dos.read_bytes()
+                      else "difiere"))
+        reglas = [r["id"] for r in documento["runs"][0]["tool"]["driver"]
+                  ["rules"]]
+        resultados = documento["runs"][0]["results"]
+        ubicaciones = [r["locations"][0]["physicalLocation"]
+                       for r in resultados]
+        casos.append(("sarif_version_reglas",
+                      documento["version"] == "2.1.0"
+                      and reglas == ["D1", "D2", "D3"],
+                      f"version={documento['version']} reglas={reglas}"))
+        casos.append(("sarif_d1_error",
+                      any(r["ruleId"] == "D1" and r["level"] == "error"
+                          and u["region"]["startLine"] == 2
+                          and u["artifactLocation"]["uri"].endswith(
+                              "scripts/usar.sh")
+                          for r, u in zip(resultados, ubicaciones)),
+                      f"rc={rc_sarif} resultados={len(resultados)}"))
+        casos.append(("sarif_d3_error",
+                      any(r["ruleId"] == "D3" and r["level"] == "error"
+                          and u["artifactLocation"]["uri"].endswith(
+                              "manifiesto.json")
+                          and u["region"]["startLine"] >= 1
+                          for r, u in zip(resultados, ubicaciones)),
+                      f"resultados={len(resultados)}"))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
@@ -380,7 +863,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--odb", action="append", default=[], metavar="RUTA",
                    help="ODB externo visible para D3 (repetible)")
     p.add_argument("--salida", metavar="DIR", default=None,
-                   help="directorio del paquete")
+                   help="directorio del paquete de cartera")
+    p.add_argument("--sujeto-unico", metavar="RUTA", default=None,
+                   help="un solo cliente: emite el paquete autocontenido de 4 ficheros")
+    p.add_argument("--salida-dir", metavar="DIR", default=None,
+                   help="directorio del paquete de cliente unico")
+    p.add_argument("--sarif", metavar="RUTA.sarif", default=None,
+                   help="emite SARIF 2.1.0 de las aristas declarativas")
     p.add_argument("--fecha", default="2026-12-03",
                    help="fecha de emision del dictamen (por defecto 2026-12-03)")
     p.add_argument("--alcance", default=None,
@@ -390,8 +879,51 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.self_test:
         return _self_test()
-    if not args.sujeto or not args.salida:
-        p.error("--sujeto y --salida son obligatorios salvo con --self-test")
+
+    if args.sujeto_unico:
+        if args.sujeto:
+            p.error("--sujeto-unico no se combina con --sujeto")
+        ruta = Path(args.sujeto_unico).expanduser().resolve()
+        if not ruta.is_dir():
+            print(f"SUJETO ILEGIBLE: {ruta} no es un directorio", file=sys.stderr)
+            return 3
+        if not args.salida_dir:
+            p.error("--sujeto-unico exige --salida-dir")
+        if args.sarif:
+            _escribir_sarif(Path(args.sarif).expanduser(),
+                            sarif_de(ruta, ruta.name)[0])
+        try:
+            res = empaquetar_cliente(ruta, Path(args.salida_dir).expanduser(),
+                                     args.fecha, args.alcance)
+        except (ValueError, OSError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 3
+        m, rec = res["m"], res["rec"]
+        print(f"PAQUETE CLIENTE {Path(args.salida_dir).resolve()}")
+        print(f"  cliente={ruta.name} ficheros={len(FICHEROS_CLIENTE)} "
+              f"veredicto={m['dictamen']} rc={m['rc']} "
+              f"digesto={rec['digesto']['sha256'][:16]}")
+        return m["rc"]
+
+    if not args.sujeto:
+        p.error("--sujeto es obligatorio salvo con --sujeto-unico o --self-test")
+    if args.sarif and not args.salida:
+        sujetos_sarif = []
+        for crudo in args.sujeto:
+            ruta = Path(crudo).expanduser().resolve()
+            if not ruta.is_dir():
+                print(f"SUJETO ILEGIBLE: {ruta} no es un directorio",
+                      file=sys.stderr)
+                return 3
+            sujetos_sarif.append(ruta)
+        documento, rc = _combinar_sarif(
+            [(ruta, ruta.name) for ruta in sujetos_sarif])
+        _escribir_sarif(Path(args.sarif).expanduser(), documento)
+        print(f"SARIF {Path(args.sarif).resolve()} · "
+              f"resultados={len(documento['runs'][0]['results'])} · rc={rc}")
+        return rc
+    if not args.salida:
+        p.error("--salida es obligatorio salvo con --sarif o --sujeto-unico")
 
     sujetos = []
     for crudo in args.sujeto:
@@ -400,6 +932,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"SUJETO ILEGIBLE: {ruta} no es un directorio", file=sys.stderr)
             return 3
         sujetos.append(ruta)
+    if args.sarif:
+        documento, _rc = _combinar_sarif(
+            [(ruta, ruta.name) for ruta in sujetos])
+        _escribir_sarif(Path(args.sarif).expanduser(), documento)
     odbs = [Path(o).expanduser().resolve() for o in args.odb]
     try:
         res = empaquetar(sujetos, odbs, Path(args.salida).expanduser(),
