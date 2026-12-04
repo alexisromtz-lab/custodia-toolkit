@@ -39,6 +39,7 @@ import argparse
 import hashlib
 import json
 import sys
+from math import gcd
 from pathlib import Path
 
 import auditar_atestacion_lean as atestacion
@@ -50,6 +51,11 @@ ARISTAS = ("D", "A", "K")
 CAMPOS_IDENTIDAD = ("commit", "arbol", "sucias", "h16")
 NOMBRE = {"D": "deriva declarativa", "A": "atestación Lean",
           "K": "conservación algebraica"}
+
+# Escala de superficie declarada: potencias de dos, umbrales enteros.
+UMBRAL_M = 32
+UMBRAL_L = 128
+SUPERFICIE_ARISTAS = ("D1", "D2", "D3", "A", "K")
 
 
 def _sha256(datos: bytes) -> str:
@@ -74,6 +80,79 @@ def identidad(medidas: dict[str, dict]) -> dict:
             discrepancias.append({"campo": campo, "valores": valores})
     return {"medida": True, "campos": list(CAMPOS_IDENTIDAD),
             "discrepancias": discrepancias, "cierra": not discrepancias}
+
+
+def _reducida(num: int, den: int) -> str:
+    """Fracción exacta `num/den` reducida; sin cero en el denominador."""
+    if den <= 0:
+        return "0/1"
+    d = gcd(num, den)
+    return f"{num // d}/{den // d}"
+
+
+def _escala(n: int) -> str:
+    if n < UMBRAL_M:
+        return "S"
+    if n < UMBRAL_L:
+        return "M"
+    return "L"
+
+
+def superficie_frontera(d: dict, a: dict, k: dict,
+                        aplica: dict[str, bool]) -> dict:
+    """Superficie declarada frente a superficie sostenida, en unidades enteras.
+
+    Cada unidad es una obligación que el sujeto declara y que un instrumento
+    intenta sostener:
+
+      D1  referencia a comando/ruta (sostenida = resuelta dentro del árbol)
+      D2  lectura de variable de entorno (sostenida = no crítica)
+      D3  tabla declarada en manifiesto (sostenida = conforme)
+      A   módulo/artefacto declarado (sostenida = conforme al índice/evidencia)
+      K   ley de conservación declarada (sostenida = conforme, no divergente)
+
+    `brecha_delta_g = declarada - sostenida` es la distancia entre lo que el
+    sujeto afirma y lo que sus propios artefactos sostienen. Cuenta como
+    frontera, por tanto, el contexto externo de D1 (una referencia que resuelve
+    fuera del árbol), la lectura de entorno no declarada, la tabla no conforme,
+    el módulo/artefacto no conforme y la ley no conforme o no aplicada. La
+    cobertura es `sostenida/declarada`, reducida y exacta. No hay pesos ni
+    promedios: las unidades son heterogéneas por arista y así se declaran.
+    `ΔG` mide superficie, no gravedad: un sujeto `APTO` puede tener frontera
+    (herramientas externas, leyes que no le aplican) sin tener fallos.
+    """
+    d1, d2, d3 = d["d1_scripts"], d["d2_entorno"], d["d3_anclas"]
+    criticas = set(d2["criticas"])
+    por_arista = {
+        "D1": {"declarada": d1["referencias"], "sostenida": d1["interior"]},
+        "D2": {"declarada": d2["lecturas"],
+               "sostenida": sum(1 for l in d2["detalle"]
+                                if l["nombre"] not in criticas)},
+        "D3": {"declarada": d3["tablas"], "sostenida": d3["conformes"]},
+        "A": {"declarada": (a["modulos"]["total"] + a["artefactos"]["total"])
+              if aplica["A"] else 0,
+              "sostenida": (a["modulos"]["conformes"]
+                            + a["artefactos"]["conformes"]) if aplica["A"] else 0},
+        "K": {"declarada": len(k["leyes"]) if aplica["K"] else 0,
+              "sostenida": (sum(1 for l in k["leyes"]
+                                if l["estado"] == "CONFORME")
+                            if aplica["K"] else 0)},
+    }
+    declarada = sum(f["declarada"] for f in por_arista.values())
+    sostenida = sum(f["sostenida"] for f in por_arista.values())
+    frontera = a.get("axiomas", {}).get("frontera") or {}
+    frontera_declarada = (len(frontera.get("axiomas") or [])
+                          if aplica["A"] and frontera.get("estado") == "declarada"
+                          else 0)
+    return {
+        "declarada": declarada,
+        "sostenida": sostenida,
+        "brecha_delta_g": declarada - sostenida,
+        "cobertura_frac": _reducida(sostenida, declarada),
+        "frontera_declarada": frontera_declarada,
+        "escala_superficie": _escala(declarada),
+        "por_arista": por_arista,
+    }
 
 
 def _hallazgos(d: dict, a: dict, k: dict, aplica: dict[str, bool]) -> list[str]:
@@ -155,6 +234,7 @@ def medir(raiz: Path, odbs: list[Path]) -> dict:
         "A": None if aplica["A"] else "el sujeto no declara INDICE_PROGRESIVO.json ni EVIDENCIA_ESTADO.json",
         "K": None if aplica["K"] else "el sujeto no declara certificado reconocible (espectral, acta o manifiesto)",
     }
+    superficie = superficie_frontera(d, a, k, aplica)
 
     criticos = (d["criticos"] if aplica["D"] else 0) \
         + (a["criticos"] if aplica["A"] else 0) \
@@ -211,6 +291,7 @@ def medir(raiz: Path, odbs: list[Path]) -> dict:
         "versionados": {"D": d["versionados"], "K": k["versionados"]},
         "identidad": ident,
         "aristas": aristas,
+        "superficie_frontera": superficie,
         "materia": materia,
         "materia_vacia": materia == 0,
         "criticos": criticos,
@@ -248,7 +329,8 @@ def recibo(r: dict) -> dict:
         "sujetos": [
             {k: m[k] for k in ("raiz", "commit", "arbol", "sucias", "h16",
                                "sujeto_sucio", "versionados", "identidad",
-                               "aristas", "materia", "materia_vacia", "criticos", "no_medidos",
+                               "aristas", "superficie_frontera", "materia",
+                               "materia_vacia", "criticos", "no_medidos",
                                "no_aplica", "dictamen", "rc")}
             for m in r["sujetos"]
         ],
@@ -284,6 +366,7 @@ def recibo_cliente(m: dict, etiqueta: str) -> dict:
             "versionados": m["versionados"],
         },
         "frontera": frontera,
+        "superficie_frontera": dict(m["superficie_frontera"]),
         "aristas": {
             a: {k: m["aristas"][a][k] for k in
                 ("nombre", "aplica", "motivo_no_aplica", "rc", "criticos",
@@ -353,6 +436,13 @@ def dictamen_md(r: dict, recibos: dict[str, dict], alcance: str | None = None) -
             lineas.append("- **el sujeto tiene cambios sin commitear**: la medición "
                           "es del árbol de trabajo, no del commit")
         lineas.append(f"- versionados: D={m['versionados']['D']} K={m['versionados']['K']}")
+        sup = m["superficie_frontera"]
+        lineas.append(f"- superficie: declarada {sup['declarada']} · sostenida "
+                      f"{sup['sostenida']} · ΔG {sup['brecha_delta_g']} · "
+                      f"cobertura {sup['cobertura_frac']} · "
+                      f"escala {sup['escala_superficie']}" +
+                      (f" · frontera declarada {sup['frontera_declarada']}"
+                       if sup["frontera_declarada"] else ""))
         ident = m["identidad"]
         lineas.append(f"- identidad del sujeto: "
                       f"{'cierra' if ident['cierra'] else 'NO cierra'} "
@@ -396,6 +486,10 @@ def imprimir(r: dict) -> None:
             for a in ARISTAS)
         print(f"  {Path(m['raiz']).name:<30} {(m['commit'] or '-')[:12]} "
               f"sucias={m['sucias']:<3} {aristas}  -> {m['dictamen']}")
+        sup = m["superficie_frontera"]
+        print(f"    superficie: declarada={sup['declarada']} "
+              f"sostenida={sup['sostenida']} ΔG={sup['brecha_delta_g']} "
+              f"cobertura={sup['cobertura_frac']} escala={sup['escala_superficie']}")
         if not m["identidad"]["cierra"]:
             for d_ in m["identidad"]["discrepancias"]:
                 print(f"    identidad: {d_['campo']} no coincide {d_['valores']}")
@@ -482,6 +576,34 @@ def _self_test() -> int:
         casos.append(("identidad_rota", not ident["cierra"], ident["discrepancias"], None))
         ident2 = identidad({"D": dict(falso["D"]), "K": dict(falso["D"])})
         casos.append(("identidad_ok", ident2["cierra"], ident2["discrepancias"], None))
+
+        # H17_1 · la superficie es aritmética exacta y se sostiene por arista.
+        def superficie_ok(sup: dict) -> bool:
+            try:
+                dec, sos = sup["declarada"], sup["sostenida"]
+                brecha = sup["brecha_delta_g"]
+                frac = sup["cobertura_frac"]
+                escala = sup["escala_superficie"]
+                por = sup["por_arista"]
+            except (KeyError, TypeError):
+                return False
+            return (all(isinstance(x, int) and not isinstance(x, bool) and x >= 0
+                        for x in (dec, sos, brecha, sup["frontera_declarada"]))
+                    and brecha == dec - sos
+                    and frac == _reducida(sos, dec)
+                    and escala == _escala(dec)
+                    and set(por) == set(SUPERFICIE_ARISTAS)
+                    and sum(f["declarada"] for f in por.values()) == dec
+                    and sum(f["sostenida"] for f in por.values()) == sos)
+
+        for nombre, _ok, _det, medicion in list(casos):
+            if medicion is None:
+                continue
+            sup = medicion["sujetos"][0]["superficie_frontera"]
+            casos.append((f"superficie_{nombre}", superficie_ok(sup),
+                          f"ΔG={sup['brecha_delta_g']} "
+                          f"cobertura={sup['cobertura_frac']} "
+                          f"escala={sup['escala_superficie']}", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 

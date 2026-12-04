@@ -576,6 +576,554 @@
           },
           "ruleId": "D2",
           "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "exact-lattice-quantiles/tests/test_carrier_gap.py"
+                },
+                "region": {
+                  "startLine": 143
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable EXACT_LATTICE_SLOW leída en tests/test_carrier_gap.py:143 (os.environ.get)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.environ.get",
+            "variable": "EXACT_LATTICE_SLOW"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/api/admin_config.py"
+                },
+                "region": {
+                  "startLine": 938
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_ENV_FILE leída en api/admin_config.py:938 (os.environ.get)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.environ.get",
+            "variable": "FCC_ENV_FILE"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/api/app.py"
+                },
+                "region": {
+                  "startLine": 90
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable LOG_FILE leída en api/app.py:90 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "LOG_FILE"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/config/settings.py"
+                },
+                "region": {
+                  "startLine": 36
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_ENV_FILE leída en config/settings.py:36 (os.environ.get)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.environ.get",
+            "variable": "FCC_ENV_FILE"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/smoke/lib/config.py"
+                },
+                "region": {
+                  "startLine": 145
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_LIVE_SMOKE leída en smoke/lib/config.py:145 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "FCC_LIVE_SMOKE"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/smoke/lib/config.py"
+                },
+                "region": {
+                  "startLine": 146
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_SMOKE_INTERACTIVE leída en smoke/lib/config.py:146 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "FCC_SMOKE_INTERACTIVE"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/smoke/lib/config.py"
+                },
+                "region": {
+                  "startLine": 147
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_SMOKE_TARGETS leída en smoke/lib/config.py:147 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "FCC_SMOKE_TARGETS"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/smoke/lib/config.py"
+                },
+                "region": {
+                  "startLine": 148
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_SMOKE_PROVIDER_MATRIX leída en smoke/lib/config.py:148 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "FCC_SMOKE_PROVIDER_MATRIX"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/smoke/lib/config.py"
+                },
+                "region": {
+                  "startLine": 149
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_SMOKE_TIMEOUT_S leída en smoke/lib/config.py:149 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "FCC_SMOKE_TIMEOUT_S"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/smoke/lib/config.py"
+                },
+                "region": {
+                  "startLine": 150
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_SMOKE_PROMPT leída en smoke/lib/config.py:150 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "FCC_SMOKE_PROMPT"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/smoke/lib/config.py"
+                },
+                "region": {
+                  "startLine": 151
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_SMOKE_CLAUDE_BIN leída en smoke/lib/config.py:151 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "FCC_SMOKE_CLAUDE_BIN"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/smoke/lib/config.py"
+                },
+                "region": {
+                  "startLine": 152
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable PYTEST_XDIST_WORKER leída en smoke/lib/config.py:152 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "PYTEST_XDIST_WORKER"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/smoke/lib/e2e.py"
+                },
+                "region": {
+                  "startLine": 181
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_ALLOW_NO_PROVIDER_SMOKE leída en smoke/lib/e2e.py:181 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "FCC_ALLOW_NO_PROVIDER_SMOKE"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/smoke/prereq/test_messaging_prereq_live.py"
+                },
+                "region": {
+                  "startLine": 24
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_SMOKE_TELEGRAM_CHAT_ID leída en smoke/prereq/test_messaging_prereq_live.py:24 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "FCC_SMOKE_TELEGRAM_CHAT_ID"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/smoke/prereq/test_messaging_prereq_live.py"
+                },
+                "region": {
+                  "startLine": 58
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_SMOKE_DISCORD_CHANNEL_ID leída en smoke/prereq/test_messaging_prereq_live.py:58 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "FCC_SMOKE_DISCORD_CHANNEL_ID"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/smoke/prereq/test_voice_prereq_live.py"
+                },
+                "region": {
+                  "startLine": 21
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_SMOKE_RUN_VOICE leída en smoke/prereq/test_voice_prereq_live.py:21 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "FCC_SMOKE_RUN_VOICE"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/smoke/product/test_live_platform_product_live.py"
+                },
+                "region": {
+                  "startLine": 25
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_SMOKE_TELEGRAM_CHAT_ID leída en smoke/product/test_live_platform_product_live.py:25 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "FCC_SMOKE_TELEGRAM_CHAT_ID"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/smoke/product/test_live_platform_product_live.py"
+                },
+                "region": {
+                  "startLine": 61
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_SMOKE_DISCORD_CHANNEL_ID leída en smoke/product/test_live_platform_product_live.py:61 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "FCC_SMOKE_DISCORD_CHANNEL_ID"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/smoke/product/test_voice_product_live.py"
+                },
+                "region": {
+                  "startLine": 19
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_SMOKE_RUN_VOICE leída en smoke/product/test_voice_product_live.py:19 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "FCC_SMOKE_RUN_VOICE"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "free-claude-code/smoke/product/test_voice_product_live.py"
+                },
+                "region": {
+                  "startLine": 44
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable FCC_SMOKE_RUN_VOICE leída en smoke/product/test_voice_product_live.py:44 (os.getenv)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.getenv",
+            "variable": "FCC_SMOKE_RUN_VOICE"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "protocol-core/src/protocol/capsula.py"
+                },
+                "region": {
+                  "startLine": 85
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D2 OBSERVACION: variable PROTOCOL_VERIFICADOR leída en src/protocol/capsula.py:85 (os.environ.get)"
+          },
+          "properties": {
+            "estado": "OBSERVACION",
+            "fuente": "os.environ.get",
+            "variable": "PROTOCOL_VERIFICADOR"
+          },
+          "ruleId": "D2",
+          "ruleIndex": 1
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "exact-lattice-quantiles/src/exact_lattice_quantiles/manifests/acta_margen_secciones_20261125.json"
+                },
+                "region": {
+                  "startLine": 3
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "D3 NO_MEDIDO: src/exact_lattice_quantiles/manifests/acta_margen_secciones_20261125.json (el blob citado no está en el sujeto ni en los ODB ofrecidos)"
+          },
+          "properties": {
+            "estado": "NO_MEDIDO"
+          },
+          "ruleId": "D3",
+          "ruleIndex": 2
         }
       ],
       "tool": {

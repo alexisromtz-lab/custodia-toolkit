@@ -7,6 +7,7 @@ Codigos: 0 APTO, 1 NO_APTO, 2 INDETERMINADO, 3 el paquete no cierra.
 import hashlib
 import json
 import sys
+from math import gcd
 from pathlib import Path
 
 D = {0: "APTO", 1: "NO_APTO", 2: "INDETERMINADO"}
@@ -14,6 +15,9 @@ F = {0: "intacta", 1: "divergente", 2: "no_medida", 3: "frontera_rota"}
 R = ("intacta", "reubicada", "no_medida", "intercambiada", "suplantada", "divergente", "frontera_rota")
 G = ("DICTAMEN_B2B.md", "MANIFIESTO_SHA256.txt", "recibo_compuesto.json", "recibo_unificado.json", "verificar_recibo_autonomo.py")
 L = "la cartera compone recibos ya medidos: no re-mide los sujetos ni prueba que su contenido sea correcto"
+SUPERFICIE_ARISTAS = ("D1", "D2", "D3", "A", "K")
+UMBRAL_M = 32
+UMBRAL_L = 128
 
 def canon(o):
     return json.dumps(o, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
@@ -43,6 +47,53 @@ def suj(s, e, n):
     chk(e, s["criticos"] == sum(a["criticos"] for a in ar.values() if a["aplica"]), n + ": criticos")
     chk(e, s["no_medidos"] == sum(a["no_medidos"] for a in ar.values() if a["aplica"]) + pen, n + ": no_medidos")
     chk(e, s["rc"] == ley(s["criticos"], s["no_medidos"]) and dictamen_ok(s), n + ": rc/dictamen")
+    sup(s, e, n)
+
+
+def frac(n, d):
+    if d <= 0:
+        return "0/1"
+    g = gcd(n, d)
+    return "%d/%d" % (n // g, d // g)
+
+
+def escala(n):
+    return "S" if n < UMBRAL_M else ("M" if n < UMBRAL_L else "L")
+
+
+def sup(s, e, n):
+    """Recomputa la aritmetica de `superficie_frontera` del sujeto."""
+    x = s.get("superficie_frontera") or {}
+    dec, sos = x.get("declarada"), x.get("sostenida")
+    brecha = x.get("brecha_delta_g")
+    if not all(isinstance(v, int) and not isinstance(v, bool)
+               for v in (dec, sos, brecha)):
+        e.append(n + ": superficie no entera")
+        return
+    chk(e, dec >= 0 and sos >= 0, n + ": superficie negativa")
+    chk(e, sos <= dec, n + ": superficie sostenida > declarada")
+    chk(e, brecha == dec - sos, n + ": superficie brecha")
+    chk(e, x.get("cobertura_frac") == frac(sos, dec), n + ": superficie cobertura")
+    chk(e, x.get("escala_superficie") == escala(dec), n + ": superficie escala")
+    fr = (s.get("aristas") or {}).get("A") or {}
+    fr = fr.get("frontera") or {}
+    esperado = len(fr.get("axiomas") or []) if fr.get("estado") == "declarada" else 0
+    chk(e, x.get("frontera_declarada") == esperado, n + ": superficie frontera")
+    por = x.get("por_arista") or {}
+    chk(e, set(por) == set(SUPERFICIE_ARISTAS), n + ": superficie aristas")
+    if set(por) == set(SUPERFICIE_ARISTAS):
+        suma_d = suma_s = 0
+        for k, f in por.items():
+            fd, fs = f.get("declarada"), f.get("sostenida")
+            ok = (isinstance(fd, int) and not isinstance(fd, bool)
+                  and isinstance(fs, int) and not isinstance(fs, bool)
+                  and 0 <= fs <= fd)
+            chk(e, ok, n + "/superficie/" + k)
+            if ok:
+                suma_d += fd
+                suma_s += fs
+        chk(e, suma_d == dec, n + ": superficie suma declarada")
+        chk(e, suma_s == sos, n + ": superficie suma sostenida")
 
 
 def dictamen_ok(s):

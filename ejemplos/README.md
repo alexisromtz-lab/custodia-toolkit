@@ -6,9 +6,11 @@ esos recibos codificado como falsador), el Acto 13 (recibo canónico del
 detector y auditor de atestaciones Lean 4), el Acto 14 (leyes de conservación
 algebraica sobre certificados y un recibo unificado de las tres aristas), el
 Acto 15 (paquete B2B verificable y composición `recibo-dag/1` de una cartera
-multi-sujeto) y el Acto 16 (paquete aislado por cliente, SARIF para CI y
-frontera axiomática declarada). Cada dictamen es la autoridad; este índice solo
-lo localiza y resume lo que ya está medido.
+multi-sujeto), el Acto 16 (paquete aislado por cliente, SARIF para CI y
+frontera axiomática declarada) y el Acto 17 (superficie de frontera `ΔG`,
+comparador de progresión entre fotos y ficha de superficie en el dictamen de
+cliente). Cada dictamen es la autoridad; este índice solo lo localiza y resume
+lo que ya está medido.
 
 Regla de la casa: aquí no hay veredictos nuevos. Si una fila de este índice
 discrepa con su dictamen, manda el dictamen.
@@ -31,7 +33,7 @@ el `HEAD` del sujeto en el momento de la medición; no el commit del toolkit.
 | 9 | `exact-lattice-quantiles` · `/Users/marlene/exact-lattice-quantiles` · v0.29.0 | `b2ce6985e7a2` | `520104bc0a1f5845` | 9 674 | celda ciega del gate: `source.tables[].line` no se lee; `FAMILIA_P54` declara `240` y asigna en `239` (6/7 filas siguen la convención); el manifiesto apunta a un acta que solo vive en otro ODB |
 | 10 | `evoventa-api` · `Diamond-Dogs-Devs/evoventa-api` | `63d66b6c477c` | `1e1dfb6169943b48` | 13 769 | CI `build-and-test` con 0 pasos de test; `jest` ejecuta 1/3 suites; `test:e2e` apunta a un JSON ausente; `LICENSE` MIT vs `UNLICENSED`; Docker dev `node`+`npm` ejecutando `bun`; 4 controladores sin guarda |
 | 11 | `ace-step-ui` · `fspecii/ace-step-ui` | `a1fdf91829ec` | `7355db7e13710057` | 14 442 | 0 pruebas y 0 CI en 24 948 líneas TS; `[MIT License](LICENSE)` con `LICENSE` inexistente (`SIN_OBJETO`, y `AJENO` contra `platino-labs`); React 18.3 vs `^19.2.4`; `setup.sh` llama `npm run migrate` cuando el script es `db:migrate` y silencia el error; 53 ficheros vendor duplicados (`8 344 911` B) |
-| 14 | `espectral 019cbe71611a` · `cifrado 768c5c5bfb5b` · `exact-lattice b2ce6985e7a2` · `monotile 20dd009dbc93` | cuatro sujetos | `065540439d2df494` | 4 759 | `Σ` de `tabla_conteo`/`tabla_niveles`/`tabla_proyeccion` exactas; cadena de pines `21/21`; acta de `exact-lattice` fuera de su ODB (`INDETERMINADO`); `native_decide` en `HatP0.patch_disjoint` (`NO_APTO`) |
+| 14 | `espectral 93b613827230` · `cifrado 768c5c5bfb5b` · `exact-lattice bd7639dd093b` · `monotile 8d36465de411` | cuatro sujetos | `f87ff9b518795085` | 5 050 | `Σ` de `tabla_conteo`/`tabla_niveles`/`tabla_proyeccion` exactas; cadena de pines `21/21`; acta de `exact-lattice` fuera de su ODB (`INDETERMINADO`); `native_decide` en `HatP0.patch_disjoint` (`NO_APTO`); superficie `187/156` en espectral y `59/55` en monotile |
 
 ## El detalle de cada acto
 
@@ -222,11 +224,15 @@ materia medible tampoco es `APTO`: sería un verde vacío.
 | `exact-lattice-quantiles` | 2 | — | 2 | `INDETERMINADO` |
 | `formalizacion-monotile` | 0 | 1 | — | `NO_APTO` |
 
-Dictamen: `ejemplos/auditoria_unificada_2026-12-03.md` (`4 759` B,
-`h16=065540439d2df494`); recibo canónico:
-`ejemplos/recibo_unificado_2026-12-03.json` (`4 664` B,
-`h16=44bb2b4ee828da14`), digesto
-`d6f1d204082f158447becb2a0a4973c8767b32356810465586cd62332023cb3e`.
+Dictamen: `ejemplos/auditoria_unificada_2026-12-03.md` (`5 050` B,
+`h16=f87ff9b518795085`); recibo canónico:
+`ejemplos/recibo_unificado_2026-12-03.json` (`6 680` B,
+`h16=20c28258843bc24f`), digesto
+`731c921b91fce8ffc07f807b64f3b1bb0a62ef435b29cdeb75aca5c579ac03db`.
+Ambos se re-emitieron en el Acto 17 sobre la foto viva de los cuatro sujetos
+(`93b613827230`, `768c5c5bfb5b`, `bd7639dd093b`, `8d36465de411`) para que el
+recibo canónico publique su bloque de superficie. La tabla de veredictos no
+cambió; los commits y las `sucias` son los que cada fila declara.
 
 Dos matices que el dictamen declara en vez de esconder. `exact-lattice-quantiles`
 queda `INDETERMINADO` porque el acta que cita (`a6975e65…`) no está en su propio
@@ -236,7 +242,9 @@ es la mejor prueba de que la arista funciona. `formalizacion-monotile` avanzó a
 mitad del acto de `1986fcac13b2` a `20dd009dbc93`: allí la evidencia ya cierra
 `32/32`, pero subsiste un axioma `native_decide` en `HatP0.patch_disjoint`
 (`P0.lean`), que la frontera `[propext, Classical.choice, Quot.sound]` no
-admite. De ahí el `NO_APTO`, y no de la aritmética.
+admite. En la re-emisión del Acto 17 el sujeto está en `8d36465de411` con `15`
+sucias y los mismos `4` críticos: el `native_decide` sigue ahí y el `NO_APTO`
+también, porque la medición no cambió de dueño.
 
 **H3 no se midió y se declara.** La prueba de campo externa —un cliente real
 usando el recibo— habría exigido red y un tercero, ambas cosas fuera de este
@@ -335,11 +343,13 @@ admite `--sujeto-unico RUTA --salida-dir DIR`. Emite exactamente
 `DICTAMEN_CLIENTE.md`, `MANIFIESTO_SHA256.txt`, `recibo_cliente.json` y
 `verificar_recibo_autonomo.py`; el recibo solo publica la etiqueta del sujeto,
 nunca su ruta absoluta, y no incorpora hashes ni documentos de terceros. La
-plantilla nueva (`plantilla_verificar_recibo_cliente.py`, `178` líneas) es
-autocontenida: recalcula el digesto, las leyes de arista, la coherencia de la
-frontera y el manifiesto. Su `--self-test` muta cada byte de los cuatro
-ficheros y exige detección total: `9 465/9 465` en `agent-browser`,
-`10 106/10 106` en `formalizacion-monotile` y `9 996/9 996` en `ace-step-ui`.
+plantilla nueva (`plantilla_verificar_recibo_cliente.py`, `178` líneas en el
+Acto 16; `229` tras la validación de superficie del Acto 17) es autocontenida:
+recalcula el digesto, las leyes de arista, la coherencia de la frontera y el
+manifiesto. Su `--self-test` muta cada byte de los cuatro ficheros y exige
+detección total; las cifras del Acto 16 fueron `9 465/9 465` en
+`agent-browser`, `10 106/10 106` en `formalizacion-monotile` y `9 996/9 996` en
+`ace-step-ui`, y el Acto 17 las re-mide sobre los paquetes finales.
 
 **H16_2 · SARIF 2.1.0 determinista.** `--sarif RUTA.sarif` emite un documento
 válido con las reglas `D1` (scripts), `D2` (entorno) y `D3` (anclas). Cada
@@ -371,11 +381,14 @@ clientes y un SARIF:
 
 | cliente | commit | estado | digesto |
 |---|---|---|---|
-| `agent-browser` | `6323df571ffd` | `APTO` (rc 0) | `ff5938432079cb7b` |
-| `formalizacion-monotile` | `b5c7718a128f` | `APTO_CON_FRONTERA` (rc 0) | `a4b72236f3b43439` |
-| `ace-step-ui` | `a1fdf91829ec` | `NO_APTO` (rc 1) | `de2f037bf9067d04` |
+| `agent-browser` | `6323df571ffd` | `APTO` (rc 0) | `7ffdab2e74d3b904` |
+| `formalizacion-monotile` | `8d36465de411` | `APTO_CON_FRONTERA` (rc 0) | `faa71abc3291069b` |
+| `ace-step-ui` | `a1fdf91829ec` | `NO_APTO` (rc 1) | `5e0420b80e215942` |
 
-`custodia.sarif` reúne las tres fotos con `23` resultados. El paquete de
+Los paquetes se re-emitieron en el Acto 17 para que sus recibos lleven el bloque
+de superficie; los commits y veredictos son los mismos de la foto del Acto 16.
+`custodia.sarif` se re-emitió sobre la cartera de ocho sujetos: `45` resultados
+`D1`/`D2`/`D3` en `34 312` B (con los tres clientes tenía `23`). El paquete de
 `formalizacion-monotile` se generó sobre una copia congelada del sujeto porque
 el original recibió escrituras ajenas durante la sesión; la ficha declara
 `commit`, `sucias` y `h16`, y no promete el futuro del repositorio.
@@ -395,6 +408,106 @@ CI, precio por superficie expuesta y no por líneas de código, y un registro de
 fronteras declaradas que permita comparar versiones. La hipótesis cae si los
 clientes no pagan por esa frontera o si la medida no anticipa incidentes; hasta
 entonces es una hipótesis, no un resultado.
+
+### Acto 17 · superficie de frontera, progresión y CI
+
+Un dictamen dice «apto» o «no apto», pero no dice cuánto declara el sujeto ni
+cuánto de eso sostiene. Esa distancia es la materia comercial: un cliente no
+compra una lista de hallazgos, compra saber cuántas obligaciones declaró y
+cuántas puede respaldar con sus propios artefactos. El Acto 17 la mide con
+aritmética exacta y la convierte en tres piezas: una métrica que todo recibo
+publica, un comparador de progresión entre dos fotos y una ficha de superficie
+con su integración en CI.
+
+**H17_1 · `ΔG = declarada − sostenida`.** Cada unidad es una obligación que el
+sujeto declara y que un instrumento intenta sostener, por arista:
+
+| arista | unidad declarada | unidad sostenida |
+|---|---|---|
+| `D1` | referencia a comando o ruta | referencias que resuelven **dentro** del árbol |
+| `D2` | lectura de variable de entorno | lecturas **no críticas** |
+| `D3` | tabla declarada en manifiesto | tablas **conformes** |
+| `A` | módulo o artefacto declarado | módulos y artefactos **conformes** |
+| `K` | ley de conservación declarada | leyes en estado **`CONFORME`** |
+
+La frontera es todo lo demás: contexto externo de `D1` (una referencia que vive
+fuera del árbol), lectura de entorno crítica, tabla no conforme, módulo no
+conforme y ley no conforme **o no aplicada**. Por eso `ΔG` mide superficie, no
+gravedad: un sujeto `APTO` puede tener frontera —herramientas externas, leyes
+que no le aplican— sin tener fallos. `cobertura_frac` es `sostenida/declarada`
+reducida con `gcd` y sin coma flotante; `escala_superficie` usa umbrales
+enteros (`S` < 32, `M` 32–127, `L` ≥ 128). El bloque `superficie_frontera` viaja
+en el recibo unificado y en el recibo de cliente, y los verificadores autónomos
+lo **recomputan**: exigen `sostenida ≤ declarada`, `brecha = declarada −
+sostenida`, la fracción reducida, la escala y la suma de `por_arista`. Una
+edición del número sin tocar la aritmética no pasa, aunque se reselle el
+digesto.
+
+Cartera de ocho sujetos (`paquete_b2b_2026-12-03/`, foto declarada por cada
+fila):
+
+| sujeto | commit | sucias | dictamen | decl. | sost. | `ΔG` | cobertura | escala | frontera |
+|---|---|---:|---|---:|---:|---:|---|---:|
+| `ace-step-ui` | `a1fdf91829ec` | 0 | `NO_APTO` | 42 | 36 | 6 | `6/7` | M | 0 |
+| `agent-browser` | `6323df571ffd` | 0 | `APTO` | 43 | 43 | 0 | `1/1` | M | 0 |
+| `exact-lattice-quantiles` | `bd7639dd093b` | 8 | `INDETERMINADO` | 97 | 96 | 1 | `96/97` | M | 0 |
+| `formalizacion-monotile` | `8d36465de411` | 3 | `NO_APTO` | 59 | 57 | 2 | `57/59` | M | 1 |
+| `free-claude-code` | `e2fa4b66d944` | 0 | `APTO` | 33 | 33 | 0 | `1/1` | M | 0 |
+| `investigacion-cifrado-grados-libertad` | `768c5c5bfb5b` | 0 | `APTO` | 11 | 10 | 1 | `10/11` | S | 0 |
+| `investigacion-espectral-fibracion` | `019cbe71611a` | 10 | `APTO` | 177 | 147 | 30 | `49/59` | L | 0 |
+| `protocol-core` | `59102e4a6423` | 0 | `APTO` | 41 | 36 | 5 | `36/41` | M | 0 |
+
+Total: `503` unidades declaradas, `458` sostenidas, `ΔG = 45`. El caso que
+mejor enseña la métrica es `investigacion-espectral-fibracion`: `APTO` con
+`ΔG = 30`, porque sus `30` leyes `NO_APLICA` no son fallos, son frontera
+declarada. El que más cuesta es `ace-step-ui`: `ΔG = 6` sobre `42` y un
+`NO_APTO` que la superficie no maquilla.
+
+**H17_2 · progresión entre fotos.** `empaquetar_auditoria_b2b.py
+--comparar-recibos ANTERIOR.json ACTUAL.json [--salida PROGRESION.json]` emite
+`recibo_progresion.json` (`recibo-progresion-custodia-v1`) con un orden
+lexicográfico declarado: rango del dictamen (`NO_APTO` < `INDETERMINADO` <
+`APTO_CON_FRONTERA` < `APTO`) > `brecha_delta_g` > `críticos + no medidos` >
+`frontera_declarada`. Subir de rango o bajar cualquier criterio es `MEJORA`;
+bajarlo es `REGRESION`; todo igual es `ESTABLE`. `MEJORA` y `ESTABLE` devuelven
+`RC 0`; `REGRESION`, `RC 1`; sujetos distintos, sello roto o aritmética de
+superficie inconsistente, `RC 3`. El digesto es propio y la salida es
+determinista (`cmp` idéntico en dos corridas).
+
+Corrida real: la copia congelada de `formalizacion-monotile` (`8d36465de411`,
+limpia) pasó a `NO_APTO` cuando el árbol vivo acumuló escrituras ajenas —
+`APTO_CON_FRONTERA -> NO_APTO`, `ΔG +2`, `criticos +2`, digesto
+`1c530b5c0b23605e`, `RC 1`—. Comparar la foto consigo misma da `ESTABLE`
+(`RC 0`); comparar `monotile` contra `agent-browser` da `RC 3`; y una
+manipulación de `sostenida` **resellada** con el digesto recalculado también da
+`RC 3`, porque la aritmética se recomputa antes de comparar. Un recibo anterior
+al Acto 17 no es comparable: sin `superficie_frontera` no hay orden que
+declarar.
+
+**H17_3 · superficie y CI en el dictamen de cliente.** `DICTAMEN_CLIENTE.md`
+añade una sección **Superficie expuesta** con la tabla por arista y los totales,
+más un snippet de GitHub Actions que emite el paquete (`--sujeto-unico .
+--salida-dir custodia --sarif custodia.sarif`), ejecuta
+`verificar_recibo_autonomo.py` y publica el SARIF con
+`github/codeql-action/upload-sarif@v3`. El contrato de cuatro ficheros no se
+toca: la ficha es texto dentro del dictamen, no un quinto fichero. El paquete
+sigue cerrando con `RC 0`/`RC 1` según el veredicto y detecta **cada byte**
+mutado de sus cuatro ficheros: `13 796/13 796` en `agent-browser`,
+`14 583/14 583` en `formalizacion-monotile`, `14 327/14 327` en `ace-step-ui`
+y `62 632/62 632` en la cartera de ocho sujetos.
+
+**Determinismo.** Dos corridas completas sobre copias estables dan `cmp` byte a
+byte en `14/14` comparaciones: los cuatro ficheros de dos corridas
+independientes en dos clientes, los cinco de la cartera y el `.sarif`. El
+recibo unificado con `--recibo-salida` y `--dictamen-md` también es idéntico en
+dos corridas sobre los mismos dos sujetos. La determinación no depende de la red
+ni del reloj: no hay ninguno de los dos en el camino de emisión.
+
+Canarios nuevos del empaquetador: `11` (mejora, estable, regresión por
+dictamen, por `ΔG` y por frontera, sujetos distintos, hash manipulado, CLI
+determinista, CLI con digesto, CLI con `RC` y recibo real). Total `36/36`;
+`recibo_unificado_custodia.py` sube a `8/8` con los tres canarios de superficie
+(`APTO` con `ΔG = 2`, `NO_APTO` con `ΔG = 3` e `INDETERMINADO` con `0/1`).
 
 ## Lo que este índice no dice
 
@@ -428,6 +541,13 @@ entonces es una hipótesis, no un resultado.
   declarada coincide con el sello vigente y no hay `sorry`», no «el teorema es
   verdadero». La copia congelada de `formalizacion-monotile` fija una foto
   histórica; el original puede haber cambiado.
+- El Acto 17 mide **superficie**, no valor ni gravedad: `ΔG` cuenta unidades
+  heterogéneas por arista y no las pondera, así que un `ΔG` grande puede ser
+  una ley que no aplica y uno pequeño puede esconder un fallo crítico. El orden
+  de progresión es una convención declarada, no una ley natural: `APTO ->
+  APTO_CON_FRONTERA` cuenta como `REGRESION` porque el rango lo dice, no porque
+  el sujeto empeore. La comparación exige dos fotos del **mismo** sujeto y un
+  recibo del Acto 17 o posterior; no reconstruye recibos viejos.
 - `verify_all.py --handoff-check` sigue en `RC 1` (`2/10` desfasadas por
   escrituras ajenas). Este índice no repina ese snapshot; los valores de cada
   corrida quedan en `journal/2026-12-03.md`.

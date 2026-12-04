@@ -26,6 +26,29 @@ atestación Lean y `K` mide conservación algebraica.
 
 **Sin frontera axiomática declarada.**
 
+## Superficie expuesta
+
+Cada unidad es una obligación declarada por el sujeto. `sostenida` es
+la parte que sus propios artefactos respaldan; `ΔG` es la distancia
+entre lo declarado y lo sostenido. Cuenta como frontera el contexto
+externo (D1), la lectura de entorno no declarada (D2), la tabla no
+conforme (D3), el módulo o artefacto no conforme (A) y la ley no
+conforme o no aplicada (K). `ΔG` mide superficie, no gravedad: un
+sujeto `APTO` puede tener frontera sin tener fallos.
+
+| arista | declarada | sostenida | ΔG |
+| --- | ---: | ---: | ---: |
+| D1 · referencias | 17 | 16 | 1 |
+| D2 · lecturas de entorno | 25 | 20 | 5 |
+| D3 · tablas de manifiesto | 0 | 0 | 0 |
+| A · módulos/artefactos | 0 | 0 | 0 |
+| K · leyes de conservación | 0 | 0 | 0 |
+
+- **declarada:** 42 · **sostenida:** 36 · **brecha ΔG:** 6
+- **cobertura:** 6/7 · **escala:** M
+- **frontera axiomática declarada:** 0 axioma(s)
+- escala: `S` < 32 unidades · `M` 32–127 · `L` ≥ 128
+
 ## Hallazgos
 
 - D1 SIN_OBJETO · setup.sh:70 → migrate (script no declarado en package.json)
@@ -48,6 +71,40 @@ frontera y el manifiesto. El segundo comando muta cada byte de cada
 fichero entregado y exige detectar el 100 % de las mutaciones.
 Códigos: `0` APTO o APTO_CON_FRONTERA, `1` NO_APTO, `2` INDETERMINADO,
 `3` el paquete no cierra.
+
+## Integración continua
+
+Con los scripts de este toolkit copiados en `herramientas/` (el
+empaquetador y sus plantillas), el mismo paquete se puede emitir y
+verificar en GitHub Actions. El SARIF anota la línea exacta de cada
+divergencia declarativa y el verificador devuelve `RC 1` cuando el
+sujeto es `NO_APTO`, de modo que el job falla y bloquea la carga del
+catálogo:
+
+```yaml
+name: custodia
+on: [push, pull_request]
+jobs:
+  custodia:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Emitir paquete y SARIF
+        run: >
+          python3 -B herramientas/empaquetar_auditoria_b2b.py
+          --sujeto-unico . --salida-dir custodia
+          --sarif custodia.sarif --fecha 2026-12-03
+      - name: Verificar recibo
+        run: python3 -B custodia/verificar_recibo_autonomo.py custodia/
+      - name: Publicar SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: custodia.sarif
+```
 
 ## Límites
 

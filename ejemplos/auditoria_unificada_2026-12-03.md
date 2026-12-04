@@ -1,6 +1,6 @@
 # Dictamen · Recibo Unificado de Custodia
 
-**Veredicto global: `NO_APTO`** (rc 1). 2 APTO · 1 NO_APTO · 1 INDETERMINADO.
+**Veredicto global: `NO_APTO`** (rc 1). 2 APTO · 0 APTO_CON_FRONTERA · 1 NO_APTO · 1 INDETERMINADO.
 
 Tres instrumentos independientes sobre el mismo árbol. `D` mide deriva
 declarativa, `A` mide atestación Lean, `K` mide conservación algebraica.
@@ -8,25 +8,26 @@ Cada arista conserva su `rc`; el veredicto es la agregación, no un promedio.
 Una arista que el sujeto no declara se marca `—` (fuera de alcance), no
 como fallo: no se puede suspender a quien no presentó ese examen.
 
-**Alcance declarado.** Cuatro sujetos. `formalizacion-monotile` avanzó durante el acto de `1986fcac13b2` a `20dd009dbc93`, donde la evidencia ya cierra 32/32 pero subsiste un axioma `native_decide` en `HatP0.patch_disjoint`: de ahí el `NO_APTO` global. `exact-lattice-quantiles` queda `INDETERMINADO` porque el acta que cita no está en su propio ODB. Las aristas que un sujeto no declara se marcan `—` y no cuentan como fallo.
+**Alcance declarado.** Foto re-emitida en el Acto 17: los cuatro sujetos se midieron en el estado que declaran sus campos commit/sucias/h16.
 
 | sujeto | commit | sucias | aristas (rc) | dictamen |
 | --- | --- | ---: | --- | --- |
-| `investigacion-espectral-fibracion` | `019cbe71611a` | 0 | D=0 · A=— · K=0 | APTO |
+| `investigacion-espectral-fibracion` | `93b613827230` | 0 | D=0 · A=— · K=0 | APTO |
 | `investigacion-cifrado-grados-libertad` | `768c5c5bfb5b` | 0 | D=0 · A=— · K=0 | APTO |
-| `exact-lattice-quantiles` | `b2ce6985e7a2` | 0 | D=2 · A=— · K=2 | INDETERMINADO |
-| `formalizacion-monotile` | `20dd009dbc93` | 0 | D=0 · A=1 · K=— | NO_APTO |
+| `exact-lattice-quantiles` | `bd7639dd093b` | 9 | D=2 · A=— · K=2 | INDETERMINADO |
+| `formalizacion-monotile` | `8d36465de411` | 15 | D=0 · A=1 · K=— | NO_APTO |
 
 ## `investigacion-espectral-fibracion`
 
 - raíz: `/Users/marlene/investigacion-espectral-fibracion`
-- commit `019cbe71611a68ace8ef59df5c2ea8963d25ba8a` · árbol `4de36344a46abc8aa7f24699a1f832bb47e355d1`
-- sucias `0` · h16 `e3b0c44298fc1c14` · materia `177` unidad(es) heterogénea(s)
-- versionados: D=58 K=58
+- commit `93b6138272309c55a5967daba18fb9bedeae7a3b` · árbol `d512aeb4a7bc24fd144db82bc923f8a048fc5989`
+- sucias `0` · h16 `e3b0c44298fc1c14` · materia `187` unidad(es) heterogénea(s)
+- versionados: D=68 K=68
+- superficie: declarada 187 · sostenida 156 · ΔG 31 · cobertura 156/187 · escala L
 - identidad del sujeto: cierra (0 discrepancias)
-- **D** deriva declarativa: rc 0 · críticos 0 · no medidos 0 · digesto `156c081987d3ae0f`
+- **D** deriva declarativa: rc 0 · críticos 0 · no medidos 0 · digesto `8955bb7d9cf73f3d`
 - **A** atestación Lean: fuera de alcance — el sujeto no declara INDICE_PROGRESIVO.json ni EVIDENCIA_ESTADO.json
-- **K** conservación algebraica: rc 0 · críticos 0 · no medidos 0 · digesto `e0e7e02717d37878`
+- **K** conservación algebraica: rc 0 · críticos 0 · no medidos 0 · digesto `26557f8c7d43712d`
 - **dictamen: `APTO`** (rc 0)
 
 ## `investigacion-cifrado-grados-libertad`
@@ -35,6 +36,7 @@ como fallo: no se puede suspender a quien no presentó ese examen.
 - commit `768c5c5bfb5b3c58474954c01366a4d5f1bb567b` · árbol `7d8903fa45a639c36eb4b532327a58f131d3cb4a`
 - sucias `0` · h16 `e3b0c44298fc1c14` · materia `11` unidad(es) heterogénea(s)
 - versionados: D=6 K=6
+- superficie: declarada 11 · sostenida 10 · ΔG 1 · cobertura 10/11 · escala S
 - identidad del sujeto: cierra (0 discrepancias)
 - **D** deriva declarativa: rc 0 · críticos 0 · no medidos 0 · digesto `921cb08078f5f8ee`
 - **A** atestación Lean: fuera de alcance — el sujeto no declara INDICE_PROGRESIVO.json ni EVIDENCIA_ESTADO.json
@@ -44,24 +46,28 @@ como fallo: no se puede suspender a quien no presentó ese examen.
 ## `exact-lattice-quantiles`
 
 - raíz: `/Users/marlene/exact-lattice-quantiles`
-- commit `b2ce6985e7a235400b49b36a0df7f9b0b1650d5f` · árbol `106ef506da060f305bae3837e77bfdce28ae0f44`
-- sucias `0` · h16 `e3b0c44298fc1c14` · materia `97` unidad(es) heterogénea(s)
-- versionados: D=49 K=49
+- commit `bd7639dd093bb8766a2521392aa1d0714da59dc2` · árbol `d0f2d0bc24a74d86af9feb16890e433d47e90569`
+- sucias `9` · h16 `d85ebbf1139a1d9a` · materia `97` unidad(es) heterogénea(s)
+- **el sujeto tiene cambios sin commitear**: la medición es del árbol de trabajo, no del commit
+- versionados: D=55 K=55
+- superficie: declarada 97 · sostenida 96 · ΔG 1 · cobertura 96/97 · escala M
 - identidad del sujeto: cierra (0 discrepancias)
-- **D** deriva declarativa: rc 2 · críticos 0 · no medidos 7 · digesto `a1917460bca6de91`
+- **D** deriva declarativa: rc 2 · críticos 0 · no medidos 7 · digesto `f3fb41ee809e10ee`
 - **A** atestación Lean: fuera de alcance — el sujeto no declara INDICE_PROGRESIVO.json ni EVIDENCIA_ESTADO.json
-- **K** conservación algebraica: rc 2 · críticos 0 · no medidos 1 · digesto `3590e95cefd435fe`
+- **K** conservación algebraica: rc 2 · críticos 0 · no medidos 1 · digesto `850ec6fc0b0aa71b`
 - **dictamen: `INDETERMINADO`** (rc 2)
 
 ## `formalizacion-monotile`
 
 - raíz: `/Users/marlene/formalizacion-monotile`
-- commit `20dd009dbc932a3ee96b4deb0abab89cc1b27b75` · árbol `00eddd5366a9918817542c377c1522c91b0b5549`
-- sucias `0` · h16 `e3b0c44298fc1c14` · materia `55` unidad(es) heterogénea(s)
-- versionados: D=50 K=50
+- commit `8d36465de41147ca380cbfd08fb325c539f9283f` · árbol `45e7be0f90eefb094adaec3008948cb4e89b3d6d`
+- sucias `15` · h16 `1a7be9487c06dcd6` · materia `59` unidad(es) heterogénea(s)
+- **el sujeto tiene cambios sin commitear**: la medición es del árbol de trabajo, no del commit
+- versionados: D=58 K=58
+- superficie: declarada 59 · sostenida 55 · ΔG 4 · cobertura 55/59 · escala M · frontera declarada 1
 - identidad del sujeto: cierra (0 discrepancias)
-- **D** deriva declarativa: rc 0 · críticos 0 · no medidos 0 · digesto `34f14adf029d8bb0`
-- **A** atestación Lean: rc 1 · críticos 1 · no medidos 0 · digesto `f5fd87b55fe57078`
+- **D** deriva declarativa: rc 0 · críticos 0 · no medidos 0 · digesto `bad91f008ae14fcd`
+- **A** atestación Lean: rc 1 · críticos 4 · no medidos 0 · digesto `7be826c043b4e4b6`
 - **K** conservación algebraica: fuera de alcance — el sujeto no declara certificado reconocible (espectral, acta o manifiesto)
 - **dictamen: `NO_APTO`** (rc 1)
 
@@ -75,5 +81,5 @@ durante la medición. Este recibo no certifica corrección matemática:
 certifica que lo declarado y lo medido no se contradicen en las aristas
 cubiertas, y nombra las que quedaron fuera.
 
-Digesto del recibo unificado: `30ae0d3a6c0846022512a670f53c087c388faaf1dc0952b11115bc0fab545007`
+Digesto del recibo unificado: `731c921b91fce8ffc07f807b64f3b1bb0a62ef435b29cdeb75aca5c579ac03db`
 

@@ -12,6 +12,7 @@ Codigos: 0 APTO, 1 NO_APTO, 2 INDETERMINADO, 3 el paquete no cierra.
 import hashlib
 import json
 import sys
+from math import gcd
 from pathlib import Path
 
 D = {0: "APTO", 1: "NO_APTO", 2: "INDETERMINADO"}
@@ -19,6 +20,9 @@ G = ("DICTAMEN_CLIENTE.md", "MANIFIESTO_SHA256.txt",
      "recibo_cliente.json", "verificar_recibo_autonomo.py")
 ENTREGADOS = tuple(n for n in G if n != "MANIFIESTO_SHA256.txt")
 ARISTAS = ("D", "A", "K")
+SUPERFICIE_ARISTAS = ("D1", "D2", "D3", "A", "K")
+UMBRAL_M = 32
+UMBRAL_L = 128
 
 
 def canon(o):
@@ -41,6 +45,52 @@ def chk(e, c, m):
 
 def hash_de(d):
     return (d.get("digesto") or {}).get("sha256")
+
+
+def frac(n, d):
+    if d <= 0:
+        return "0/1"
+    g = gcd(n, d)
+    return "%d/%d" % (n // g, d // g)
+
+
+def escala(n):
+    return "S" if n < UMBRAL_M else ("M" if n < UMBRAL_L else "L")
+
+
+def sup(c, e):
+    """Recomputa la aritmetica de `superficie_frontera` desde sus enteros."""
+    s = c.get("superficie_frontera") or {}
+    dec, sos = s.get("declarada"), s.get("sostenida")
+    brecha = s.get("brecha_delta_g")
+    if not all(isinstance(x, int) and not isinstance(x, bool)
+               for x in (dec, sos, brecha)):
+        e.append("superficie: campos no enteros")
+        return
+    chk(e, dec >= 0 and sos >= 0, "superficie: negativos")
+    chk(e, sos <= dec, "superficie: sostenida > declarada")
+    chk(e, brecha == dec - sos, "superficie: brecha")
+    chk(e, s.get("cobertura_frac") == frac(sos, dec), "superficie: cobertura")
+    chk(e, s.get("escala_superficie") == escala(dec), "superficie: escala")
+    fr = c.get("frontera") or {}
+    esperado = len(fr.get("axiomas") or []) if fr.get("estado") == "declarada" else 0
+    chk(e, s.get("frontera_declarada") == esperado,
+        "superficie: frontera_declarada")
+    por = s.get("por_arista") or {}
+    chk(e, set(por) == set(SUPERFICIE_ARISTAS), "superficie: aristas")
+    if set(por) == set(SUPERFICIE_ARISTAS):
+        suma_d = suma_s = 0
+        for k, f in por.items():
+            fd, fs = f.get("declarada"), f.get("sostenida")
+            ok = (isinstance(fd, int) and not isinstance(fd, bool)
+                  and isinstance(fs, int) and not isinstance(fs, bool)
+                  and 0 <= fs <= fd)
+            chk(e, ok, "superficie/" + k + ": arista")
+            if ok:
+                suma_d += fd
+                suma_s += fs
+        chk(e, suma_d == dec, "superficie: suma declarada")
+        chk(e, suma_s == sos, "superficie: suma sostenida")
 
 
 def sella(d):
@@ -100,6 +150,7 @@ def cliente(c, e):
             "cliente: frontera no sostiene APTO_CON_FRONTERA")
     elif dictamen == "APTO":
         chk(e, estado == "sin_frontera", "cliente: APTO con frontera")
+    sup(c, e)
     chk(e, sella(c), "cliente: digesto")
 
 

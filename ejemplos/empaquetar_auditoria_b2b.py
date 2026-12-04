@@ -184,6 +184,13 @@ def dictamen_md(r: dict, rec: dict, comp: dict, etiquetas: list[str],
         if m["sujeto_sucio"]:
             lineas.append("- **el sujeto tiene cambios sin commitear**: la "
                           "medición es del árbol de trabajo, no del commit")
+        sup = m["superficie_frontera"]
+        lineas.append(f"- superficie: declarada {sup['declarada']} · sostenida "
+                      f"{sup['sostenida']} · ΔG {sup['brecha_delta_g']} · "
+                      f"cobertura {sup['cobertura_frac']} · "
+                      f"escala {sup['escala_superficie']}" +
+                      (f" · frontera declarada {sup['frontera_declarada']}"
+                       if sup["frontera_declarada"] else ""))
         ident = m["identidad"]
         lineas.append(f"- identidad: {'cierra' if ident['cierra'] else 'NO cierra'}"
                       f" ({len(ident['discrepancias'])} discrepancia(s))")
@@ -269,6 +276,44 @@ def _frontera_legible(fr: dict) -> list[str]:
     return ["**Sin frontera axiomática declarada.**", ""]
 
 
+def _superficie_legible(sup: dict) -> list[str]:
+    por = sup.get("por_arista") or {}
+    lineas = [
+        "## Superficie expuesta",
+        "",
+        "Cada unidad es una obligación declarada por el sujeto. `sostenida` es",
+        "la parte que sus propios artefactos respaldan; `ΔG` es la distancia",
+        "entre lo declarado y lo sostenido. Cuenta como frontera el contexto",
+        "externo (D1), la lectura de entorno no declarada (D2), la tabla no",
+        "conforme (D3), el módulo o artefacto no conforme (A) y la ley no",
+        "conforme o no aplicada (K). `ΔG` mide superficie, no gravedad: un",
+        "sujeto `APTO` puede tener frontera sin tener fallos.",
+        "",
+        "| arista | declarada | sostenida | ΔG |",
+        "| --- | ---: | ---: | ---: |",
+    ]
+    etiquetas = {"D1": "D1 · referencias", "D2": "D2 · lecturas de entorno",
+                 "D3": "D3 · tablas de manifiesto", "A": "A · módulos/artefactos",
+                 "K": "K · leyes de conservación"}
+    for clave in ("D1", "D2", "D3", "A", "K"):
+        fila = por.get(clave) or {}
+        d, s = fila.get("declarada", 0), fila.get("sostenida", 0)
+        lineas.append(f"| {etiquetas[clave]} | {d} | {s} | {d - s} |")
+    lineas += [
+        "",
+        f"- **declarada:** {sup.get('declarada', 0)} · "
+        f"**sostenida:** {sup.get('sostenida', 0)} · "
+        f"**brecha ΔG:** {sup.get('brecha_delta_g', 0)}",
+        f"- **cobertura:** {sup.get('cobertura_frac', '0/1')} · "
+        f"**escala:** {sup.get('escala_superficie', 'S')}",
+        f"- **frontera axiomática declarada:** "
+        f"{sup.get('frontera_declarada', 0)} axioma(s)",
+        "- escala: `S` < 32 unidades · `M` 32–127 · `L` ≥ 128",
+        "",
+    ]
+    return lineas
+
+
 def dictamen_cliente_md(rec: dict, fecha: str,
                         alcance: str | None = None) -> str:
     su = rec["sujeto"]
@@ -316,6 +361,7 @@ def dictamen_cliente_md(rec: dict, fecha: str,
         "",
     ]
     lineas += _frontera_legible(rec.get("frontera") or {})
+    lineas += _superficie_legible(rec.get("superficie_frontera") or {})
     lineas += ["## Hallazgos", ""]
     if rec.get("hallazgos"):
         lineas += [f"- {h}" for h in rec["hallazgos"]]
@@ -337,6 +383,40 @@ def dictamen_cliente_md(rec: dict, fecha: str,
         "fichero entregado y exige detectar el 100 % de las mutaciones.",
         "Códigos: `0` APTO o APTO_CON_FRONTERA, `1` NO_APTO, `2` INDETERMINADO,",
         "`3` el paquete no cierra.",
+        "",
+        "## Integración continua",
+        "",
+        "Con los scripts de este toolkit copiados en `herramientas/` (el",
+        "empaquetador y sus plantillas), el mismo paquete se puede emitir y",
+        "verificar en GitHub Actions. El SARIF anota la línea exacta de cada",
+        "divergencia declarativa y el verificador devuelve `RC 1` cuando el",
+        "sujeto es `NO_APTO`, de modo que el job falla y bloquea la carga del",
+        "catálogo:",
+        "",
+        "```yaml",
+        "name: custodia",
+        "on: [push, pull_request]",
+        "jobs:",
+        "  custodia:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - uses: actions/checkout@v4",
+        "      - uses: actions/setup-python@v5",
+        "        with:",
+        '          python-version: "3.12"',
+        "      - name: Emitir paquete y SARIF",
+        "        run: >",
+        "          python3 -B herramientas/empaquetar_auditoria_b2b.py",
+        "          --sujeto-unico . --salida-dir custodia",
+        "          --sarif custodia.sarif --fecha 2026-12-03",
+        "      - name: Verificar recibo",
+        "        run: python3 -B custodia/verificar_recibo_autonomo.py custodia/",
+        "      - name: Publicar SARIF",
+        "        if: always()",
+        "        uses: github/codeql-action/upload-sarif@v3",
+        "        with:",
+        "          sarif_file: custodia.sarif",
+        "```",
         "",
         "## Límites",
         "",
@@ -375,6 +455,153 @@ def empaquetar_cliente(ruta: Path, salida: Path, fecha: str,
     for nombre in FICHEROS_CLIENTE:
         (salida / nombre).write_bytes(contenidos[nombre])
     return {"m": m, "rec": rec, "contenidos": contenidos}
+
+
+ESQUEMA_PROGRESION = "recibo-progresion-custodia-v1"
+RANGO = {"NO_APTO": 0, "INDETERMINADO": 1, "APTO_CON_FRONTERA": 2, "APTO": 3}
+CRITERIO = ("dictamen > brecha_delta_g > criticos+no_medidos > "
+            "frontera_declarada")
+
+
+def _validar_superficie(sup: dict) -> tuple[int, int, int]:
+    dec, sos = sup.get("declarada"), sup.get("sostenida")
+    brecha = sup.get("brecha_delta_g")
+    if not all(isinstance(x, int) and not isinstance(x, bool)
+               for x in (dec, sos, brecha)):
+        raise ValueError("superficie no entera")
+    if dec < 0 or sos < 0 or sos > dec or brecha != dec - sos:
+        raise ValueError("superficie inconsistente")
+    if sup.get("cobertura_frac") != unificado._reducida(sos, dec):
+        raise ValueError("cobertura inconsistente")
+    if sup.get("escala_superficie") != unificado._escala(dec):
+        raise ValueError("escala inconsistente")
+    return dec, sos, brecha
+
+
+def _sujeto_comparable(doc: dict) -> dict | None:
+    """Extrae el único sujeto de un recibo de cliente o unificado."""
+    if not isinstance(doc, dict):
+        return None
+    if doc.get("esquema") == "recibo-cliente-v1":
+        su = doc.get("sujeto") or {}
+        fuente = doc
+        etiqueta, commit = su.get("etiqueta"), su.get("commit")
+    elif doc.get("esquema") == "recibo-unificado-custodia-v1":
+        sujetos = doc.get("sujetos") or []
+        if len(sujetos) != 1:
+            return None
+        fuente = sujetos[0]
+        etiqueta = Path(fuente.get("raiz") or "").name
+        commit = fuente.get("commit")
+    else:
+        return None
+    if not isinstance(etiqueta, str) or not etiqueta:
+        return None
+    sup = fuente.get("superficie_frontera")
+    if not isinstance(sup, dict):
+        return None
+    for campo in ("dictamen", "rc", "criticos", "no_medidos", "materia"):
+        if campo not in fuente:
+            return None
+    return {"etiqueta": etiqueta, "commit": commit, "fuente": fuente,
+            "superficie": sup}
+
+
+def _resumen(s: dict) -> dict:
+    sup = s["superficie"]
+    return {
+        "etiqueta": s["etiqueta"],
+        "commit": s["commit"],
+        "dictamen": s["fuente"]["dictamen"],
+        "rc": s["fuente"]["rc"],
+        "criticos": s["fuente"]["criticos"],
+        "no_medidos": s["fuente"]["no_medidos"],
+        "materia": s["fuente"]["materia"],
+        "declarada": sup["declarada"],
+        "sostenida": sup["sostenida"],
+        "brecha_delta_g": sup["brecha_delta_g"],
+        "cobertura_frac": sup["cobertura_frac"],
+        "frontera_declarada": sup["frontera_declarada"],
+        "escala_superficie": sup["escala_superficie"],
+        "digesto": (s["fuente"].get("digesto") or {}).get("sha256"),
+    }
+
+
+def comparar_recibos(anterior: dict, actual: dict) -> dict:
+    """Compara dos recibos del mismo sujeto y emite una progresión exacta.
+
+    Orden lexicográfico, declarado en `criterio`:
+
+      1. rango del dictamen (NO_APTO < INDETERMINADO < APTO_CON_FRONTERA < APTO)
+      2. brecha ΔG (menos es mejor)
+      3. críticos + no medidos (menos es mejor)
+      4. frontera axiomática declarada (menos es mejor)
+
+    Sube de rango o baja cualquier criterio: MEJORA. Baja de rango o sube
+    cualquier criterio: REGRESION. Todo igual: ESTABLE.
+    """
+    for etiqueta, doc in (("anterior", anterior), ("actual", actual)):
+        if not verificador.sella(doc):
+            raise ValueError(f"{etiqueta}: sello roto o digesto manipulado")
+    a = _sujeto_comparable(anterior)
+    b = _sujeto_comparable(actual)
+    if a is None or b is None:
+        raise ValueError("esquema no comparable: se espera un recibo de "
+                         "cliente o un recibo unificado con un solo sujeto")
+    if a["etiqueta"] != b["etiqueta"]:
+        raise ValueError(f"sujetos distintos: {a['etiqueta']} != "
+                         f"{b['etiqueta']}")
+    da, sa, ga = _validar_superficie(a["superficie"])
+    db, sb, gb = _validar_superficie(b["superficie"])
+    fa, fb = a["fuente"], b["fuente"]
+    if fa["dictamen"] not in RANGO or fb["dictamen"] not in RANGO:
+        raise ValueError("dictamen desconocido: no se puede ordenar")
+
+    ra, rb = RANGO[fa["dictamen"]], RANGO[fb["dictamen"]]
+    ca = fa["criticos"] + fa["no_medidos"]
+    cb = fb["criticos"] + fb["no_medidos"]
+    ha = a["superficie"].get("frontera_declarada")
+    hb = b["superficie"].get("frontera_declarada")
+    if not all(isinstance(x, int) and not isinstance(x, bool) and x >= 0
+               for x in (ha, hb)):
+        raise ValueError("frontera_declarada inconsistente")
+
+    if rb != ra:
+        estado = "MEJORA" if rb > ra else "REGRESION"
+    elif gb != ga:
+        estado = "MEJORA" if gb < ga else "REGRESION"
+    elif cb != ca:
+        estado = "MEJORA" if cb < ca else "REGRESION"
+    elif hb != ha:
+        estado = "MEJORA" if hb < ha else "REGRESION"
+    else:
+        estado = "ESTABLE"
+
+    salida = {
+        "esquema": ESQUEMA_PROGRESION,
+        "sujeto": b["etiqueta"],
+        "anterior": _resumen(a),
+        "actual": _resumen(b),
+        "delta": {
+            "declarada": db - da,
+            "sostenida": sb - sa,
+            "brecha_delta_g": gb - ga,
+            "criticos": fb["criticos"] - fa["criticos"],
+            "no_medidos": fb["no_medidos"] - fa["no_medidos"],
+            "materia": fb["materia"] - fa["materia"],
+            "frontera_declarada": hb - ha,
+        },
+        "transicion": f"{fa['dictamen']}->{fb['dictamen']}",
+        "criterio": CRITERIO,
+        "estado": estado,
+        "rc": 0 if estado in ("MEJORA", "ESTABLE") else 1,
+    }
+    carga = dict(salida)
+    salida["digesto"] = {
+        "algoritmo": "sha256(utf8(json_canonico_sin_digesto))",
+        "sha256": _sha(_canon(carga)),
+    }
+    return salida
 
 
 REGLAS_SARIF = (
@@ -808,6 +1035,133 @@ def _self_test() -> int:
             casos.append((nombre, ok,
                           f"dictamen={res['m']['dictamen']} rc={res['m']['rc']}"))
 
+        # --- H17_2 · progresion entre dos recibos del mismo sujeto ---
+        def doc_recibo(etiqueta, dictamen, declarada, sostenida,
+                       frontera=0, commit="0" * 40):
+            por = {n: {"declarada": 0, "sostenida": 0}
+                   for n in unificado.SUPERFICIE_ARISTAS}
+            por["D1"] = {"declarada": declarada, "sostenida": sostenida}
+            doc = {
+                "esquema": "recibo-cliente-v1",
+                "sujeto": {"etiqueta": etiqueta, "commit": commit},
+                "dictamen": dictamen,
+                "rc": {"APTO": 0, "APTO_CON_FRONTERA": 0,
+                       "NO_APTO": 1, "INDETERMINADO": 2}[dictamen],
+                "criticos": 1 if dictamen == "NO_APTO" else 0,
+                "no_medidos": 1 if dictamen == "INDETERMINADO" else 0,
+                "materia": declarada,
+                "superficie_frontera": {
+                    "declarada": declarada,
+                    "sostenida": sostenida,
+                    "brecha_delta_g": declarada - sostenida,
+                    "cobertura_frac": unificado._reducida(sostenida, declarada),
+                    "frontera_declarada": frontera,
+                    "escala_superficie": unificado._escala(declarada),
+                    "por_arista": por,
+                },
+            }
+            doc["digesto"] = {
+                "algoritmo": "sha256(utf8(json_canonico_sin_digesto))",
+                "sha256": _sha(_canon(doc)),
+            }
+            return doc
+
+        par = raiz / "progresion"
+        par.mkdir()
+
+        def ruta_prog(nombre, doc):
+            r = par / nombre
+            r.write_bytes(_linea(doc).encode("utf-8"))
+            return r
+
+        no_apto = ruta_prog("no_apto.json",
+                            doc_recibo("catalogo", "NO_APTO", 5, 2))
+        apto = ruta_prog("apto.json", doc_recibo("catalogo", "APTO", 5, 4))
+        frontera = ruta_prog(
+            "frontera.json",
+            doc_recibo("catalogo", "APTO_CON_FRONTERA", 5, 4, frontera=1))
+        brecha_mayor = ruta_prog("brecha_mayor.json",
+                                 doc_recibo("catalogo", "APTO", 5, 3))
+        ajeno = ruta_prog("ajeno.json", doc_recibo("otro", "APTO", 5, 4))
+        manipulado_doc = doc_recibo("catalogo", "NO_APTO", 5, 2)
+        manipulado_doc["superficie_frontera"]["sostenida"] = 4
+        manipulado = ruta_prog("manipulado.json", manipulado_doc)
+
+        def comparar(a, b):
+            return comparar_recibos(json.loads(a.read_text(encoding="utf-8")),
+                                    json.loads(b.read_text(encoding="utf-8")))
+
+        for nombre, a, b, estado, rc, transicion in (
+                ("progresion_mejora", no_apto, apto, "MEJORA", 0,
+                 "NO_APTO->APTO"),
+                ("progresion_estable", apto, apto, "ESTABLE", 0,
+                 "APTO->APTO"),
+                ("progresion_frontera", apto, frontera, "REGRESION", 1,
+                 "APTO->APTO_CON_FRONTERA"),
+                ("progresion_brecha", apto, brecha_mayor, "REGRESION", 1,
+                 "APTO->APTO"),
+                ("progresion_brecha_mejora", brecha_mayor, apto, "MEJORA", 0,
+                 "APTO->APTO")):
+            try:
+                prog = comparar(a, b)
+            except ValueError as exc:
+                casos.append((nombre, False, f"error inesperado: {exc}"))
+                continue
+            ok = (prog["estado"] == estado and prog["rc"] == rc
+                  and prog["transicion"] == transicion
+                  and prog["delta"]["brecha_delta_g"]
+                  == json.loads(b.read_text())["superficie_frontera"]
+                  ["brecha_delta_g"]
+                  - json.loads(a.read_text())["superficie_frontera"]
+                  ["brecha_delta_g"])
+            casos.append((nombre, ok,
+                          f"estado={prog['estado']} rc={prog['rc']}"))
+
+        for nombre, a, b in (("progresion_sujetos_distintos", apto, ajeno),
+                             ("progresion_hash_manipulado", no_apto,
+                              manipulado)):
+            try:
+                comparar(a, b)
+                casos.append((nombre, False, "acepta lo que debe rechazar"))
+            except ValueError as exc:
+                casos.append((nombre, True, str(exc)[:52]))
+
+        salida_a = par / "prog_a.json"
+        salida_b = par / "prog_b.json"
+        orden = [sys.executable, "-B", str(Path(__file__).resolve()),
+                 "--comparar-recibos", str(no_apto), str(apto)]
+        corrida_a = subprocess.run(orden + ["--salida", str(salida_a)],
+                                   capture_output=True, text=True)
+        corrida_b = subprocess.run(orden + ["--salida", str(salida_b)],
+                                   capture_output=True, text=True)
+        determinista = (corrida_a.returncode == 0 and corrida_b.returncode == 0
+                        and salida_a.read_bytes() == salida_b.read_bytes())
+        casos.append(("progresion_cli_determinista", determinista,
+                      "byte a byte" if determinista else "difiere"))
+        prog_a = json.loads(salida_a.read_text(encoding="utf-8")) \
+            if salida_a.exists() else {}
+        casos.append(("progresion_cli_digesto",
+                      verificador.sella(prog_a)
+                      and prog_a.get("sujeto") == "catalogo",
+                      prog_a.get("digesto", {}).get("sha256", "")[:16]))
+        corrida_neg = subprocess.run(
+            [sys.executable, "-B", str(Path(__file__).resolve()),
+             "--comparar-recibos", str(apto), str(frontera),
+             "--salida", str(par / "prog_frontera.json")],
+            capture_output=True, text=True)
+        casos.append(("progresion_cli_rc",
+                      corrida.returncode == 0 and corrida_neg.returncode == 1,
+                      f"mejora={corrida.returncode} "
+                      f"regresion={corrida_neg.returncode}"))
+
+        # Recibos reales del mismo sujeto: estable byte a byte.
+        real = comparar(cliente / "recibo_cliente.json",
+                        cliente2 / "recibo_cliente.json")
+        casos.append(("progresion_recibo_real",
+                      real["estado"] == "ESTABLE" and real["rc"] == 0,
+                      f"estado={real['estado']} ΔG="
+                      f"{real['delta']['brecha_delta_g']:+d}"))
+
         # --- H16_2 · SARIF 2.1.0 determinista ---
         sarif_base = raiz / "sujeto-declarativa"
         sarif_base.mkdir()
@@ -872,6 +1226,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="emite SARIF 2.1.0 de las aristas declarativas")
     p.add_argument("--fecha", default="2026-12-03",
                    help="fecha de emision del dictamen (por defecto 2026-12-03)")
+    p.add_argument("--comparar-recibos", nargs=2, default=None,
+                   metavar=("ANTERIOR", "ACTUAL"),
+                   help="compara dos recibos del mismo sujeto y emite la progresion")
     p.add_argument("--alcance", default=None,
                    help="nota de alcance para el dictamen")
     p.add_argument("--self-test", action="store_true", help="canarios sinteticos")
@@ -879,6 +1236,34 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.self_test:
         return _self_test()
+
+    if args.comparar_recibos:
+        if args.sujeto or args.sujeto_unico:
+            p.error("--comparar-recibos no se combina con --sujeto ni "
+                    "--sujeto-unico")
+        anterior, actual = (Path(x).expanduser()
+                            for x in args.comparar_recibos)
+        try:
+            da = json.loads(anterior.read_text(encoding="utf-8"))
+            db = json.loads(actual.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(f"ERROR: recibo ilegible: {exc}", file=sys.stderr)
+            return 3
+        try:
+            prog = comparar_recibos(da, db)
+        except ValueError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 3
+        destino = (Path(args.salida).expanduser() if args.salida
+                   else Path("recibo_progresion.json"))
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_bytes(_linea(prog).encode("utf-8"))
+        print(f"PROGRESION {destino.resolve()}")
+        print(f"  sujeto={prog['sujeto']} transicion={prog['transicion']} "
+              f"estado={prog['estado']} rc={prog['rc']} "
+              f"ΔG={prog['delta']['brecha_delta_g']:+d} "
+              f"digesto={prog['digesto']['sha256'][:16]}")
+        return prog["rc"]
 
     if args.sujeto_unico:
         if args.sujeto:

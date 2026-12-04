@@ -7,6 +7,7 @@ Codigos: 0 APTO, 1 NO_APTO, 2 INDETERMINADO, 3 el paquete no cierra.
 import hashlib
 import json
 import sys
+from math import gcd
 from pathlib import Path
 
 D = {0: "APTO", 1: "NO_APTO", 2: "INDETERMINADO"}
@@ -14,6 +15,9 @@ F = {0: "intacta", 1: "divergente", 2: "no_medida", 3: "frontera_rota"}
 R = ("intacta", "reubicada", "no_medida", "intercambiada", "suplantada", "divergente", "frontera_rota")
 G = ("DICTAMEN_B2B.md", "MANIFIESTO_SHA256.txt", "recibo_compuesto.json", "recibo_unificado.json", "verificar_recibo_autonomo.py")
 L = "la cartera compone recibos ya medidos: no re-mide los sujetos ni prueba que su contenido sea correcto"
+SUPERFICIE_ARISTAS = ("D1", "D2", "D3", "A", "K")
+UMBRAL_M = 32
+UMBRAL_L = 128
 
 def canon(o):
     return json.dumps(o, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
@@ -42,17 +46,78 @@ def suj(s, e, n):
     pen = int(bool(s["materia_vacia"])) + (0 if s["identidad"]["cierra"] else 1)
     chk(e, s["criticos"] == sum(a["criticos"] for a in ar.values() if a["aplica"]), n + ": criticos")
     chk(e, s["no_medidos"] == sum(a["no_medidos"] for a in ar.values() if a["aplica"]) + pen, n + ": no_medidos")
-    chk(e, s["rc"] == ley(s["criticos"], s["no_medidos"]) and s["dictamen"] == D.get(s["rc"]), n + ": rc/dictamen")
+    chk(e, s["rc"] == ley(s["criticos"], s["no_medidos"]) and dictamen_ok(s), n + ": rc/dictamen")
+    sup(s, e, n)
+
+
+def frac(n, d):
+    if d <= 0:
+        return "0/1"
+    g = gcd(n, d)
+    return "%d/%d" % (n // g, d // g)
+
+
+def escala(n):
+    return "S" if n < UMBRAL_M else ("M" if n < UMBRAL_L else "L")
+
+
+def sup(s, e, n):
+    """Recomputa la aritmetica de `superficie_frontera` del sujeto."""
+    x = s.get("superficie_frontera") or {}
+    dec, sos = x.get("declarada"), x.get("sostenida")
+    brecha = x.get("brecha_delta_g")
+    if not all(isinstance(v, int) and not isinstance(v, bool)
+               for v in (dec, sos, brecha)):
+        e.append(n + ": superficie no entera")
+        return
+    chk(e, dec >= 0 and sos >= 0, n + ": superficie negativa")
+    chk(e, sos <= dec, n + ": superficie sostenida > declarada")
+    chk(e, brecha == dec - sos, n + ": superficie brecha")
+    chk(e, x.get("cobertura_frac") == frac(sos, dec), n + ": superficie cobertura")
+    chk(e, x.get("escala_superficie") == escala(dec), n + ": superficie escala")
+    fr = (s.get("aristas") or {}).get("A") or {}
+    fr = fr.get("frontera") or {}
+    esperado = len(fr.get("axiomas") or []) if fr.get("estado") == "declarada" else 0
+    chk(e, x.get("frontera_declarada") == esperado, n + ": superficie frontera")
+    por = x.get("por_arista") or {}
+    chk(e, set(por) == set(SUPERFICIE_ARISTAS), n + ": superficie aristas")
+    if set(por) == set(SUPERFICIE_ARISTAS):
+        suma_d = suma_s = 0
+        for k, f in por.items():
+            fd, fs = f.get("declarada"), f.get("sostenida")
+            ok = (isinstance(fd, int) and not isinstance(fd, bool)
+                  and isinstance(fs, int) and not isinstance(fs, bool)
+                  and 0 <= fs <= fd)
+            chk(e, ok, n + "/superficie/" + k)
+            if ok:
+                suma_d += fd
+                suma_s += fs
+        chk(e, suma_d == dec, n + ": superficie suma declarada")
+        chk(e, suma_s == sos, n + ": superficie suma sostenida")
+
+
+def dictamen_ok(s):
+    """APTO_CON_FRONTERA exige rc 0 y una frontera declarada con 0 sorry."""
+    rc, d = s.get("rc"), s.get("dictamen")
+    if rc != 0:
+        return d == D.get(rc)
+    fr = ((s.get("aristas") or {}).get("A") or {}).get("frontera") or {}
+    if d == "APTO":
+        return fr.get("estado") in (None, "sin_frontera", "no_aplica")
+    return (d == "APTO_CON_FRONTERA" and fr.get("estado") == "declarada"
+            and fr.get("sorry") == 0 and bool(fr.get("axiomas")))
+
 
 def uni(u, e):
     chk(e, u.get("esquema") == "recibo-unificado-custodia-v1", "unificado: esquema")
     ss = u.get("sujetos") or []
     for s in ss: suj(s, e, Path(s["raiz"]).name)
-    co = {"APTO": 0, "NO_APTO": 0, "INDETERMINADO": 0}
+    co = {"APTO": 0, "APTO_CON_FRONTERA": 0, "NO_APTO": 0, "INDETERMINADO": 0}
     for s in ss: co[s["dictamen"]] += 1
     chk(e, u.get("conteo") == co, "unificado: conteo")
     rc = 1 if any(s["rc"] == 1 for s in ss) else (2 if any(s["rc"] in (2, 3) for s in ss) else 0)
-    chk(e, u.get("rc") == rc and u.get("dictamen") == D.get(rc), "unificado: veredicto")
+    dictamen = "APTO_CON_FRONTERA" if rc == 0 and co["APTO_CON_FRONTERA"] else D.get(rc)
+    chk(e, u.get("rc") == rc and u.get("dictamen") == dictamen, "unificado: veredicto")
     chk(e, sella(u), "unificado: digesto")
 
 def com(p, u, e):

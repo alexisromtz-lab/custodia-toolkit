@@ -4,21 +4,23 @@
 
 **Veredicto: `APTO_CON_FRONTERA`** (rc 0).
 
-**Cliente:** `formalizacion-monotile` · commit `b5c7718a128f` · árbol `66ec7eed91e0` · sucias 0 · h16 `e3b0c44298fc1c14`.
+**Cliente:** `formalizacion-monotile` · commit `8d36465de411` · árbol `45e7be0f90ee` · sucias 0 · h16 `e3b0c44298fc1c14`.
 
 Este paquete mide **un solo sujeto** y no contiene rutas, hashes ni
 recibos de otros repositorios. `D` mide deriva declarativa, `A` mide
 atestación Lean y `K` mide conservación algebraica.
 
+**Alcance declarado.** Copia congelada del commit 8d36465 en árbol limpio: el repositorio original recibe escrituras ajenas durante la sesión.
+
 ## Aristas
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `1c2cee9b41b3ccd7` |
-| `A` | atestación Lean | sí | 0 | 0 | 0 | `5451db08914e8a8d` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `7ba74895adb6c2bd` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `aff5044f60e49168` |
+| `A` | atestación Lean | sí | 0 | 0 | 0 | `da10bab7d6682b22` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `1cd42ca5138f9ef7` |
 
-- materia medida: 57
+- materia medida: 59
 - identidad entre aristas: cierra
 - críticos: 0 · no medidos: 0
 
@@ -32,6 +34,29 @@ acotada y sellada por él mismo:
 - `sorry`: 0
 
 - `HatP0.patch_disjoint._native.native_decide.ax_1_1`
+## Superficie expuesta
+
+Cada unidad es una obligación declarada por el sujeto. `sostenida` es
+la parte que sus propios artefactos respaldan; `ΔG` es la distancia
+entre lo declarado y lo sostenido. Cuenta como frontera el contexto
+externo (D1), la lectura de entorno no declarada (D2), la tabla no
+conforme (D3), el módulo o artefacto no conforme (A) y la ley no
+conforme o no aplicada (K). `ΔG` mide superficie, no gravedad: un
+sujeto `APTO` puede tener frontera sin tener fallos.
+
+| arista | declarada | sostenida | ΔG |
+| --- | ---: | ---: | ---: |
+| D1 · referencias | 11 | 11 | 0 |
+| D2 · lecturas de entorno | 0 | 0 | 0 |
+| D3 · tablas de manifiesto | 0 | 0 | 0 |
+| A · módulos/artefactos | 48 | 48 | 0 |
+| K · leyes de conservación | 0 | 0 | 0 |
+
+- **declarada:** 59 · **sostenida:** 59 · **brecha ΔG:** 0
+- **cobertura:** 1/1 · **escala:** M
+- **frontera axiomática declarada:** 1 axioma(s)
+- escala: `S` < 32 unidades · `M` 32–127 · `L` ≥ 128
+
 ## Hallazgos
 
 Sin hallazgos críticos en las aristas medidas.
@@ -50,6 +75,40 @@ frontera y el manifiesto. El segundo comando muta cada byte de cada
 fichero entregado y exige detectar el 100 % de las mutaciones.
 Códigos: `0` APTO o APTO_CON_FRONTERA, `1` NO_APTO, `2` INDETERMINADO,
 `3` el paquete no cierra.
+
+## Integración continua
+
+Con los scripts de este toolkit copiados en `herramientas/` (el
+empaquetador y sus plantillas), el mismo paquete se puede emitir y
+verificar en GitHub Actions. El SARIF anota la línea exacta de cada
+divergencia declarativa y el verificador devuelve `RC 1` cuando el
+sujeto es `NO_APTO`, de modo que el job falla y bloquea la carga del
+catálogo:
+
+```yaml
+name: custodia
+on: [push, pull_request]
+jobs:
+  custodia:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Emitir paquete y SARIF
+        run: >
+          python3 -B herramientas/empaquetar_auditoria_b2b.py
+          --sujeto-unico . --salida-dir custodia
+          --sarif custodia.sarif --fecha 2026-12-03
+      - name: Verificar recibo
+        run: python3 -B custodia/verificar_recibo_autonomo.py custodia/
+      - name: Publicar SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: custodia.sarif
+```
 
 ## Límites
 
