@@ -27,6 +27,14 @@ Cuatro aristas, todas exactas (`int` y `fractions.Fraction`, cero `float`):
                        propios campos (ciclo = citas × (mayor catálogo +
                        transición), muertos = citas no servidas × ciclo,
                        capacidad + muertos = ventana, etc.).
+  K6 · esquemas B2B    `recibo-red/1`, `b2b-layout-v1` y
+                       `recibo-maestro-corpus-v2` se miden con la aritmética
+                       que cada esquema declara: masa y doble conteo de una
+                       red, vertices/pares/poda de un layout, y el resumen
+                       agregado de un corpus. El digesto se recalcula con la
+                       convencion propia de cada esquema; las identidades se
+                       comprueban aparte para que un sello recompuesto no
+                       tape una particion rota.
 
 `cita externa`. Un manifiesto puede anclar tablas de un acta que vive en otro
 repositorio: declara `source.path` y `source.blob`. Si el blob no está en el ODB
@@ -47,7 +55,6 @@ Uso:
   python3 -B auditar_conservacion_certificados.py --raiz RUTA --canario-recibos
   python3 -B auditar_conservacion_certificados.py --self-test
 """
-
 from __future__ import annotations
 
 import argparse
@@ -72,6 +79,11 @@ REALIZABLES = re.compile(r"^realizables_q(\d+)_n(\d+)$")
 VEREDICTOS_BUENOS = frozenset({"OK", "PASA", "APTO", "DEMOSTRADO"})
 HASH_SCOPE = "canonical JSON of this object without the sha256 field"
 RECIBO_VEREDICTO = re.compile(r"^[A-Z][A-Z0-9_]*$")
+FORMATO_RED = "recibo-red/1"
+ESQUEMA_LAYOUT = "b2b-layout-v1"
+ESQUEMA_MAESTRO = "recibo-maestro-corpus-v2"
+SOSTIENEN_RED = frozenset({"intacta", "reubicada"})
+ESTADOS_MAESTRO = frozenset({"SELLADO", "SELLADO_METADATA", "EN_CURSO"})
 
 
 class ErrorSujeto(Exception):
@@ -994,8 +1006,376 @@ def k5_recibos(reg: Registro, raiz: Path, tracked: list[str]) -> None:
 
 
 # --------------------------------------------------------------------------
+# K6 · esquemas de recibo B2B
+# --------------------------------------------------------------------------
+
+def _digest_pagina(filas: list) -> str:
+    """Digesto de una pagina: una linea `digest  ruta` por fila, en su orden."""
+    piezas = []
+    for fila in filas:
+        piezas.append("%s  %s\n" % (fila["digest"], fila["ruta"]))
+    return _sha256("".join(piezas).encode("utf-8"))
+
+
+def _pagina_ordenada(filas: list) -> bool:
+    claves = [str(fila["ruta"]).encode("utf-8") for fila in filas]
+    return all(a < b for a, b in zip(claves, claves[1:]))
+
+
+def _pagina_valida(filas: object) -> bool:
+    return (isinstance(filas, list) and bool(filas)
+            and all(isinstance(f, dict) and isinstance(f.get("ruta"), str)
+                    and isinstance(f.get("digest"), str)
+                    and bool(HEX64.match(f["digest"])) for f in filas))
+
+
+def _clausura_red(etapas: list) -> tuple[dict, dict]:
+    """Etapas por nodo y clausura de fuentes, contada una vez por camino."""
+    dags = {e["nodo"]: e["dag"] for e in etapas}
+    memo: dict[str, tuple[str, ...]] = {}
+
+    def clausura(nombre: str) -> tuple[str, ...]:
+        if nombre in memo:
+            return memo[nombre]
+        if nombre not in dags:
+            return (nombre,)
+        raices: set[str] = set()
+        for rama in dags[nombre].get("ramas") or []:
+            raices.update(clausura(rama["recibo"]["origen"]))
+        memo[nombre] = tuple(sorted(raices))
+        return memo[nombre]
+
+    return dags, {"clausura": clausura}
+
+
+def k6_red(reg: Registro, rel: str, doc: dict) -> None:
+    """`recibo-red/1`: la red se sostiene en su propia particion.
+
+    El digesto del documento cubre todos los bytes, pero eso solo prueba que no
+    cambio el texto. Las leyes de aqui prueban que el texto no se contradice:
+    la masa es la clausura contada una vez, el doble conteo es su resta, cada
+    etapa conserva su pagina, y el caudal del nodo final suma lo que declara.
+    """
+    clase = "red"
+    reg.ley(f"K6.{rel}.formato", clase, "K6", "formato", rel,
+            f"{rel}#formato", FORMATO_RED, doc.get("formato"))
+    cuerpo = {k: v for k, v in doc.items()
+              if k not in ("digest_red", "limite")}
+    reg.ley(f"K6.{rel}.digest_red", clase, "K6", "digest_canonico", rel,
+            f"{rel}#digest_red", _sha256(_canon(cuerpo)), doc.get("digest_red"),
+            nota="sha256(canonico sin digest_red ni limite)")
+    reg.ley(f"K6.{rel}.exactitud", clase, "K6", "cero_float", rel,
+            f"{rel}#*", 0, _flotantes(doc))
+
+    pagina = doc.get("pagina")
+    if _pagina_valida(pagina):
+        reg.ley(f"K6.{rel}.consumidor", clase, "K6", "digest_canonico", rel,
+                f"{rel}#digest_consumidor", _digest_pagina(pagina),
+                doc.get("digest_consumidor"), nota="una linea por fila")
+        reg.ley(f"K6.{rel}.consumidor_orden", clase, "K6", "orden", rel,
+                f"{rel}#pagina[].ruta", True, _pagina_ordenada(pagina))
+    else:
+        reg.no_medido(f"K6.{rel}.consumidor", clase, "K6", "digest_canonico",
+                      rel, "pagina ausente o no canonica")
+
+    etapas = doc.get("etapas")
+    if not (isinstance(etapas, list) and etapas
+            and all(isinstance(e, dict) and isinstance(e.get("nodo"), str)
+                    and isinstance(e.get("dag"), dict) for e in etapas)):
+        reg.no_medido(f"K6.{rel}.estructura", clase, "K6", "estructura", rel,
+                      "etapas ausentes o sin dag")
+        return
+    try:
+        dags, ayuda = _clausura_red(etapas)
+        clausura = ayuda["clausura"]
+
+        for etapa in etapas:
+            nombre = etapa["nodo"]
+            reg.ley(f"K6.{rel}.{nombre}.digest_dag", clase, "K6",
+                    "identidad", rel, f"{rel}#etapas.{nombre}.digest_dag",
+                    etapa["dag"].get("digest_dag"), etapa.get("digest_dag"))
+            dag_pagina = etapa["dag"].get("pagina")
+            if _pagina_valida(dag_pagina):
+                reg.ley(f"K6.{rel}.{nombre}.pagina", clase, "K6",
+                        "digest_canonico", rel,
+                        f"{rel}#etapas.{nombre}.digest_consumidor",
+                        _digest_pagina(dag_pagina),
+                        etapa["dag"].get("digest_consumidor"))
+
+        linaje = {nombre: list(clausura(nombre)) for nombre in sorted(dags)}
+        reg.ley(f"K6.{rel}.linaje", clase, "K6", "clausura", rel,
+                f"{rel}#linaje", linaje, doc.get("linaje"))
+        fuentes = sorted({rama["recibo"]["origen"]
+                          for dag in dags.values()
+                          for rama in dag.get("ramas") or []
+                          if rama["recibo"]["origen"] not in dags})
+        reg.ley(f"K6.{rel}.fuentes_raiz", clase, "K6", "clausura", rel,
+                f"{rel}#fuentes_raiz", fuentes, doc.get("fuentes_raiz"))
+        masa = len(fuentes)
+        reg.ley(f"K6.{rel}.masa", clase, "K6", "cardinalidad", rel,
+                f"{rel}#masa", masa, doc.get("masa"))
+        ingenua_real = _entero(doc.get("masa_ingenua"))
+        if ingenua_real is not None:
+            reg.ley(f"K6.{rel}.doble_conteo", clase, "K6", "resta", rel,
+                    f"{rel}#doble_conteo", ingenua_real - masa,
+                    doc.get("doble_conteo"),
+                    nota="masa_ingenua - masa")
+        final = dags.get(doc.get("nodo"))
+        if final is not None:
+            ingenua = sum(len(clausura(rama["recibo"]["origen"]))
+                          for rama in final.get("ramas") or [])
+            reg.ley(f"K6.{rel}.masa_ingenua", clase, "K6", "clausura", rel,
+                    f"{rel}#masa_ingenua", ingenua, doc.get("masa_ingenua"),
+                    nota="suma por rama directa del nodo final")
+
+        flujo = doc.get("flujo")
+        if isinstance(flujo, dict) and isinstance(flujo.get("ramas"), list):
+            ramas = flujo["ramas"]
+            declarado = sum(_entero(r.get("cantidad_declarada")) or 0
+                            for r in ramas)
+            entregado = sum(_entero(r.get("cantidad_entregada")) or 0
+                            for r in ramas)
+            reg.ley(f"K6.{rel}.flujo.declarado", clase, "K6", "suma", rel,
+                    f"{rel}#flujo.cantidad_declarada", declarado,
+                    flujo.get("cantidad_declarada"))
+            reg.ley(f"K6.{rel}.flujo.entregado", clase, "K6", "suma", rel,
+                    f"{rel}#flujo.cantidad_entregada", entregado,
+                    flujo.get("cantidad_entregada"))
+            reg.ley(f"K6.{rel}.flujo.delta", clase, "K6", "resta", rel,
+                    f"{rel}#flujo.delta_flujo", entregado - declarado,
+                    flujo.get("delta_flujo"))
+            for rama in ramas:
+                etiqueta = rama.get("etiqueta")
+                propio = ((_entero(rama.get("cantidad_entregada")) or 0)
+                          - (_entero(rama.get("cantidad_declarada")) or 0))
+                reg.ley(f"K6.{rel}.flujo.{etiqueta}.delta", clase, "K6",
+                        "resta", rel,
+                        f"{rel}#flujo.ramas[{etiqueta}].delta", propio,
+                        rama.get("delta"))
+            cierra = (entregado - declarado == 0
+                      and all((_entero(r.get("delta")) or 0) == 0
+                              for r in ramas))
+            reg.ley(f"K6.{rel}.flujo.cierra", clase, "K6", "frontera", rel,
+                    f"{rel}#flujo.cierra", cierra, flujo.get("cierra"))
+
+        fronteras = doc.get("fronteras")
+        if isinstance(fronteras, list) and all(
+                isinstance(f, dict) for f in fronteras):
+            for f in fronteras:
+                origen = f.get("origen")
+                dag = dags.get(origen)
+                if dag is None or not _pagina_valida(dag.get("pagina")):
+                    continue
+                etiqueta = f.get("etiqueta")
+                reg.ley(f"K6.{rel}.frontera.{etiqueta}.esperado", clase, "K6",
+                        "frontera", rel,
+                        f"{rel}#fronteras[{etiqueta}].esperado",
+                        _digest_pagina(dag["pagina"]), f.get("esperado"),
+                        nota="la pagina que declaro la etapa de origen")
+
+        conservado = (not doc.get("contradicciones")
+                      and all(d.get("conservado") is True for d in dags.values())
+                      and all(f.get("estado") == "cierra"
+                              for f in doc.get("fronteras") or [])
+                      and (flujo is None or flujo.get("cierra") is True))
+        reg.ley(f"K6.{rel}.conservado", clase, "K6", "invariante", rel,
+                f"{rel}#conservado", conservado, doc.get("conservado"))
+        veredicto = doc.get("veredicto")
+        reg.ley(f"K6.{rel}.sostiene", clase, "K6", "veredicto", rel,
+                f"{rel}#sostiene",
+                veredicto in SOSTIENEN_RED and conservado,
+                doc.get("sostiene"))
+    except (KeyError, TypeError, IndexError) as exc:
+        reg.no_medido(f"K6.{rel}.estructura", clase, "K6", "estructura", rel,
+                      f"estructura no reconocible: {type(exc).__name__}")
+
+
+def k6_layout(reg: Registro, rel: str, doc: dict) -> None:
+    """`b2b-layout-v1`: geometria, aristas y veredicto atados entre si."""
+    clase = "layout"
+    reg.ley(f"K6.{rel}.formato", clase, "K6", "formato", rel,
+            f"{rel}#esquema", ESQUEMA_LAYOUT, doc.get("esquema"))
+    cuerpo = {k: v for k, v in doc.items() if k != "sha256"}
+    canon = json.dumps(cuerpo, sort_keys=True, separators=(",", ":"),
+                       ensure_ascii=False)
+    reg.ley(f"K6.{rel}.sha256", clase, "K6", "digest_canonico", rel,
+            f"{rel}#sha256", _sha256(canon.encode("utf-8")),
+            doc.get("sha256"), nota="sha256(canonico sin sha256)")
+    reg.ley(f"K6.{rel}.exactitud", clase, "K6", "cero_float", rel,
+            f"{rel}#*", 0, _flotantes(doc))
+
+    poligonos = doc.get("poligonos")
+    valido = (isinstance(poligonos, list) and len(poligonos) >= 2
+              and all(isinstance(p, list) and len(p) >= 3
+                      and all(isinstance(v, list) and len(v) == 4
+                              and all(_entero(x) is not None for x in v)
+                              for v in p)
+                      for p in poligonos))
+    if not valido:
+        reg.no_medido(f"K6.{rel}.estructura", clase, "K6", "estructura", rel,
+                      "poligonos ausentes o no enteros [a,b,c,d]")
+        return
+    n = _entero(doc.get("n"))
+    reg.ley(f"K6.{rel}.n", clase, "K6", "cardinalidad", rel,
+            f"{rel}#n", len(poligonos), n)
+    reg.ley(f"K6.{rel}.vertices", clase, "K6", "suma", rel,
+            f"{rel}#vertices", sum(len(p) for p in poligonos),
+            doc.get("vertices"))
+    if n is not None:
+        reg.ley(f"K6.{rel}.pares_ordenados", clase, "K6", "cardinalidad", rel,
+                f"{rel}#pares_ordenados", n * (n - 1),
+                doc.get("pares_ordenados"))
+
+    conteo = doc.get("conteo")
+    if isinstance(conteo, dict):
+        colision = _entero(conteo.get("COLISION_INTERIOR"))
+        solape = _entero(conteo.get("SIN_SOLAPE"))
+        if colision is not None and solape is not None:
+            reg.ley(f"K6.{rel}.conteo", clase, "K6", "particion", rel,
+                    f"{rel}#conteo", doc.get("pares_ordenados"),
+                    colision + solape,
+                    nota="COLISION_INTERIOR + SIN_SOLAPE")
+        if colision is not None:
+            esperado = ("SIN_COLISION" if colision == 0
+                        else "COLISION_DETECTADA")
+            reg.ley(f"K6.{rel}.veredicto", clase, "K6", "veredicto", rel,
+                    f"{rel}#veredicto", esperado, doc.get("veredicto"))
+            reg.ley(f"K6.{rel}.testigo", clase, "K6", "identidad", rel,
+                    f"{rel}#testigo", colision != 0,
+                    doc.get("testigo") is not None,
+                    nota="solo una colision necesita testigo")
+
+    aristas = doc.get("aristas")
+    if isinstance(aristas, dict):
+        pares = sum(len(poligonos[i]) * len(poligonos[j])
+                    for i in range(len(poligonos))
+                    for j in range(i + 1, len(poligonos)))
+        reg.ley(f"K6.{rel}.aristas.pares", clase, "K6", "cardinalidad", rel,
+                f"{rel}#aristas.pares", pares, aristas.get("pares"),
+                nota="suma de len_i * len_j sobre i < j")
+        num = _entero(aristas.get("poda_num"))
+        proj = _entero(aristas.get("poda_proj1"))
+        contactos = _entero(aristas.get("contactos"))
+        if num is not None and proj is not None:
+            reg.ley(f"K6.{rel}.aristas.poda", clase, "K6", "orden", rel,
+                    f"{rel}#aristas.poda_proj1", True, proj <= num)
+            reg.ley(f"K6.{rel}.aristas.cota", clase, "K6", "orden", rel,
+                    f"{rel}#aristas.poda_num", True, num <= pares)
+        if contactos is not None and num is not None:
+            reg.ley(f"K6.{rel}.aristas.contactos", clase, "K6", "orden", rel,
+                    f"{rel}#aristas.contactos", True,
+                    contactos <= max(0, pares - num),
+                    nota="un contacto no es una arista podada")
+
+    escala = _entero(doc.get("escala"))
+    reg.ley(f"K6.{rel}.escala", clase, "K6", "cardinalidad", rel,
+            f"{rel}#escala", True, escala is not None and escala > 0)
+
+
+def k6_maestro(reg: Registro, rel: str, doc: dict) -> None:
+    """`recibo-maestro-corpus-v2`: el resumen es la suma de sus dominios."""
+    clase = "maestro"
+    reg.ley(f"K6.{rel}.formato", clase, "K6", "formato", rel,
+            f"{rel}#esquema", ESQUEMA_MAESTRO, doc.get("esquema"))
+    cuerpo = {k: v for k, v in doc.items() if k != "sha256"}
+    texto = json.dumps(cuerpo, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    reg.ley(f"K6.{rel}.sha256", clase, "K6", "digest_canonico", rel,
+            f"{rel}#sha256", _sha256(texto.encode("utf-8")),
+            doc.get("sha256"), nota="sha256(JSON indentado sin sha256)")
+    reg.ley(f"K6.{rel}.exactitud", clase, "K6", "cero_float", rel,
+            f"{rel}#*", 0, _flotantes(doc))
+
+    dominios = doc.get("dominios")
+    if not isinstance(dominios, list) or not dominios:
+        reg.no_medido(f"K6.{rel}.estructura", clase, "K6", "estructura", rel,
+                      "dominios ausente o vacio")
+        return
+    resumen = doc.get("resumen")
+    if not isinstance(resumen, dict):
+        reg.no_medido(f"K6.{rel}.resumen", clase, "K6", "agregacion", rel,
+                      "resumen ausente")
+        return
+    reg.ley(f"K6.{rel}.dominios", clase, "K6", "cardinalidad", rel,
+            f"{rel}#resumen.dominios", len(dominios), resumen.get("dominios"))
+    for estado, clave in (("SELLADO", "sellados"),
+                          ("SELLADO_METADATA", "sellados_metadata"),
+                          ("EN_CURSO", "en_curso")):
+        cuenta = sum(1 for d in dominios if d.get("estado") == estado)
+        reg.ley(f"K6.{rel}.{clave}", clase, "K6", "cardinalidad", rel,
+                f"{rel}#resumen.{clave}", cuenta, resumen.get(clave),
+                nota=estado)
+    origenes = [o for d in dominios for o in d.get("origenes") or []]
+    reg.ley(f"K6.{rel}.origenes", clase, "K6", "suma", rel,
+            f"{rel}#resumen.origenes", len(origenes), resumen.get("origenes"))
+    verificados = sum(1 for o in origenes
+                      if isinstance(o.get("sha256"), str)
+                      and bool(HEX64.match(o["sha256"])))
+    reg.ley(f"K6.{rel}.verificados", clase, "K6", "cardinalidad", rel,
+            f"{rel}#resumen.origenes_verificados", verificados,
+            resumen.get("origenes_verificados"),
+            nota="origenes con digesto")
+    medidas = sum(len(d.get("medidas") or {}) for d in dominios)
+    reg.ley(f"K6.{rel}.medidas", clase, "K6", "suma", rel,
+            f"{rel}#resumen.medidas", medidas, resumen.get("medidas"))
+
+    for dominio in dominios:
+        nombre = dominio.get("dominio")
+        estado = dominio.get("estado")
+        reg.ley(f"K6.{rel}.{nombre}.estado", clase, "K6", "estado", rel,
+                f"{rel}#{nombre}.estado", True,
+                estado in ESTADOS_MAESTRO)
+        declaradas = dominio.get("medidas")
+        reg.ley(f"K6.{rel}.{nombre}.completo", clase, "K6", "estado", rel,
+                f"{rel}#{nombre}.medidas", estado != "EN_CURSO",
+                isinstance(declaradas, dict),
+                nota="un dominio en curso no declara medidas")
+        pares = sorted((o.get("ruta"), o.get("sha256"))
+                       for o in dominio.get("origenes") or [])
+        if pares and all(isinstance(r, str) and isinstance(s, str)
+                         and bool(HEX64.match(s)) for r, s in pares):
+            propio = _sha256(json.dumps([[r, s] for r, s in pares],
+                                        sort_keys=True,
+                                        ensure_ascii=False).encode("utf-8"))
+            reg.ley(f"K6.{rel}.{nombre}.sha256_origen", clase, "K6",
+                    "digest_canonico", rel,
+                    f"{rel}#{nombre}.sha256_origen", propio,
+                    dominio.get("sha256_origen"),
+                    nota="sha256(JSON de origenes ordenados)")
+
+
+def k6_esquemas(reg: Registro, raiz: Path, tracked: list[str],
+                clases: dict[str, list[str]]) -> None:
+    for clase, rels, medir in (("red", clases.get("red", []), k6_red),
+                               ("layout", clases.get("layout", []), k6_layout),
+                               ("maestro", clases.get("maestro", []), k6_maestro)):
+        for rel in rels:
+            doc, err = _leer_json(raiz, rel)
+            if doc is None:
+                reg.no_medido(f"K6.{rel}.lectura", clase, "K6", "lectura", rel,
+                              err or "ilegible")
+                continue
+            medir(reg, rel, doc)
+
+
+
+# --------------------------------------------------------------------------
 # orquestación
 # --------------------------------------------------------------------------
+
+def _clase_b2b(doc: object) -> str | None:
+    """Esquema B2B reconocido, o `None` si el JSON no es un recibo de ese tipo."""
+    if not isinstance(doc, dict):
+        return None
+    if doc.get("formato") == FORMATO_RED:
+        return "red"
+    if doc.get("esquema") == ESQUEMA_LAYOUT and isinstance(doc.get("sha256"), str):
+        # Las entradas de geometria comparten esquema pero no son recibos:
+        # solo el recibo sellado declara `sha256` y las cuentas derivadas.
+        return "layout"
+    if doc.get("esquema") == ESQUEMA_MAESTRO:
+        return "maestro"
+    return None
+
 
 def detectar(raiz: Path, tracked: list[str]) -> dict[str, list[str]]:
     clases: dict[str, list[str]] = {}
@@ -1023,6 +1403,11 @@ def detectar(raiz: Path, tracked: list[str]) -> dict[str, list[str]]:
             recibos.append(rel)
     if recibos:
         clases["recibo"] = recibos
+    for rel in manifiestos:
+        doc, _ = _leer_json(raiz, rel)
+        clase = _clase_b2b(doc)
+        if clase is not None:
+            clases.setdefault(clase, []).append(rel)
     return clases
 
 
@@ -1036,7 +1421,8 @@ def auditar(raiz: Path) -> dict:
 
     if not clases:
         reg.no_medido("K0.deteccion", "-", "K0", "deteccion", str(raiz),
-                      "no se reconocio ningun certificado (espectral, acta o compromiso)")
+                      "no se reconocio ningun certificado (espectral, acta, "
+                      "compromiso, recibo o esquema B2B)")
 
     # espectral
     fuentes: dict[int, tuple[str, str]] = {}
@@ -1072,6 +1458,10 @@ def auditar(raiz: Path) -> dict:
     if "recibo" in clases:
         k5_recibos(reg, raiz, tracked)
 
+    # esquemas B2B
+    if any(k in clases for k in ("red", "layout", "maestro")):
+        k6_esquemas(reg, raiz, tracked, clases)
+
     criticos = sum(1 for l in reg.leyes if l["estado"] == "DIVERGENTE")
     no_medidos = sum(1 for l in reg.leyes if l["estado"] == "NO_MEDIDO")
     conformes = sum(1 for l in reg.leyes if l["estado"] == "CONFORME")
@@ -1079,7 +1469,7 @@ def auditar(raiz: Path) -> dict:
     rc = 1 if criticos else (2 if no_medidos else 0)
 
     aristas = {}
-    for a in ("K1", "K2", "K3", "K4", "K5"):
+    for a in ("K1", "K2", "K3", "K4", "K5", "K6"):
         propias = [l for l in reg.leyes if l["arista"] == a]
         aristas[a] = {
             "leyes": len(propias),
@@ -1131,7 +1521,7 @@ def imprimir(r: dict) -> None:
     print(f"SUJETO {r['raiz']}")
     print(f"HEAD {e['commit']} · arbol={e['arbol']} · sucias={e['sucias']} · h16={e['h16']}")
     print(f"CLASES     · " + ", ".join(f"{k}={v}" for k, v in sorted(r["clases"].items())))
-    for a in ("K1", "K2", "K3", "K4", "K5"):
+    for a in ("K1", "K2", "K3", "K4", "K5", "K6"):
         d = r["aristas"][a]
         print(f"{a}         · leyes={d['leyes']} conformes={d['conformes']} "
               f"divergentes={d['divergentes']} no_medidas={d['no_medidas']} "
@@ -1247,6 +1637,107 @@ def _fixture_compromiso(base: Path, mutacion: str | None = None) -> None:
         encoding="utf-8")
 
 
+def _fixture_red(base: Path, mutacion: str | None = None) -> None:
+    """Red minima: dos hojas bajo un nodo, sin doble conteo."""
+    fila = {"ruta": "sku-001.tsv", "digest": "a" * 64, "motivo": ""}
+    pagina = [fila]
+    digest = _digest_pagina(pagina)
+    dag = {"nodo": "bodega", "pagina": pagina, "digest_consumidor": digest,
+           "digest_dag": "0" * 64, "conservado": True,
+           "ramas": [{"recibo": {"origen": "a"}},
+                     {"recibo": {"origen": "b"}}]}
+    doc = {
+        "formato": FORMATO_RED,
+        "nodo": "bodega",
+        "pagina": pagina,
+        "digest_consumidor": digest,
+        "etapas": [{"nodo": "bodega", "dag": dag,
+                    "digest_dag": dag["digest_dag"]}],
+        "linaje": {"bodega": ["a", "b"]},
+        "fuentes_raiz": ["a", "b"],
+        "masa": 2,
+        "masa_ingenua": 2,
+        "doble_conteo": 0,
+        "fronteras": [{"etiqueta": "bodega->canal", "origen": "bodega",
+                       "destino": "canal", "esperado": digest, "leido": digest,
+                       "estado": "cierra"}],
+        "conservado": True,
+        "veredicto": "intacta",
+        "sostiene": True,
+    }
+    if mutacion == "masa":
+        doc["masa"] = 3
+    if mutacion == "digest":
+        doc["digest_red"] = "0" * 64
+    else:
+        cuerpo = {k: v for k, v in doc.items()
+                  if k not in ("digest_red", "limite")}
+        doc["digest_red"] = _sha256(_canon(cuerpo))
+    (base / "recibo.json").write_text(
+        json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+
+
+def _fixture_layout(base: Path, mutacion: str | None = None) -> None:
+    """Geometria minima: dos triangulos, sin colision."""
+    poligonos = [
+        [[0, 0, 1, 1], [1, 0, 2, 1], [0, 1, 1, 2]],
+        [[5, 5, 6, 6], [6, 5, 7, 6], [5, 6, 6, 7]],
+    ]
+    doc = {
+        "esquema": ESQUEMA_LAYOUT,
+        "caso": "sintetico",
+        "escala": 12,
+        "n": 2,
+        "poligonos": poligonos,
+        "vertices": 6,
+        "pares_ordenados": 2,
+        "conteo": {"COLISION_INTERIOR": 0, "SIN_SOLAPE": 2},
+        "aristas": {"pares": 9, "poda_proj1": 5, "poda_num": 9,
+                    "contactos": 0},
+        "veredicto": "SIN_COLISION",
+        "testigo": None,
+    }
+    if mutacion == "vertices":
+        doc["vertices"] = 7
+    cuerpo = {k: v for k, v in doc.items() if k != "sha256"}
+    doc["sha256"] = _sha256(_canon(cuerpo))
+    (base / "RECIBO_SINTETICO.json").write_text(
+        json.dumps(doc, sort_keys=True, separators=(",", ":")),
+        encoding="utf-8")
+
+
+def _fixture_maestro(base: Path, mutacion: str | None = None) -> None:
+    """Corpus minimo: un dominio sellado y su resumen."""
+    hoja = "a" * 64
+    origen = {"ruta": "recibo.json", "sha256": hoja}
+    dominio = {
+        "dominio": "demo",
+        "repo": "demo",
+        "estado": "SELLADO",
+        "medidas": {"sujetos": 1},
+        "origenes": [origen],
+    }
+    dominio["sha256_origen"] = _sha256(json.dumps(
+        [["recibo.json", hoja]], sort_keys=True,
+        ensure_ascii=False).encode("utf-8"))
+    doc = {
+        "esquema": ESQUEMA_MAESTRO,
+        "version": "3.1.0",
+        "dominios": [dominio],
+        "resumen": {"dominios": 1, "sellados": 1, "sellados_metadata": 0,
+                    "en_curso": 0, "origenes": 1, "origenes_verificados": 1,
+                    "medidas": 1},
+    }
+    if mutacion == "resumen":
+        doc["resumen"]["medidas"] = 2
+    cuerpo = {k: v for k, v in doc.items() if k != "sha256"}
+    texto = json.dumps(cuerpo, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    doc["sha256"] = _sha256(texto.encode("utf-8"))
+    (base / "RECIBO_MAESTRO_CORPUS.json").write_text(
+        json.dumps(doc, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        encoding="utf-8")
+
+
 def _git_init(base: Path) -> None:
     for args in (["init", "-q"], ["config", "user.email", "t@t"],
                  ["config", "user.name", "t"]):
@@ -1312,6 +1803,23 @@ def _self_test() -> int:
                       and r_recibo["no_medidos"] == 0
                       and r_recibo["aristas"]["K5"]["divergentes"] == 0,
                       f"rc={r_recibo['rc']} no_medidos={r_recibo['no_medidos']}"))
+        # K6: cada esquema B2B deja de valer por su propia aritmetica, no solo
+        # por el sello.
+        correr("red_conforme", _fixture_red, 0, "CONFORME")
+        correr("red_masa", lambda b: _fixture_red(b, "masa"), 1, "DIVERGENTE")
+        correr("red_digest", lambda b: _fixture_red(b, "digest"), 1, "DIVERGENTE")
+        correr("layout_conforme", _fixture_layout, 0, "CONFORME")
+        correr("layout_vertices", lambda b: _fixture_layout(b, "vertices"), 1,
+               "DIVERGENTE")
+        correr("maestro_conforme", _fixture_maestro, 0, "CONFORME")
+        correr("maestro_resumen", lambda b: _fixture_maestro(b, "resumen"), 1,
+               "DIVERGENTE")
+        texto = '{"masa": 2}'
+        nuevo, _ = _mutar_un_byte(texto, "red")
+        casos.append(("byte_unico", nuevo is not None
+                      and len(nuevo) == len(texto)
+                      and sum(a != b for a, b in zip(texto, nuevo)) == 1,
+                      f"{texto} -> {nuevo}"))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
@@ -1342,79 +1850,147 @@ def _plan_mutacion(doc: dict) -> str:
     return "sha256"
 
 
+_PATRON_BYTES = {
+    "red": (r'"masa"\s*:\s*(\d)', "masa"),
+    "layout": (r'"vertices"\s*:\s*(\d)', "vertices"),
+    "maestro": (r'"resumen"\s*:\s*\{[^{}]*?"medidas"\s*:\s*(\d)',
+                "resumen.medidas"),
+}
+
+
+def _mutar_un_byte(texto: str, clase: str) -> tuple[str | None, str | None]:
+    """Cambia exactamente un dígito del cuerpo y deja el JSON válido."""
+    patron, etiqueta = _PATRON_BYTES[clase]
+    m = re.search(patron, texto)
+    if m is None:
+        return None, None
+    i = m.start(1)
+    digito = texto[i]
+    nuevo = "8" if digito == "9" else str(int(digito) + 1)
+    return texto[:i] + nuevo + texto[i + 1:], etiqueta
+
+
 def canario_recibos(raiz: Path) -> int:
     """Canario de mutación sobre los recibos reales de un sujeto.
 
-    Copia los recibos autocontenidos a un repositorio temporal (el sujeto no se
-    toca), los mide íntegros —debe dar `RC 0`— y vuelve a medirlos tras romper
-    una ley y re-sellar el digesto: si el sello se recompone pero la aritmética
-    no, el auditor tiene que dar `RC 1` igualmente. Ese es el caso que separa un
-    verificador de hashes de un auditor de conservación.
+    Copia los artefactos a un repositorio temporal (el sujeto no se toca), los
+    mide íntegros —debe dar `RC 0`— y vuelve a medirlos tras romperlos:
+
+    - un recibo autocontenido: se muta una cantidad atada por su aritmética y
+      se re-sella el digesto; si el sello se recompone pero la aritmética no,
+      el auditor tiene que dar `RC 1` igualmente;
+    - cada esquema B2B (`recibo-red/1`, `b2b-layout-v1` y
+      `recibo-maestro-corpus-v2`): se cambia **un solo byte** del cuerpo sin
+      re-sellar, de modo que el digesto del esquema y la ley aritmética que
+      cubre ese campo diverjan a la vez.
+
+    Ese es el caso que separa un verificador de hashes de un auditor de
+    conservación.
     """
     import shutil
     import tempfile
 
-    rels = []
+    autocontenidos: list[str] = []
+    esquemas: dict[str, str] = {}
     for rel in versionados(raiz):
         if not rel.endswith(".json"):
             continue
         doc, _ = _leer_json(raiz, rel)
+        clase = _clase_b2b(doc)
+        if clase is not None and clase not in esquemas:
+            esquemas[clase] = rel
         if es_recibo_autocontenido(doc):
-            rels.append(rel)
-    if not rels:
-        print("CANARIO: el sujeto no declara recibos autocontenidos", file=sys.stderr)
+            autocontenidos.append(rel)
+    if not autocontenidos and not esquemas:
+        print("CANARIO: el sujeto no declara recibos ni esquemas B2B",
+              file=sys.stderr)
         return 3
 
-    with tempfile.TemporaryDirectory(prefix="k5-canario-") as tmp:
-        base = Path(tmp)
-        for rel in rels:
-            destino = base / rel
+    artefactos = sorted(set(autocontenidos) | set(esquemas.values()))
+    resultados: list[tuple[str, str, str, dict | None]] = []
+    with tempfile.TemporaryDirectory(prefix="k-canario-") as tmp:
+        plantilla = Path(tmp) / "plantilla"
+        for rel in artefactos:
+            destino = plantilla / rel
             destino.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(raiz / rel, destino)
-        _git_init(base)
-        integro = auditar(base)
+        _git_init(plantilla)
+        integro = auditar(plantilla)
 
-        # Se elige el primer recibo cuya mutación rompa una ley realmente atada:
-        # mutar un campo que ninguna ley mide no probaría nada.
-        candidato = None
-        for rel in rels:
+        def copiar(nombre: str) -> Path:
+            destino = Path(tmp) / nombre
+            shutil.copytree(plantilla, destino)
+            return destino
+
+        def sellar(base: Path) -> None:
+            for args in (["add", "-A"], ["commit", "-qm", "mutacion"]):
+                subprocess.run(["git", "-C", str(base), *args],
+                               capture_output=True)
+
+        # K5: mutación semántica re-sellada.
+        if autocontenidos:
+            candidato = None
+            for rel in autocontenidos:
+                doc = json.loads((plantilla / rel).read_text(encoding="utf-8"))
+                mutacion = _plan_mutacion(doc)
+                if mutacion != "sha256":
+                    candidato = (rel, mutacion)
+                    break
+            if candidato is None:
+                candidato = (autocontenidos[0], "sha256")
+            rel, mutacion = candidato
+            base = copiar("k5")
             doc = json.loads((base / rel).read_text(encoding="utf-8"))
-            mutacion = _plan_mutacion(doc)
+            if mutacion == "verificacion.discrepancias":
+                doc["verificacion"]["discrepancias"] = 1
+            elif mutacion == "modelo.transicion":
+                doc["modelo"]["transicion"] += 1
             if mutacion != "sha256":
-                candidato = (rel, doc, mutacion)
-                break
-        if candidato is None:
-            rel = rels[0]
-            doc = json.loads((base / rel).read_text(encoding="utf-8"))
-            mutacion = "sha256"
-        else:
-            rel, doc, mutacion = candidato
-        verificacion = doc.get("verificacion")
-        modelo = doc.get("modelo")
-        if mutacion == "verificacion.discrepancias":
-            verificacion["discrepancias"] = 1
-        elif mutacion == "modelo.transicion":
-            modelo["transicion"] += 1
-        if mutacion != "sha256":
-            doc["sha256"] = _digesto_sujeto(doc)
-        else:
-            doc["sha256"] = ("0" if doc["sha256"][0] != "0" else "1") + doc["sha256"][1:]
-        (base / rel).write_text(
-            json.dumps(doc, sort_keys=True, separators=(",", ":")), encoding="utf-8")
-        for args in (["add", "-A"], ["commit", "-qm", "mutacion"]):
-            subprocess.run(["git", "-C", str(base), *args], capture_output=True)
-        mutado = auditar(base)
+                doc["sha256"] = _digesto_sujeto(doc)
+            else:
+                doc["sha256"] = (("0" if doc["sha256"][0] != "0" else "1")
+                                 + doc["sha256"][1:])
+            (base / rel).write_text(
+                json.dumps(doc, sort_keys=True, separators=(",", ":")),
+                encoding="utf-8")
+            sellar(base)
+            resultados.append(("recibo", rel, mutacion, auditar(base)))
 
-    ok = integro["rc"] == 0 and mutado["rc"] == 1
-    print(f"CANARIO RECIBOS · recibos={len(rels)} · integro rc={integro['rc']} "
+        # K6: un byte del cuerpo por esquema, sin re-sellar.
+        for clase in ("red", "layout", "maestro"):
+            rel = esquemas.get(clase)
+            if rel is None:
+                continue
+            texto = (plantilla / rel).read_text(encoding="utf-8")
+            nuevo, etiqueta = _mutar_un_byte(texto, clase)
+            if nuevo is None:
+                resultados.append((clase, rel, "sin-patron", None))
+                continue
+            base = copiar(clase)
+            (base / rel).write_text(nuevo, encoding="utf-8")
+            sellar(base)
+            resultados.append((clase, rel, etiqueta + " (1 byte)",
+                               auditar(base)))
+
+    ok = integro["rc"] == 0
+    print(f"CANARIO RECIBOS · integro rc={integro['rc']} "
+          f"recibos={len(autocontenidos)} esquemas={len(esquemas)} "
           f"leyes={len(integro['leyes'])} criticos={integro['criticos']} "
           f"no_medidos={integro['no_medidos']}")
-    print(f"CANARIO RECIBOS · mutado rc={mutado['rc']} "
-          f"criticos={mutado['criticos']} mutacion={mutacion} ({rel})")
-    for ley in mutado["leyes"]:
-        if ley["estado"] == "DIVERGENTE":
-            print(f"  DIVERGENTE {ley['id']} · {ley['esperado']} != {ley['real']}")
-    print(f"CANARIO {'OK' if ok else 'FALLO'} · integro=0 mutado=1 exigidos")
+    for clase, rel, etiqueta, r in resultados:
+        if r is None:
+            print(f"CANARIO FALLO · {clase} ({rel}) no ofrece campo mutable")
+            ok = False
+            continue
+        if r["rc"] != 1:
+            ok = False
+        print(f"CANARIO RECIBOS · {clase} mutado rc={r['rc']} "
+              f"criticos={r['criticos']} mutacion={etiqueta} ({rel})")
+        for ley in r["leyes"]:
+            if ley["estado"] == "DIVERGENTE":
+                print(f"  DIVERGENTE {ley['id']} · "
+                      f"{ley['esperado']} != {ley['real']}")
+    print(f"CANARIO {'OK' if ok else 'FALLO'} · integro=0 mutados=1 exigidos")
     return 0 if ok else 1
 
 

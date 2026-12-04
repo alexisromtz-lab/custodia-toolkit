@@ -21,6 +21,16 @@ exactamente cuatro ficheros autocontenidos:
 `--sarif RUTA` exporta las aristas declarativas `D1`/`D2`/`D3` en SARIF 2.1.0
 determinista, para que un CI anote la linea exacta de cada divergencia.
 
+`--diagnostico-completo RUTA --salida-dir DIR` emite en un solo paso el
+paquete completo del sujeto:
+
+  DIR/cliente/            los cuatro ficheros autocontenidos
+  DIR/diagnostico.sarif   aristas declarativas para el CI
+  DIR/ci/                 workflow, politica de frontera y cadena de auditoria
+
+El paquete no cita rutas absolutas y dos corridas sobre el mismo arbol
+producen bytes identicos.
+
 El orden de los sujetos es canonico (por etiqueta), no el de entrada. El
 paquete es determinista byte a byte para el mismo conjunto de sujetos, el
 mismo arbol de cada uno y la misma fecha de emision.
@@ -886,6 +896,49 @@ def _preparar_frontera(base: Path, mutacion: str | None = None) -> None:
         ruta.write_text(lean + "\n", encoding="utf-8")
 
 
+def _preparar_contextos(base: Path) -> None:
+    """README con bloques que copian, generan, abrevian o ejecutan fuera."""
+    for rel, datos in (
+            ("tools/verificar.py", "x = 1\n"),
+            ("lib/unico.py", "x = 1\n"),
+            ("a/ambiguo.py", "x = 1\n"),
+            ("b/ambiguo.py", "x = 1\n")):
+        ruta = base / rel
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        ruta.write_text(datos, encoding="utf-8")
+    (base / "README.md").write_text(
+        "# bloque copiado a un directorio externo\n"
+        "```\n"
+        "cp tools/verificar.py /tmp/auditor/\n"
+        "cd /tmp/auditor\n"
+        "python3 -B verificar.py\n"
+        "```\n"
+        "\n"
+        "# ruta absoluta de ejemplo: se resuelve desde la raiz\n"
+        "```\n"
+        "cd /path/to/ejemplo\n"
+        "python3 -B unico.py\n"
+        "```\n"
+        "\n"
+        "# directorio que el propio comando emite\n"
+        "```\n"
+        "herramienta --capsula capsula/\n"
+        "cd capsula/ && python3 -B generado.py\n"
+        "```\n"
+        "\n"
+        "# nombre ambiguo: dos ficheros versionados comparten el nombre\n"
+        "```\n"
+        "python3 -B ambiguo.py\n"
+        "```\n"
+        "\n"
+        "# fantasma real: ni existe ni es unico\n"
+        "```\n"
+        "./scripts/falta.sh\n"
+        "```\n",
+        encoding="utf-8")
+    _git_init(base)
+
+
 def _preparar_declarativa(base: Path) -> None:
     """Sujeto con una referencia D1 rota y una ancla D3 desfasada."""
     (base / "scripts").mkdir()
@@ -1323,6 +1376,33 @@ def _self_test() -> int:
                       and "POLITICA ILEGIBLE" in corrida.stderr,
                       f"rc={corrida.returncode}"))
 
+        # --- H19_1 · resolucion de referencias por contexto de bloque ---
+        base_ctx = raiz / "sujeto-contextos"
+        base_ctx.mkdir()
+        _preparar_contextos(base_ctx)
+        d1 = deriva.d1_scripts(base_ctx, deriva.versionados(base_ctx))
+        estados: dict[str, set] = {}
+        for fila in d1["detalle"]:
+            estados.setdefault(fila["objetivo"], set()).add(fila["estado"])
+        casos.append(("contexto_copia_externa",
+                      estados.get("verificar.py") == {"INTERIOR"},
+                      "referencia sostenida por cp del bloque"))
+        casos.append(("contexto_cd_ejemplo",
+                      estados.get("unico.py") == {"INTERIOR"},
+                      "ruta absoluta de ejemplo se lee desde la raiz"))
+        casos.append(("contexto_dir_generado",
+                      estados.get("generado.py") == {"GENERADO"},
+                      "el bloque emite el directorio con --capsula"))
+        casos.append(("contexto_nombre_ambiguo",
+                      estados.get("ambiguo.py") == {"CONTEXTO"},
+                      "dos rutas comparten el nombre"))
+        casos.append(("contexto_fantasma_real",
+                      estados.get("./scripts/falta.sh") == {"SIN_OBJETO"},
+                      "sigue siendo fantasma"))
+        casos.append(("contexto_declara_sin_generado",
+                      d1["referencias"] - d1["generado"] == 4,
+                      f"declarada={d1['referencias'] - d1['generado']}"))
+
         # --- H16_2 · SARIF 2.1.0 determinista ---
         sarif_base = raiz / "sujeto-declarativa"
         sarif_base.mkdir()
@@ -1359,6 +1439,36 @@ def _self_test() -> int:
                           and u["region"]["startLine"] >= 1
                           for r, u in zip(resultados, ubicaciones)),
                       f"resultados={len(resultados)}"))
+
+        # --- H19_3 · diagnostico completo determinista y sin rutas ---
+        diag_a = raiz / "diag-a"
+        diag_b = raiz / "diag-b"
+        res_a = diagnostico_completo(sarif_base, diag_a, "2026-12-03")
+        res_b = diagnostico_completo(sarif_base, diag_b, "2026-12-03")
+        ficheros_a = sorted(p.relative_to(diag_a) for p in diag_a.rglob("*")
+                            if p.is_file())
+        ficheros_b = sorted(p.relative_to(diag_b) for p in diag_b.rglob("*")
+                            if p.is_file())
+        iguales = (ficheros_a == ficheros_b and all(
+            (diag_a / n).read_bytes() == (diag_b / n).read_bytes()
+            for n in ficheros_a))
+        casos.append(("diagnostico_determinista", iguales,
+                      f"{len(ficheros_a)} ficheros byte a byte"))
+        cliente = [n for n in ficheros_a if str(n).startswith("cliente/")]
+        casos.append(("diagnostico_cliente_cuatro", len(cliente) == 4,
+                      f"cliente={len(cliente)}"))
+        agujas = (str(Path.home()).encode("utf-8"), b"/" + b"Users/")
+        fugas = [str(n) for n in ficheros_a
+                 if any(a in (diag_a / n).read_bytes() for a in agujas)]
+        casos.append(("diagnostico_sin_rutas", not fugas,
+                      "0" if not fugas else ",".join(fugas)))
+        casos.append(("diagnostico_tres_salidas",
+                      (diag_a / "cliente").is_dir()
+                      and (diag_a / "diagnostico.sarif").is_file()
+                      and (diag_a / "ci" / ".github" / "workflows" /
+                           "custodia-gate.yml").is_file(),
+                      f"rc={res_a['rc']} sarif={res_a['sarif']['resultados']} "
+                      f"ci={res_a['ci']['cadena']}"))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
@@ -1749,6 +1859,45 @@ def emitir_gate_ci(ruta: Path, salida_dir: Path) -> dict:
     }
 
 
+def diagnostico_completo(ruta: Path, salida_dir: Path, fecha: str,
+                         alcance: str | None = None) -> dict:
+    """Emite el paquete completo de un sujeto en un solo paso.
+
+    Bajo `salida_dir` escribe `cliente/` (cuatro ficheros), `diagnostico.sarif`
+    y `ci/` (workflow, politica y cadena). Todos los contenidos son relativos
+    al sujeto: ninguna ruta absoluta del auditor ni del sujeto viaja en el
+    paquete, y dos corridas sobre el mismo arbol dan bytes identicos.
+    """
+    raiz = ruta.expanduser().resolve()
+    salida = salida_dir.expanduser().resolve()
+    res = empaquetar_cliente(raiz, salida / "cliente", fecha, alcance)
+    documento, rc_sarif = sarif_de(raiz, raiz.name)
+    _escribir_sarif(salida / "diagnostico.sarif", documento)
+    gate = emitir_gate_ci(raiz, salida / "ci")
+
+    fugas = []
+    hogar = str(Path.home()).encode("utf-8")
+    absoluta = str(raiz).encode("utf-8")
+    for archivo in sorted(salida.rglob("*")):
+        if not archivo.is_file():
+            continue
+        datos = archivo.read_bytes()
+        if hogar in datos or absoluta in datos:
+            fugas.append(str(archivo.relative_to(salida)))
+    if fugas:
+        raise ValueError("ruta absoluta filtrada en: " + ", ".join(fugas))
+
+    return {
+        "sujeto": raiz.name,
+        "salida": str(salida),
+        "cliente": list(FICHEROS_CLIENTE),
+        "sarif": {"resultados": len(documento["runs"][0]["results"]),
+                  "rc": rc_sarif},
+        "ci": {"cadena": len(gate["cadena"]), "digesto": gate["digesto"]},
+        "rc": max(res["m"]["rc"], rc_sarif),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1775,6 +1924,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="commits a medir con --auditar-trayectoria (por defecto 4)")
     p.add_argument("--emitir-gate-ci", metavar="RUTA", default=None,
                    help="emite workflow + politica de frontera para RUTA")
+    p.add_argument("--diagnostico-completo", metavar="RUTA", default=None,
+                   help="emite cliente/ + diagnostico.sarif + ci/ para RUTA")
     p.add_argument("--alcance", default=None,
                    help="nota de alcance para el dictamen")
     p.add_argument("--self-test", action="store_true", help="canarios sinteticos")
@@ -1782,6 +1933,30 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.self_test:
         return _self_test()
+
+    if args.diagnostico_completo:
+        if (args.sujeto or args.sujeto_unico or args.emitir_gate_ci
+                or args.comparar_recibos or args.auditar_trayectoria
+                or args.sarif):
+            p.error("--diagnostico-completo no se combina con otros modos")
+        ruta = Path(args.diagnostico_completo).expanduser()
+        if not ruta.is_dir():
+            print(f"SUJETO ILEGIBLE: {ruta} no es un directorio", file=sys.stderr)
+            return 3
+        if not args.salida_dir:
+            p.error("--diagnostico-completo exige --salida-dir")
+        try:
+            diag = diagnostico_completo(ruta, Path(args.salida_dir),
+                                        args.fecha, args.alcance)
+        except (ValueError, OSError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 3
+        print(f"DIAGNOSTICO COMPLETO {diag['salida']}")
+        print(f"  sujeto={diag['sujeto']} rc={diag['rc']} "
+              f"cliente={len(diag['cliente'])} "
+              f"sarif={diag['sarif']['resultados']} "
+              f"ci={diag['ci']['cadena']} digesto={diag['ci']['digesto'][:16]}")
+        return diag["rc"]
 
     if args.emitir_gate_ci:
         if args.sujeto or args.sujeto_unico or args.comparar_recibos \

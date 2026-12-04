@@ -9,8 +9,10 @@ Acto 15 (paquete B2B verificable y composición `recibo-dag/1` de una cartera
 multi-sujeto), el Acto 16 (paquete aislado por cliente, SARIF para CI y
 frontera axiomática declarada) y el Acto 17 (superficie de frontera `ΔG`,
 comparador de progresión entre fotos y ficha de superficie en el dictamen de
-cliente). Cada dictamen es la autoridad; este índice solo lo localiza y resume
-lo que ya está medido.
+cliente), el Acto 18 (trayectoria de commits, recibos autocontenidos `K5` y gate
+de CI) y el Acto 19 (calibración estructural de `D1`/`D2`/`D3`, leyes `K6` para
+los esquemas B2B y diagnóstico completo en una orden). Cada dictamen es la
+autoridad; este índice solo lo localiza y resume lo que ya está medido.
 
 Regla de la casa: aquí no hay veredictos nuevos. Si una fila de este índice
 discrepa con su dictamen, manda el dictamen.
@@ -591,6 +593,90 @@ política de `agent-browser` selló `66d9432a5a51d707` y la de
 **Cierre.** `empaquetar_auditoria_b2b.py --self-test` `RC 0` (`53/53`, con
 `17` canarios nuevos de trayectoria y gate), `auditar_conservacion_certificados.py
 --self-test` `RC 0` (`14/14`), `recibo_unificado_custodia.py --self-test`
+`RC 0` (`8/8`), `auditar_atestacion_lean.py --self-test` `RC 0` (`4/4`),
+`verify_all.py --self-test` `RC 0` (`24/24`, raíz `b4620fd68bff7e86`) y
+`custodia-audit --self-test` `RC 0` (`8/8`). `verify_all --handoff-check` sigue
+`RC 1` (`2/10`: espectral y monotile, con escrituras ajenas); no se repina.
+`__pycache__ = 0`, temporales borrados y `git status` limpio tras el commit.
+
+### Acto 19 · calibrar la deriva y extender las leyes
+
+El Acto 19 no añade superficie: corrige la que ya se medía. Un falso positivo no
+es un hallazgo, es ruido que enseña al cliente a ignorar el dictamen. Por eso
+primero se afinan las reglas de `D1`/`D2`/`D3` para que midan el bloque tal como
+se ejecuta, después se extienden las leyes de conservación a los tres esquemas
+B2B que todavía no tenían verificador, y al final se empaqueta todo el
+diagnóstico en una sola orden. Sigue sin red, sin reloj y sin allowlist por
+repositorio.
+
+**H19_1 · deriva estructural sin allowlist.** El falso positivo nacía de leer
+una referencia de nombre desnudo contra la raíz del sujeto cuando el bloque la
+ejecuta en otro directorio: `cd /tmp/auditor`, `cd capsula/`, o una copia con
+`cp` que deja el fichero donde el bloque lo espera. La regla nueva resuelve cada
+referencia contra el **cwd efectivo del bloque** (siguiendo los `cd` que el
+propio bloque escribe), reconoce como `GENERADO` los directorios que el bloque
+anuncia (`--salida-dir`, `--*-dir`, una opción con valor terminado en `/` como
+`--capsula capsula/`, `mkdir`) y, si un nombre base resuelve a **un único**
+fichero versionado, lo acepta como `INTERIOR`; con varias coincidencias sigue
+siendo `CONTEXTO`. Un `cd` absoluto solo cuenta como directorio efectivo si el
+bloque lo escribe como copia, `mkdir` o salida; si no, es ruta de ejemplo y el
+bloque se lee desde la raíz. `D1` críticos son `SIN_OBJETO`, `FUERA_DE_ARBOL`,
+`NO_MEDIDO` y `DINAMICO`; `CONTEXTO` y `GENERADO` no son críticos.
+
+| sujeto | commit | D1 decl. | interior | contexto | generado | sin objeto | críticos | dictamen | `RC` |
+|---|---|---:|---:|---:|---:|---:|---:|---|---:|
+| `protocol-core` | `0bdada1f` | 43 | 43 | 0 | 1 | 0 | 0 | `APTO` | 0 |
+| `agent-browser` | `6323df571ffd` | 14 | 14 | 0 | 0 | 0 | 0 | `APTO` | 0 |
+| `free-claude-code` | `e2fa4b66d944` | 12 | 12 | 0 | 0 | 0 | 0 | `APTO` | 0 |
+| `ace-step-ui` | `a1fdf91829ec` | 17 | 16 | 0 | 0 | 1 | 5 | `NO_APTO` | 1 |
+
+`protocol-core` pasa de `ΔG = 7` a `ΔG = 0` sobre `44` referencias (una de ellas
+generada por el propio bloque), y los dos sujetos limpios cierran `14/14` y
+`12/12`. `ace-step-ui` conserva el contraejemplo real: `setup.sh:70` ejecuta
+`npm run migrate` y `migrate` no existe en `server/package.json`; sus cinco
+críticos (`1` de `D1` y `4` de `D2`) siguen intactos y el dictamen sigue
+`NO_APTO` con `RC 1`. No hay lista blanca: la regla es la misma para los cuatro.
+
+**H19_2 · leyes sobre los esquemas B2B.** `K6` mide tres esquemas que compartían
+forma pero no tenían verificador: `recibo-red/1`, `b2b-layout-v1` y
+`recibo-maestro-corpus-v2`. Para cada uno se declara la aritmética exacta
+(`Fraction`, cero `float`) y el digesto canónico; `b2b-layout-v1` solo se mide
+si el documento declara `sha256` —las entradas `LAYOUT_*.json` comparten esquema
+pero no son recibos— y el maestro sella sobre JSON `indent=2`, `sort_keys=True`,
+`ensure_ascii=False` más `"\n"`, excluyendo el propio `sha256`.
+
+| sujeto | commit | esquema | leyes | conformes | divergentes | `RC` |
+|---|---|---|---:|---:|---:|---:|
+| `protocol-core` | `0bdada1f` | `recibo-red/1` | 23 | 23 | 0 | 0 |
+| `formalizacion-monotile` | `1a967fba` | `b2b-layout-v1` | 70 | 70 | 0 | 0 |
+| `sintesis-corpus-b2b` | `57033977` | `recibo-maestro-corpus-v2` | 25 | 25 | 0 | 0 |
+
+El canario muta **un solo dígito** del cuerpo sin re-sellar y exige que la ley
+caiga: `masa` `3 -> 4` en el recibo de red, `vertices` `168 -> 268` en el layout
+y `resumen.medidas` `37 -> 47` en el maestro. Cada mutación da `RC 1` con dos
+leyes divergentes (digesto y aritmética), una por esquema; el íntegro da `RC 0`.
+El `--self-test` de conservación cierra `22/22`.
+
+**H19_3 · `--diagnostico-completo`.** `--diagnostico-completo RUTA
+--salida-dir DIR` emite en una sola orden lo que antes exigía tres:
+`DIR/cliente/` (los cuatro ficheros autocontenidos), `DIR/diagnostico.sarif`
+(aristas `D1`/`D2`/`D3` para el CI) y `DIR/ci/` (workflow, política de frontera
+y cadena de auditoría). El paquete tiene `14` ficheros en total y no cita
+ninguna ruta absoluta del auditor ni del sujeto: el emisor recorre la salida y
+aborta con `RC 3` si encuentra `$HOME` o la ruta del sujeto.
+
+Corrida real: `protocol-core` emite `cliente=4`, `sarif=1`, `ci=9` (`14`
+ficheros) con `RC 0`; `sintesis-corpus-b2b` emite lo mismo con `sarif=0`;
+`formalizacion-monotile` cierra `sarif=0` y `RC 1` por su dictamen. Dos corridas
+sobre el mismo árbol dan `diff -r` vacío en `protocol-core` y
+`sintesis-corpus-b2b`; `formalizacion-monotile` difiere solo mientras un proceso
+ajeno reescribe su árbol y vuelve a ser idéntico cuando las escrituras paran.
+Cero apariciones de `/Users/marlene` en los `14` ficheros de las tres corridas.
+
+**Cierre.** `empaquetar_auditoria_b2b.py --self-test` `RC 0` (`63/63`, con los
+canarios nuevos de contexto, SARIF y diagnóstico: determinismo byte a byte,
+`cliente=4`, cero rutas y las tres salidas), `auditar_conservacion_certificados.py
+--self-test` `RC 0` (`22/22`), `recibo_unificado_custodia.py --self-test`
 `RC 0` (`8/8`), `auditar_atestacion_lean.py --self-test` `RC 0` (`4/4`),
 `verify_all.py --self-test` `RC 0` (`24/24`, raíz `b4620fd68bff7e86`) y
 `custodia-audit --self-test` `RC 0` (`8/8`). `verify_all --handoff-check` sigue

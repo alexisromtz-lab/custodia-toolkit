@@ -28,6 +28,7 @@ import ast
 import hashlib
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -134,39 +135,103 @@ def lineas_codigo(rel: str, texto: str) -> list[tuple[int, str]]:
 
 
 RE_SALIDA = re.compile(r"--(?:salida|out|output)-dir[= ]+([^\s\"'`]+)")
+# Un valor que termina en `/` declara un directorio de salida aunque la opción
+# no se llame `*-dir`: `--capsula capsula/` emite la carpeta que luego se recorre.
+RE_OPCION_DIR = re.compile(
+    r"--[A-Za-z0-9][A-Za-z0-9._-]*(?:\s*=\s*|\s+)([^\s\"'`;|&()]+/)")
+RE_CD = re.compile(r"(?:^|[;&|]\s*)cd\s+([^\s;&|()]+)")
+RE_CP = re.compile(r"(?:^|[;&|]\s*)cp\s+([^\n]+)")
+RE_MKDIR = re.compile(r"(?:^|[;&|]\s*)mkdir\s+([^\n]+)")
 
 
-def _generados_en_fences(rel: str, texto: str) -> dict[int, tuple[str, ...]]:
-    """Líneas de un README que caen bajo un directorio que el bloque genera.
+def _norma(rel: str) -> str:
+    limpio = posixpath.normpath(rel)
+    return "" if limpio == "." else limpio
 
-    Un transcript de shell documenta una orden y sus salidas: una ruta bajo
-    `--salida-dir DIR` anunciada en el mismo bloque es un artefacto que ese
-    comando escribe, no una afirmación de que esté versionado. Se registra como
-    `GENERADO` y no se cuenta como obligación, porque medirla como fantasma
-    sería juzgar al sujeto por no incluir el resultado de un comando que la
-    propia documentación invita a ejecutar.
+
+def _une(base: str, rel: str) -> str:
+    """Resuelve `rel` contra el directorio `base` en forma POSIX, sin red."""
+    if rel.startswith("/"):
+        return posixpath.normpath(rel)
+    return _norma(posixpath.join(base, rel))
+
+
+def _contexto_fences(rel: str, texto: str) -> dict[int, dict]:
+    """Directorio efectivo, directorios generados y copias por línea.
+
+    Una referencia relativa dentro de un bloque de documentación se resuelve
+    contra el directorio que el propio bloque establece con `cd`, no siempre
+    contra la raíz del repositorio. El mismo bloque puede copiar un fichero a
+    un directorio externo (`cp examples/x.py … /tmp/auditor/`) o generarlo con
+    una opción de salida (`--<opción> DIR/`). Sin este contexto, un nombre que
+    el bloque copió o generó se lee como fantasma y se convierte en frontera
+    ficticia. La regla es sintáctica: no conoce repositorios ni rutas
+    concretas.
     """
-    if not PurePosixPath(rel).name.lower().startswith("readme"):
-        return {}
-    salida: dict[int, tuple[str, ...]] = {}
-    dentro, marca, dirs = False, "", []
+    es_readme = PurePosixPath(rel).name.lower().startswith("readme")
+    salida: dict[int, dict] = {}
+    cwd = ""
+    generados: list[str] = []
+    copias: dict[str, str] = {}
+    escritos: list[str] = []
+    dentro, marca = not es_readme, ""
     for i, linea in enumerate(texto.splitlines(), 1):
         limpia = linea.strip()
-        if limpia.startswith("```") or limpia.startswith("~~~"):
+        if es_readme and (limpia.startswith("```") or limpia.startswith("~~~")):
             m = limpia[:3]
             if not dentro:
-                dentro, marca, dirs = True, m, []
+                dentro, marca = True, m
+                cwd, generados, copias, escritos = "", [], {}, []
             elif m == marca:
                 dentro = False
             continue
         if not dentro:
             continue
         for m in RE_SALIDA.finditer(linea):
-            d = m.group(1).strip().strip("'\"").rstrip("/")
-            if d and d not in dirs:
-                dirs.append(d)
-        if dirs:
-            salida[i] = tuple(dirs)
+            d = _une(cwd, m.group(1).strip().strip("'\"").rstrip("/"))
+            if d and d not in generados:
+                generados.append(d)
+                escritos.append(d)
+        for m in RE_OPCION_DIR.finditer(linea):
+            d = _une(cwd, m.group(1).strip().strip("'\"").rstrip("/"))
+            if d and d not in generados:
+                generados.append(d)
+                escritos.append(d)
+        for m in RE_MKDIR.finditer(linea):
+            for destino in m.group(1).split():
+                destino = destino.strip("'\"")
+                if not destino or destino.startswith("-") or "*" in destino:
+                    continue
+                escritos.append(_une(cwd, destino.rstrip("/")))
+        for m in RE_CP.finditer(linea):
+            tokens = [t for t in m.group(1).split() if t and t != "\\"]
+            if len(tokens) < 2:
+                continue
+            escritos.append(_une(cwd, tokens[-1].strip("'\"").rstrip("/")))
+            for origen in tokens[:-1]:
+                origen = origen.strip("'\"")
+                if not origen or "*" in origen or origen.startswith("-"):
+                    continue
+                resuelto = _une(cwd, origen)
+                if not resuelto.startswith("/"):
+                    copias.setdefault(PurePosixPath(origen).name, resuelto)
+        for m in RE_CD.finditer(linea):
+            destino = m.group(1).strip().strip("'\"")
+            if destino.startswith("/"):
+                # Un `cd` absoluto solo es un directorio efectivo si el propio
+                # bloque lo escribe (copia, mkdir o salida). Si no, es la ruta
+                # de ejemplo de la documentación y el bloque se lee desde la
+                # raíz del sujeto; así una ruta ficticia no fabrica frontera.
+                escrito = any(destino == e or destino.startswith(e + "/")
+                              for e in escritos if e.startswith("/"))
+                cwd = _une(cwd, destino) if escrito else ""
+            elif destino == ".." and cwd:
+                cwd = _norma(posixpath.dirname(cwd))
+            else:
+                cwd = _une(cwd, destino)
+        if generados or copias or cwd:
+            salida[i] = {"cwd": cwd, "generados": tuple(generados),
+                         "copias": dict(copias)}
     return salida
 
 
@@ -234,8 +299,9 @@ def d1_scripts(raiz: Path, tracked: list[str]) -> dict:
             texto = leer(raiz, rel)
         except OSError:
             continue
-        generados = _generados_en_fences(rel, texto)
+        contexto = _contexto_fences(rel, texto)
         for numero, linea in lineas_codigo(rel, texto):
+            ctx = contexto.get(numero, {"cwd": "", "generados": (), "copias": {}})
             for tipo, patron in (("npm", RE_NPM), ("py", RE_PY),
                                  ("sh", RE_SH), ("dotsh", RE_DOTSH)):
                 for m in patron.finditer(linea):
@@ -246,9 +312,16 @@ def d1_scripts(raiz: Path, tracked: list[str]) -> dict:
                     if clave in vistos:
                         continue
                     vistos.add(clave)
+                    limpio = (objetivo[2:] if objetivo.startswith("./")
+                              else objetivo)
+                    resuelto = _une(ctx["cwd"], limpio)
                     refs.append({"origen": f"{rel}:{numero}", "tipo": tipo,
                                  "objetivo": objetivo,
-                                 "generado": _bajo_dir_generado(objetivo, generados.get(numero, ()))})
+                                 "generado": _bajo_dir_generado(
+                                     resuelto, ctx["generados"]),
+                                 "cwd": ctx["cwd"],
+                                 "generados": ctx["generados"],
+                                 "copias": ctx["copias"]})
             for nombre in consolas:
                 if re.search(r"(?<![\w./-])" + re.escape(nombre)
                              + r"(?![\w./-])", linea):
@@ -289,21 +362,42 @@ def d1_scripts(raiz: Path, tracked: list[str]) -> dict:
                     sin_objeto += 1
         else:
             limpio = objetivo[2:] if objetivo.startswith("./") else objetivo
+            cwd = ref.get("cwd") or ""
+            resuelto = _une(cwd, limpio)
             if limpio.startswith("/"):
                 estado, nota = "FUERA_DE_ARBOL", "ruta absoluta"
                 fuera += 1
-            elif limpio in existentes and (raiz / limpio).is_file():
-                estado, nota = "INTERIOR", limpio
+            elif cwd.startswith("/") or resuelto.startswith("/"):
+                # El bloque ejecuta fuera del árbol: solo lo sostiene una copia
+                # declarada en el mismo bloque desde una ruta versionada.
+                origen = (ref.get("copias") or {}).get(
+                    PurePosixPath(limpio).name)
+                if (origen and origen in existentes
+                        and (raiz / origen).is_file()):
+                    estado, nota = "INTERIOR", "copiado de " + origen
+                    interior += 1
+                else:
+                    estado, nota = ("CONTEXTO",
+                                    "el bloque ejecuta fuera del árbol")
+                    contexto += 1
+            elif resuelto in existentes and (raiz / resuelto).is_file():
+                estado, nota = "INTERIOR", resuelto
                 interior += 1
             elif ref.get("generado"):
                 estado = "GENERADO"
-                nota = "el bloque lo escribe en --salida-dir"
+                nota = "el bloque lo escribe en un directorio de salida"
                 generado += 1
             else:
                 nombre = PurePosixPath(limpio).name
-                if nombre in por_nombre:
+                rutas = por_nombre.get(nombre, [])
+                if len(rutas) == 1:
+                    # Un nombre sin directorio que resuelve a un único fichero
+                    # versionado no es ambiguo: el bloque lo abrevia.
+                    estado, nota = "INTERIOR", "nombre único en " + rutas[0]
+                    interior += 1
+                elif rutas:
                     estado = "CONTEXTO"
-                    nota = "mismo nombre en " + ", ".join(sorted(por_nombre[nombre])[:3])
+                    nota = "mismo nombre en " + ", ".join(sorted(rutas)[:3])
                     contexto += 1
                 else:
                     estado, nota = "SIN_OBJETO", "ninguna ruta versionada con ese nombre"
