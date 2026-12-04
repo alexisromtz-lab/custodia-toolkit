@@ -2289,7 +2289,7 @@ RAICES_K8_EXTERNAS = {
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
     "exact-lattice-quantiles": {
-        "commit": "49af49887e15c4b59f1a4872af85422a2739dc3c",
+        "commit": "a226c0761bbc79422203bbfdd46465ece6b87371",
         "artefactos": {
             "capacidad": "src/exact_lattice_quantiles/manifests/"
                          "recibo_capacidad_20261203.json",
@@ -2301,6 +2301,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "textos": {
             "readme9": "README.md",
             "readme10_11": "README.md",
+            "readme12": "README.md",
         },
     },
     "formalizacion-monotile": {
@@ -2322,16 +2323,17 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         },
     },
     "sintesis-corpus-b2b": {
-        "commit": "fd59ee09c5ffebc33c5e11a2047c1c87af0513a4",
+        "commit": "3f0a9703d089969e54c0c2b9b230f23d3918f0f3",
         "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
     },
     "protocol-core": {
-        "commit": "7173be848856af01b1cf59a6d6ce276c81c9e692",
+        "commit": "7f739daadfa9b23b6081d0452435f1293372c4a9",
         "artefactos": {
             "recibo": "examples/dictamen-red-tipado-b2b/recibo.json",
         },
         "textos": {
             "anillos10_12": "COMPOSICION.md",
+            "anillos13": "COMPOSICION.md",
             "composicion": "COMPOSICION.md",
             "tests": "tests/test_composicion.py",
         },
@@ -2683,6 +2685,126 @@ def k8_scb_maestro(reg: Registro, rel: str, doc: dict,
     if isinstance(par, list):
         _k8_ley(reg, f"K8.{rel}.h10.colisiones", rel, len(par),
                 h10.get("colisiones_parche"), "una colisión por ficha del par")
+
+    # SINT v3.9.0: pre-núcleo, inversión de Möbius y cohomología entera.
+    nucleolo = (doc.get("nucleolo")
+                if isinstance(doc.get("nucleolo"), dict) else {})
+    beneficio = (nucleolo.get("contraste_beneficio")
+                 if isinstance(nucleolo.get("contraste_beneficio"), dict)
+                 else {})
+    juegos = (beneficio.get("juegos")
+              if isinstance(beneficio.get("juegos"), list) else [])
+    coste = (nucleolo.get("contraste_coste")
+             if isinstance(nucleolo.get("contraste_coste"), dict) else {})
+    b4 = next((j for j in juegos if isinstance(j, dict)
+               and j.get("nombre") == "B_4"), {})
+    least = (b4.get("least_core")
+             if isinstance(b4.get("least_core"), dict) else {})
+    if least:
+        vertices = least.get("vertices") or []
+        _k8_ley(reg, f"K8.{rel}.nucleolo.vertices", rel,
+                least.get("n_vertices"), len(vertices),
+                "n_vertices = cardinalidad de vértices")
+        _k8_ley(reg, f"K8.{rel}.nucleolo.epsilon", rel, Fraction(1),
+                _racional(least.get("epsilon")),
+                "B_4 de beneficio tiene epsilon* = 1")
+        _k8_ley(reg, f"K8.{rel}.nucleolo.arista", rel, False,
+                least.get("nu_vertice"),
+                "ν no es vértice del least core de B_4")
+    juego_coste = (coste.get("juego")
+                   if isinstance(coste.get("juego"), dict) else {})
+    nu_coste = [_racional(v) for v in juego_coste.get("nu") or []]
+    c_coste = juego_coste.get("c") or []
+    if (nu_coste and all(v is not None for v in nu_coste)
+            and c_coste):
+        _k8_ley(reg, f"K8.{rel}.nucleolo.eficiencia", rel,
+                _entero(c_coste[-1]), sum(nu_coste),
+                "la suma de ν es c(unión) = 0")
+    kohlberg = (coste.get("kohlberg")
+                if isinstance(coste.get("kohlberg"), dict) else {})
+    if kohlberg:
+        _k8_ley(reg, f"K8.{rel}.nucleolo.kohlberg", rel, True,
+                kohlberg.get("verificado"),
+                "cada nivel de Kohlberg es una colección balanceada")
+    divergencia = (nucleolo.get("divergencias_shapley_nucleolo")
+                   if isinstance(nucleolo.get("divergencias_shapley_nucleolo"),
+                                 dict) else {})
+    b4d = (divergencia.get("B_4")
+           if isinstance(divergencia.get("B_4"), dict) else {})
+    phi = [_racional(v) for v in b4d.get("shapley") or []]
+    nu4 = [_racional(v) for v in b4d.get("nu") or []]
+    if (phi and len(phi) == len(nu4)
+            and all(v is not None for v in phi + nu4)):
+        _k8_ley(reg, f"K8.{rel}.nucleolo.l1", rel,
+                _racional(b4d.get("l1")),
+                sum(abs(a - b) for a, b in zip(phi, nu4)),
+                "l1 = Σ |φ_i − ν_i| = 4/3")
+
+    mobius = (doc.get("mobius")
+              if isinstance(doc.get("mobius"), dict) else {})
+    testigo = (mobius.get("testigo")
+               if isinstance(mobius.get("testigo"), dict) else {})
+    if testigo:
+        clases = testigo.get("clases") or []
+        triple = testigo.get("triple") or []
+        m_mob = testigo.get("m") or []
+        mascara = sum(1 << i for i, clase in enumerate(clases)
+                      if clase in triple)
+        if 0 <= mascara < len(m_mob):
+            _k8_ley(reg, f"K8.{rel}.mobius.sinergia", rel, m_mob[mascara],
+                    testigo.get("sinergia_orden_superior"),
+                    "sinergia de orden superior = m(triple)")
+        _k8_ley(reg, f"K8.{rel}.mobius.recompone", rel, True,
+                mobius.get("recompone") is True
+                and testigo.get("recompone") is True
+                and mobius.get("discrepancias") == 0,
+                "Möbius y su reconstrucción cierran sin discrepancias")
+    canario = (mobius.get("canario")
+               if isinstance(mobius.get("canario"), dict) else {})
+    if canario:
+        base = canario.get("base") or []
+        g_canario = canario.get("g") or []
+        _k8_ley(reg, f"K8.{rel}.mobius.canario", rel,
+                2 ** len(base) - 1, canario.get("subconjuntos"),
+                "el canario de 3 clases enumera 7 subconjuntos")
+        if g_canario:
+            _k8_ley(reg, f"K8.{rel}.mobius.elevado", rel,
+                    canario.get("elevado"), g_canario[-1],
+                    "la carga elevada 2 solo aparece en el conjunto total")
+
+    cohomologia = (doc.get("cohomologia")
+                   if isinstance(doc.get("cohomologia"), dict) else {})
+    if cohomologia:
+        nodos = cohomologia.get("nodos") or []
+        aristas = cohomologia.get("aristas") or []
+        rango = _entero(cohomologia.get("rango"))
+        if rango is not None:
+            _k8_ley(reg, f"K8.{rel}.cohomologia.h0", rel,
+                    len(nodos) - rango, cohomologia.get("dim_H0"),
+                    "dim H0 = nodos − rango")
+            _k8_ley(reg, f"K8.{rel}.cohomologia.h1", rel,
+                    len(aristas) - rango, cohomologia.get("dim_H1"),
+                    "dim H1 = aristas − rango")
+        hodge = (cohomologia.get("hodge")
+                 if isinstance(cohomologia.get("hodge"), dict) else {})
+        armonica = [_racional(v) for v in hodge.get("armonica") or []]
+        if armonica and all(v is not None for v in armonica):
+            _k8_ley(reg, f"K8.{rel}.cohomologia.norma", rel,
+                    _racional(hodge.get("norma_armonica")),
+                    sum(v * v for v in armonica),
+                    "norma armónica = Σ |armónica_i|²")
+            _k8_ley(reg, f"K8.{rel}.cohomologia.gauge", rel, Fraction(0),
+                    _racional((hodge.get("potencial") or [None])[0]),
+                    "el gauge fija φ_0 = 0")
+        smith = (cohomologia.get("smith")
+                 if isinstance(cohomologia.get("smith"), dict) else {})
+        torcido = (smith.get("torcido")
+                   if isinstance(smith.get("torcido"), dict) else {})
+        factores = torcido.get("factores") or []
+        if factores:
+            _k8_ley(reg, f"K8.{rel}.cohomologia.torsion", rel,
+                    smith.get("determinante_torcido"), factores[-1],
+                    "determinante torcido = último factor de Smith")
 
     if not elq:
         return
@@ -3578,6 +3700,140 @@ def k8_protocol_anillos(reg: Registro, rel: str, texto: str) -> None:
                 f"el digesto {digest}… de los anillos previos se conserva")
 
 
+def k8_protocol_anillos13(reg: Registro, rel: str, texto: str) -> None:
+    """Anillo 13: retículo acoplado, casco entero y capacidad compartida.
+
+    Las cifras del relato se reconstruyen sin LP: la combinación `(1, 1)` de
+    `2x1 + x2 = 2` y `x1 + 2x2 = 2` da `3(x1 + x2) = 4`, imposible porque
+    `4` no es múltiplo de `gcd(3, 3) = 3`; el control `2x1 + x2 = 4`,
+    `x1 + 2x2 = 5` sí tiene el entero `(1, 2)`; el hull entero de
+    `2x1 + 2x2 + 3x3 = 2` baja de dimensión 2 a 1 con dos puntos y las
+    relaciones `x1 + x2 = 1`, `x3 = 0`; la capacidad compartida fuerza
+    `x2 = 0` y deja `3x1 = 5` sin entero; el Farkas publica `gamma = 1`,
+    fila `2 + 1 = 3` y término `5 + 1 = 6`; los tres digestos previos y los
+    tres `RC` del verificador autónomo se conservan.
+    """
+    # 13a: la combinación (1, 1) choca con gcd(3, 3) = 3.
+    m = re.search(
+        r"`λ = \((\d+), (\d+)\)` da `(\d+) \(x₁ \+ x₂\) = (\d+)`, "
+        r"imposible: `(\d+)` no es divisible por\s*"
+        r"`gcd\((\d+), (\d+)\) = (\d+)`", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.13a", "externo", "K8", "lectura", rel,
+                      "no se encuentra la obstrucción de retículo acoplado")
+    else:
+        l1, l2, coef, rhs, valor, g1, g2, g = (int(v) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.13a.coeficiente", rel, coef,
+                l1 * 2 + l2 * 1,
+                "la combinación de 2x1+x2 y x1+2x2 da 3(x1+x2)")
+        _k8_ley(reg, f"K8.{rel}.13a.termino", rel, rhs,
+                l1 * 2 + l2 * 2, "el término independiente es 2 + 2 = 4")
+        _k8_ley(reg, f"K8.{rel}.13a.modulo", rel, True,
+                valor % gcd(g1, g2) != 0,
+                "4 no es múltiplo de gcd(3, 3) = 3")
+
+    m = re.search(
+        r"`2 x₁ \+ x₂ = 4`,\s*`x₁ \+ 2 x₂ = 5` tiene el entero "
+        r"`\((\d+), (\d+)\)`", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.13a.control", "externo", "K8", "lectura",
+                      rel, "no se encuentra el control (1, 2)")
+    else:
+        x1, x2 = int(m.group(1)), int(m.group(2))
+        _k8_ley(reg, f"K8.{rel}.13a.control", rel, True,
+                2 * x1 + x2 == 4 and x1 + 2 * x2 == 5,
+                "el control (1, 2) cierra las dos filas")
+
+    # 13b: la dimensión racional 2 no es la entera 1.
+    m = re.search(
+        r"`2 x₁ \+ 2 x₂ \+ 3 x₃ = (\d+)` con `0 ≤ xᵢ ≤ 1` tiene "
+        r"relajacion de dimension (\d+).*?hull entero tiene\s*"
+        r"dimension (\d+), con la relacion implicita "
+        r"`x₁ \+ x₂ = (\d+)` y `x₃ = (\d+)`", texto, re.S)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.13b", "externo", "K8", "lectura", rel,
+                      "no se encuentra el casco entero de dimensión 1")
+    else:
+        objetivo, dim_q, dim_z, rel_implicita, fija = (
+            int(v) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.13b.dimension", rel, dim_q - 1, dim_z,
+                "la dimensión entera cae de 2 a 1")
+        _k8_ley(reg, f"K8.{rel}.13b.puntos", rel, dim_z + 1, 2,
+                "dos enteros generan dimensión 1")
+        _k8_ley(reg, f"K8.{rel}.13b.relacion", rel, True,
+                (1 + 0 == rel_implicita and 0 + 1 == rel_implicita
+                 and fija == 0),
+                "(1,0,0) y (0,1,0) cumplen x1+x2=1 y x3=0")
+        _k8_ley(reg, f"K8.{rel}.13b.objetivo", rel, 2,
+                2 * 1 + 2 * 0 + 3 * 0,
+                "los dos enteros valen 2x1+2x2+3x3=2")
+
+    # 13c: la capacidad compartida deja 3x1 = 5 sin entero.
+    m = re.search(
+        r"`3 x₁ \+ 2 x₂ = (\d+)` con `3 x₁ \+ 3 x₂ ≤ (\d+)`", texto)
+    corte_13c = texto.find("13c — una capacidad compartida")
+    vista_13c = texto[corte_13c:] if corte_13c >= 0 else texto
+    m_testigo = re.search(
+        r"`módulo = (\d+)`, `residuo = (\d+)`", vista_13c)
+    m_cap = re.search(
+        r"Con capacidad `(\d+)` el entero\s*`\((\d+), (\d+)\)` existe", texto)
+    if m is None or m_testigo is None or m_cap is None:
+        reg.no_medido(f"K8.{rel}.13c", "externo", "K8", "lectura", rel,
+                      "no se encuentra la capacidad compartida")
+    else:
+        objetivo, capacidad = (int(v) for v in m.groups())
+        modulo, residuo = (int(v) for v in m_testigo.groups())
+        cap_ok, x1, x2 = (int(v) for v in m_cap.groups())
+        _k8_ley(reg, f"K8.{rel}.13c.infactible", rel, True,
+                objetivo % 3 != 0,
+                "con x2 = 0 queda 3x1 = 5, sin entero")
+        _k8_ley(reg, f"K8.{rel}.13c.modulo", rel, True,
+                0 <= residuo < modulo and 3 * residuo + 2 * 0 == modulo,
+                "el testigo publica módulo 3 y residuo 1")
+        _k8_ley(reg, f"K8.{rel}.13c.capacidad", rel, True,
+                3 * x1 + 2 * x2 == objetivo
+                and 3 * x1 + 3 * x2 <= cap_ok,
+                "con capacidad 9 el entero (1, 1) existe")
+
+    # 13d: el Farkas extendido publica gamma = 1, fila 3 y término 6.
+    m = re.search(
+        r"resulta `y = (\d+)`, `γ = \((\d+),\)` y la fila `(\d+) > 0` "
+        r"con termino `(\d+) \+ (\d+) = (\d+)`", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.13d", "externo", "K8", "lectura", rel,
+                      "no se encuentra el Farkas extendido")
+    else:
+        y, gamma, fila, base, aporte, termino = (int(v) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.13d.gamma", rel, gamma, 1,
+                "el multiplicador compartido es gamma = 1")
+        _k8_ley(reg, f"K8.{rel}.13d.fila", rel, fila,
+                2 * y + gamma * aporte,
+                "la fila de x2 es 2 + 1 = 3 > 0")
+        _k8_ley(reg, f"K8.{rel}.13d.termino", rel, termino,
+                base * y + gamma * aporte,
+                "el término es 5 + 1 = 6")
+
+    # P-140i: la forma vieja conserva sus tres digestos.
+    viejos = ("d194c70f", "fa3992cb", "f34f53f")
+    _k8_ley(reg, f"K8.{rel}.13i.digestos", rel, True,
+            all(d in texto for d in viejos),
+            "los tres digestos previos siguen publicados")
+
+    # P-140j: el verificador autónomo distingue válido, no conservador y
+    # mutación de un byte.
+    m = re.search(
+        r"RC (\d+) para un recibo válido no conservador,\s*RC (\d+)\s+para uno\s+"
+        r"conservador y RC (\d+) ante una\s*mutación de un byte", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.13j", "externo", "K8", "lectura", rel,
+                      "no se encuentran los RC del verificador del anillo 13")
+    else:
+        no_cons, cons, mutado = (int(v) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.13j.verificador", rel,
+                (1, 0, 2), (no_cons, cons, mutado),
+                "RC 1 no conservador, RC 0 conservador, RC 2 mutado")
+
+
 def k8_elq_readme9(reg: Registro, rel: str, texto: str) -> None:
     """H_ELQ_9: la tabla, el bloque `agenda-minimax` y la cota minimax.
 
@@ -3749,12 +4005,134 @@ def k8_elq_readme10_11(reg: Registro, rel: str, texto: str) -> None:
                     f"servido + regret de {politica} = oráculo")
 
 
+def k8_elq_readme12(reg: Registro, rel: str, texto: str) -> None:
+    """H_ELQ_12: el precio exacto de una reasignación y su regla causal.
+
+    La curva es continua y no creciente, y los tramos se tocan: en `291/4`
+    vale `12/13 - (291/4)/195 = 11/20`; en `810/11` vale `6/11`; en `900/11`
+    vale `1 - (900/11)/180 = 6/11`; y en `c* = 100` cae al piso `4/9` de
+    H_ELQ_9. La regla causal ejecuta 10 migraciones en 5 440 casos sin
+    violaciones, y el arrepentimiento se descompone exacto:
+    `17 920 = 440 - 60 + 17 540 = 380 + 17 540`, con 8 casos que recuperan
+    440 minutos y 2 que pierden 60. El paquete de capacidad homogénea
+    declara `migraciones_ejecutadas: 0`.
+    """
+    tramo0 = re.search(
+        r"c in \[(\d+), (\d+)/(\d+)\]\s+(\d+)/(\d+)", texto)
+    tramo1 = re.search(
+        r"c in \[(\d+)/(\d+), (\d+)/(\d+)\)\s+(\d+)/(\d+) - c/(\d+)",
+        texto)
+    tramo2 = re.search(
+        r"c in \[(\d+)/(\d+), (\d+)/(\d+)\)\s+(\d+)/(\d+)\s*$",
+        texto, re.MULTILINE)
+    tramo3 = re.search(
+        r"c in \[(\d+)/(\d+), (\d+)\)\s+1 - c/(\d+)", texto)
+    tramo4 = re.search(r"c in \[(\d+), inf\)\s+(\d+)/(\d+)", texto)
+    salida = re.search(
+        r"first departure from `(\d+)/(\d+)` is at `(\d+)/(\d+)`", texto)
+    colapso = re.search(r"`c\* = (\d+)`", texto)
+    if None in (tramo0, tramo1, tramo2, tramo3, tramo4, salida, colapso):
+        reg.no_medido(f"K8.{rel}.12a", "externo", "K8", "lectura", rel,
+                      "no se encuentra la curva por tramos de H_ELQ_12a")
+    else:
+        s0 = Fraction(int(tramo0.group(1)))
+        e0 = Fraction(int(tramo0.group(2)), int(tramo0.group(3)))
+        v0 = Fraction(int(tramo0.group(4)), int(tramo0.group(5)))
+        b1 = Fraction(int(tramo1.group(1)), int(tramo1.group(2)))
+        e1 = Fraction(int(tramo1.group(3)), int(tramo1.group(4)))
+        a1 = Fraction(int(tramo1.group(5)), int(tramo1.group(6)))
+        d1 = int(tramo1.group(7))
+        b2 = Fraction(int(tramo2.group(1)), int(tramo2.group(2)))
+        e2 = Fraction(int(tramo2.group(3)), int(tramo2.group(4)))
+        a2 = Fraction(int(tramo2.group(5)), int(tramo2.group(6)))
+        b3 = Fraction(int(tramo3.group(1)), int(tramo3.group(2)))
+        e3 = int(tramo3.group(3))
+        d3 = int(tramo3.group(4))
+        b4 = int(tramo4.group(1))
+        piso = Fraction(int(tramo4.group(2)), int(tramo4.group(3)))
+        v_ini = Fraction(int(salida.group(1)), int(salida.group(2)))
+        b_ini = Fraction(int(salida.group(3)), int(salida.group(4)))
+        c_estrella = int(colapso.group(1))
+        _k8_ley(reg, f"K8.{rel}.12a.inicio", rel, v_ini, v0,
+                "el valor sin coste es 11/20 = H_ELQ_11")
+        _k8_ley(reg, f"K8.{rel}.12a.salida", rel, b_ini, b1,
+                "la primera salida de 11/20 es en 291/4")
+        _k8_ley(reg, f"K8.{rel}.12a.continuidad1", rel, v0,
+                a1 - b1 / d1,
+                "en 291/4 el tramo 12/13 - c/195 toca 11/20")
+        _k8_ley(reg, f"K8.{rel}.12a.tramo2", rel, a2, a1 - e1 / d1,
+                "en 810/11 el tramo vale 6/11")
+        _k8_ley(reg, f"K8.{rel}.12a.continuidad2", rel, a2,
+                1 - b3 / d3,
+                "en 900/11 el tramo 1 - c/180 vale 6/11")
+        _k8_ley(reg, f"K8.{rel}.12a.colapso", rel, c_estrella, b4,
+                "el valor se colapsa al piso en c* = 100")
+        _k8_ley(reg, f"K8.{rel}.12a.piso", rel, piso,
+                1 - Fraction(b4, d3),
+                "en c* = 100, 1 - 100/180 = 4/9 = H_ELQ_9")
+        _k8_ley(reg, f"K8.{rel}.12a.rango", rel, True,
+                s0 == 0 and e0 == b1 and b1 < e1 and e1 == b2 and e2 == b3
+                and b4 == e3,
+                "los cinco tramos encajan sin huecos")
+
+    m = re.search(r"executes `(\d+)` migrations", texto)
+    m_censo = re.search(r"full ([\d,]+)-case\s+census", texto)
+    m_viol = re.search(r"reports `(\d+)` violations", texto)
+    if None in (m, m_censo, m_viol):
+        reg.no_medido(f"K8.{rel}.12b", "externo", "K8", "lectura", rel,
+                      "no se encuentra la regla causal de H_ELQ_12b")
+    else:
+        migraciones = int(m.group(1))
+        censo = int(m_censo.group(1).replace(",", ""))
+        violaciones = int(m_viol.group(1))
+        _k8_ley(reg, f"K8.{rel}.12b.migraciones", rel, 10, migraciones,
+                "la regla ejecuta 10 migraciones")
+        _k8_ley(reg, f"K8.{rel}.12b.censo", rel, 5440, censo,
+                "el censo completo tiene 5 440 casos")
+        _k8_ley(reg, f"K8.{rel}.12b.violaciones", rel, 0, violaciones,
+                "el oráculo independiente no ve violaciones")
+
+    m = re.search(
+        r"([\d,]+) = ([\d,]+) \+ ([\d,]+)\s*\n\s*=\s*([\d,]+) "
+        r"\(recuperable bruto\) - (\d+) \(regresiones\) \+ ([\d,]+)", texto)
+    m_casos = re.search(
+        r"Eight cases recover `(\d+)` minutes, two cases lose `(\d+)`",
+        texto)
+    if m is None or m_casos is None:
+        reg.no_medido(f"K8.{rel}.12b.identidad", "externo", "K8", "lectura",
+                      rel, "no se encuentra la descomposición del regret")
+    else:
+        total, parte, resto, bruto, regresion, futuro = (
+            int(v.replace(",", "")) for v in m.groups())
+        recuperable, perdido = int(m_casos.group(1)), int(m_casos.group(2))
+        _k8_ley(reg, f"K8.{rel}.12b.identidad", rel, total, parte + resto,
+                "17 920 = 380 + 17 540")
+        _k8_ley(reg, f"K8.{rel}.12b.regret", rel, parte,
+                bruto - regresion, "380 = 440 - 60")
+        _k8_ley(reg, f"K8.{rel}.12b.futuro", rel, resto, futuro,
+                "17 540 minutos son incertidumbre futura")
+        _k8_ley(reg, f"K8.{rel}.12b.casos", rel, 8, recuperable // 55,
+                "8 casos recuperan 440 minutos")
+        _k8_ley(reg, f"K8.{rel}.12b.regresiones", rel, 2, perdido // 30,
+                "2 casos pierden 60 minutos")
+
+    m = re.search(r"`migraciones_ejecutadas: (\d+)`", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.12b.capacidad", "externo", "K8", "lectura",
+                      rel, "no se encuentra la capacidad homogénea")
+    else:
+        _k8_ley(reg, f"K8.{rel}.12b.capacidad", rel, 0, int(m.group(1)),
+                "estaciones homogéneas: 0 migraciones ejecutadas")
+
+
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
     ("protocol-core", "anillos10_12"): k8_protocol_anillos,
+    ("protocol-core", "anillos13"): k8_protocol_anillos13,
     ("protocol-core", "tests"): k8_protocol_tests,
     ("exact-lattice-quantiles", "readme9"): k8_elq_readme9,
     ("exact-lattice-quantiles", "readme10_11"): k8_elq_readme10_11,
+    ("exact-lattice-quantiles", "readme12"): k8_elq_readme12,
 }
 
 

@@ -583,6 +583,64 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
                 f"{tv['vector_superior'][i]['valor']['texto']} | "
                 f"{tv['vector_inferior'][i]['valor']['texto']} | "
                 f"{fila['valor']['texto']} |")
+    mt = ak.get("metricas_nucleo") or {}
+    if mt:
+        vol = mt.get("volumen") or {}
+        cb = mt.get("centro_cuerpo") or {}
+        wb = mt.get("weber") or {}
+        asim = mt.get("asimetria_nucleolo") or {}
+        carta = mt.get("carta") or []
+        texto_carta = ("∅" if not carta else
+                       "(" + ", ".join(str(i) for i in carta) + ")")
+        lineas += [
+            "",
+            "### Métricas del cuerpo",
+            "",
+            "Geometría afín exacta sobre los vértices. El baricentro es la media",
+            "aritmética; el centro del cuerpo, el centroide por triangulación en",
+            "la dimensión afín `d ≤ 3`. El volumen se publica en la carta",
+            "canónica y su cuadrado euclídeo es siempre racional; la raíz solo",
+            "se escribe cuando es racional.",
+            "",
+            f"- método: `{mt.get('metodo')}` · dimensión afín: "
+            f"{mt.get('dimension_afin')} · carta: `{texto_carta}`",
+            f"- ancho total ℓ1: {mt['ancho_total']['texto']} · "
+            f"amplitud máxima: {mt['amplitud_maxima']['texto']}",
+            "",
+            "| clase | baricentro | centro | amplitud |",
+            "| --- | ---: | ---: | ---: |",
+        ]
+        centro_val = cb.get("valores") or [None] * len(mt["anchos"])
+        for i, fila in enumerate(mt["baricentro_vertices"]):
+            c = centro_val[i]["valor"]["texto"] if (
+                cb.get("aplica") and centro_val[i]) else "—"
+            lineas.append(
+                f"| `{fila['clase']}` | {fila['valor']['texto']} | {c} | "
+                f"{mt['anchos'][i]['amplitud']['texto']} |")
+        if not cb.get("aplica"):
+            lineas.append(f"- centro del cuerpo: no aplica "
+                          f"({cb.get('motivo')})")
+        if vol.get("aplica"):
+            raiz = vol.get("valor_euclideo")
+            lineas += [
+                f"- volumen en carta: {vol['valor_carta']['texto']} · "
+                f"cuadrado euclídeo: {vol['cuadrado_euclideo']['texto']} · "
+                f"volumen euclídeo: "
+                f"{raiz['texto'] if raiz else 'irracional (no se publica)'}",
+            ]
+        else:
+            lineas.append(f"- volumen: no aplica ({vol.get('motivo')})")
+        lineas += [
+            f"- asimetría ℓ1 al nucleolo: baricentro "
+            f"{asim['baricentro_l1']['texto']} · centro "
+            f"{(asim.get('centro_l1') or {}).get('texto', '—')} · "
+            f"relativa {((asim.get('relativa_baricentro') or {}).get('texto', '—'))}",
+            f"- Weber: {wb.get('marginales')} marginales · "
+            f"ν dentro: {'sí' if wb.get('nucleolo_en_weber') else 'no'} · "
+            f"vértices dentro: {wb.get('vertices_en_weber')}/"
+            f"{wb.get('vertices')}",
+            "",
+        ]
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -1329,6 +1387,12 @@ def _self_test() -> int:
                       == (cliente2 / n).read_bytes() for n in FICHEROS_CLIENTE)
         casos.append(("cliente_determinista", iguales,
                       "byte a byte" if iguales else "difiere"))
+        plantilla_cli = Path(__file__).with_name(
+            "plantilla_verificar_recibo_cliente.py").read_bytes()
+        propia = (cliente / "verificar_recibo_autonomo.py").read_bytes()
+        casos.append(("cliente_plantilla_identica", propia == plantilla_cli,
+                      "plantilla byte a byte" if propia == plantilla_cli
+                      else "difiere de la plantilla"))
         texto = b"\n".join((cliente / n).read_bytes()
                            for n in FICHEROS_CLIENTE)
         ajenos = (str(raiz).encode(), b"sujeto-no_apto",
@@ -1418,6 +1482,39 @@ def _self_test() -> int:
         casos.append(("cliente_k_epsilon",
                       _resellar(doc_e, raiz / "cliente-k-epsilon") == 3,
                       "epsilon* incoherente -> rc 3"))
+        # --- H26_2 · métricas afines del least core, un dígito por canario ---
+        doc_b = _copy.deepcopy(res_k["rec"])
+        fila = doc_b["acoplamiento_k"]["metricas_nucleo"][
+            "baricentro_vertices"][0]["valor"]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_baricentro",
+                      _resellar(doc_b, raiz / "cliente-k-baricentro") == 3,
+                      "baricentro incoherente -> rc 3"))
+        doc_c = _copy.deepcopy(res_k["rec"])
+        fila = doc_c["acoplamiento_k"]["metricas_nucleo"][
+            "centro_cuerpo"]["valores"][0]["valor"]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_centro",
+                      _resellar(doc_c, raiz / "cliente-k-centro") == 3,
+                      "centro del cuerpo incoherente -> rc 3"))
+        doc_v = _copy.deepcopy(res_k["rec"])
+        fila = doc_v["acoplamiento_k"]["metricas_nucleo"][
+            "volumen"]["valor_carta"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_volumen",
+                      _resellar(doc_v, raiz / "cliente-k-volumen") == 3,
+                      "volumen incoherente -> rc 3"))
+        doc_a = _copy.deepcopy(res_k["rec"])
+        fila = doc_a["acoplamiento_k"]["metricas_nucleo"][
+            "asimetria_nucleolo"]["baricentro_l1"]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_asimetria",
+                      _resellar(doc_a, raiz / "cliente-k-asimetria") == 3,
+                      "asimetría incoherente -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

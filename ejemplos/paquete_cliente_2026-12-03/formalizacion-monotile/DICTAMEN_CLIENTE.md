@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `334f41f61887f5ed` |
-| `A` | atestación Lean | sí | 0 | 0 | 0 | `32015a59c66fbefd` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `a4c5c72ec6f57f01` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `33a4439c18c01393` |
+| `A` | atestación Lean | sí | 0 | 0 | 0 | `1f820d60e9705cb3` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `0f0b61cf2878447d` |
 
 - materia medida: 59
 - identidad entre aristas: cierra
@@ -201,6 +201,28 @@ caso se publican `M`, `m` y `λ`, sin afirmar coincidencia con ν.
 | `documentacion` | 0/1 | 35/1 | 35/4 |
 | `nucleo` | 0/1 | 35/1 | 35/4 |
 | `pruebas` | 0/1 | 35/1 | 35/4 |
+
+### Métricas del cuerpo
+
+Geometría afín exacta sobre los vértices. El baricentro es la media
+aritmética; el centro del cuerpo, el centroide por triangulación en
+la dimensión afín `d ≤ 3`. El volumen se publica en la carta
+canónica y su cuadrado euclídeo es siempre racional; la raíz solo
+se escribe cuando es racional.
+
+- método: `geometria-afin-v1` · dimensión afín: 2 · carta: `(0, 1)`
+- ancho total ℓ1: 70/1 · amplitud máxima: 35/1
+
+| clase | baricentro | centro | amplitud |
+| --- | ---: | ---: | ---: |
+| `cli_ejemplos` | -35/2 | -35/2 | 35/1 |
+| `documentacion` | 11/2 | 11/2 | 11/1 |
+| `nucleo` | 12/1 | 12/1 | 24/1 |
+| `pruebas` | 0/1 | 0/1 | 0/1 |
+- volumen en carta: 264/1 · cuadrado euclídeo: 209088/1 · volumen euclídeo: irracional (no se publica)
+- asimetría ℓ1 al nucleolo: baricentro 0/1 · centro 0/1 · relativa 0/1
+- Weber: 24 marginales · ν dentro: sí · vértices dentro: 4/4
+
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;
 κ = 0 indica que las dos partes se sostienen por separado. El término

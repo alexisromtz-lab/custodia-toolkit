@@ -1210,6 +1210,101 @@ no_aplica=0`, `RC 0`; `59` nuevas = `22` de Anillos 10–12, `22` de
 por escrituras ajenas); es **bloqueo externo**, no se repina. `__pycache__` y
 `*.pyc`: cero.
 
+### Acto 26 · métricas afines del least core, Weber y `K8` Anillo 13
+
+**H26_1 · del politopo a sus medidas.** El Acto 25 enumeraba vértices; un
+conjunto de puntos no dice dónde está su centro, cuánto volumen ocupa ni cuánto
+se aparta del nucleolo. El Acto 26 añade `_bloque_metricas` al kernel exacto:
+
+- **baricentro** = media aritmética de los vértices;
+- **centro del cuerpo** por triangulación en la dimensión afín `d ≤ 3`, con un
+  punto interior racional (`ν` cuando cae dentro) como ápice;
+- **volumen** en carta canónica: se olvida la última clase y se toma la primera
+  `d`-tupla de coordenadas inyectiva sobre el hull; `cuadrado_euclideo` es el
+  determinante de Gram del hull en el hiperplano, siempre racional;
+- **asimetría** = distancia `ℓ1` del baricentro (y del centro) al nucleolo,
+  más su versión relativa al ancho total;
+- **Weber** = casco convexo de los `k!` vectores marginales, medido y no
+  postulado: se comprueba si `ν` y cada vértice caen dentro.
+
+El barrido determinista de `120` juegos cierra con `0` fallos:
+`dims = {0: 40, 1: 30, 2: 50}`, `asim > 0` en `11`, `vol > 0` en `80`,
+`vol_rac = 81`, `ν ∈ Weber` en `120/120` y `300` vértices dentro del casco. El
+caso mínimo de cuatro clases mide `d = 1`, `vol = 1/1` y `ν ∈ Weber`; y el de
+tres clases con `ε* = 1` conserva sus dos vértices, cuatro intervalos y `τ`
+definido. El self-test del kernel sube a `35/35`.
+
+**H26_2 · propagación a los tres paquetes.** `metricas_nucleo` viaja dentro de
+`acoplamiento_k` y la plantilla autónoma replica `_nk_geometria_afin`,
+`_nk_metricas` y `_nk_en_envoltura`: recalcula vértices, centro, volumen,
+asimetría y Weber desde `delta_g_subconjuntos` y compara el bloque completo.
+Los tres paquetes se regeneraron en sus commits fijados, conservan cuatro
+ficheros, verifican con `shasum -a 256 -c` y no tienen rutas absolutas:
+
+| cliente | `d` | vértices | baricentro = centro (cli, doc, núcleo, pruebas) | vol. carta | cuad. Gram | asim. `ℓ1` | Weber | digesto | veredicto | `RC` |
+|---|---:|---:|---|---:|---:|---:|---|---|---|---:|
+| `agent-browser` | 0 | 1 | `0, 0, 0, 0` | `0` | `0` | `0` | `1/1` | `85aaf598a1ef9c4a` | `APTO` | 0 |
+| `formalizacion-monotile` | 2 | 4 | `−35/2, 11/2, 12, 0` | `264` | `209 088` | `0` | `4/4` | `d315e33e43199c90` | `APTO_CON_FRONTERA` | 0 |
+| `ace-step-ui` | 1 | 2 | `0, 2, 4, 0` | `4` | `32` | `0` | `2/2` | `ce6e423117fc0655` | `NO_APTO` | 1 |
+
+En `agent-browser` el cuerpo es un punto (`d = 0`, volumen `0`); en
+`ace-step-ui` es un segmento de volumen `4` y cuadrado de Gram `32`; en
+`formalizacion-monotile` es un cuadrilátero de volumen `264` y cuadrado
+`209 088`, cuya raíz no es racional y por eso se publica el cuadrado exacto.
+En los tres, `ν` coincide con el baricentro y la asimetría es `0`; el barrido
+demuestra que la métrica no es trivial: `11` de `120` juegos tienen asimetría
+positiva.
+
+**H26_3 · `K8` Anillo 13, `H_ELQ_12` y maestro `v3.9.0`.** Los pines suben a
+`protocol-core 7f739daa`, `exact-lattice-quantiles a226c076` y
+`sintesis-corpus-b2b 3f0a9703`; se añaden dos textos,
+`COMPOSICION.md` (Anillo 13) y el `README.md` de ELQ (`H_ELQ_12`). Las `48`
+leyes nuevas atan:
+
+- **Anillo 13** (`16`): `2x₁ + x₂ = 2` y `x₁ + 2x₂ = 2` dan
+  `3(x₁ + x₂) = 4`, imposible porque `4` no es múltiplo de `gcd(3,3) = 3`,
+  con control entero `(1,2)` para `2x₁ + x₂ = 4`, `x₁ + 2x₂ = 5`; el hull
+  entero de `2x₁ + 2x₂ + 3x₃ = 2` cae de dimensión `2` a `1` con dos puntos y
+  relaciones `x₁ + x₂ = 1`, `x₃ = 0`; la capacidad compartida deja `3x₁ = 5`
+  sin entero, publica módulo `3` y residuo `1`, y con capacidad `9` el entero
+  `(1,1)` existe; el Farkas extendido publica `y = 1`, `γ = (1,)`, fila
+  `2 + 1 = 3 > 0` y término `5 + 1 = 6`; los digestos `d194c70f`, `fa3992cb`
+  y `f34f53f` siguen intactos; y el verificador autónomo da `RC 1`, `RC 0` y
+  `RC 2` para válido-no-conservador, conservador y mutación de un byte.
+- **`H_ELQ_12`** (`17`): la curva por tramos `11/20` en `[0, 291/4]`,
+  `12/13 − c/195` en `[291/4, 810/11)`, `6/11` en `[810/11, 900/11)`,
+  `1 − c/180` en `[900/11, 100)` y `4/9` en `[100, ∞)`; continuidad en
+  `291/4` (`12/13 − (291/4)/195 = 11/20`), en `900/11`
+  (`1 − (900/11)/180 = 6/11`) y colapso en `c* = 100`; la regla causal
+  ejecuta `10` migraciones sobre un censo de `5 440` casos con `0`
+  violaciones; el arrepentimiento se descompone exacto
+  `17 920 = 380 + 17 540 = 440 − 60 + 17 540`, con `8` casos que recuperan
+  `440` minutos y `2` que pierden `60`; y el paquete de capacidad homogénea
+  declara `migraciones_ejecutadas: 0`.
+- **Maestro `v3.9.0`** (`15`): `nucleolo` (`B_4` con `ε* = 1/1`, `2` vértices
+  y `ν` fuera de ellos; `B_5` de coste con `ε* = 0/1` y `Σν = c(N) = 0`;
+  Kohlberg verificado; divergencia `ℓ1` `4/3`), `mobius` (sinergia de orden
+  superior `2`, `κ_total = −2`, `15` subconjuntos y reconstrucción sin
+  discrepancias) y `cohomología` (`5` nodos, `5` aristas, rango `4`,
+  `dim H₀ = 1`, `dim H₁ = 1`, norma armónica
+  `8 445 091 729 936/67 691 577 540 125`, gauge `φ₀ = 0` y torsión de Smith
+  `2`).
+
+Corrida real: `K8 · leyes=249 conformes=249 divergentes=0 no_medidas=0
+no_aplica=0`, `RC 0`; `48` nuevas = `16` de Anillo 13, `17` de `H_ELQ_12` y
+`15` del maestro. Canario externo: `17/17` mutantes caen con `RC 1`, el limpio
+queda en `RC 0` y ninguna ley `NO_APLICA`.
+
+**H26_4 · cierre.** Batería: `verify_all --self-test` `24/24`,
+`custodia-audit --self-test` `8/8`, `empaquetar --self-test` `88/88`,
+`recibo_unificado --self-test` `35/35`, `auditar_conservacion --self-test`
+`68/68` y `--externos` `249/249`. Los tres verificadores de paquete dan
+`RC 0`, `RC 0` y `RC 1`, con sus tres digestos. `verify_all --handoff-check`
+sigue `RC 1` (`2/10`: `investigacion-espectral-fibracion` declarado
+`5e038ff92c6e/0` / actual `10ea7aee46a8/0`, y `formalizacion-monotile`
+declarado `beb9e3a7808c/0` / actual `030702a963dc/7`); es **bloqueo externo**,
+no se repina. `__pycache__` y `*.pyc`: cero.
+
 ## Lo que este índice no dice
 
 - No re-mide los sujetos: los conteos son los de cada dictamen, con su fecha y
@@ -1297,3 +1392,16 @@ por escrituras ajenas); es **bloqueo externo**, no se repina. `__pycache__` y
   estar definido cuando `λ ∉ [0,1]`; el barrido lo mide (`92/120` definidos),
   no lo demuestra. Los vértices se calculan sobre `c(S) = ΔG(S)`, igual que el
   Acto 24: describen la geometría de esa tabla, no la del sistema real.
+- El Acto 26 mide la geometría del least core, no la bondad del reparto: el
+  baricentro y el centro son convenciones afines, y la triangulación solo es
+  exacta para dimensión afín `d ≤ 3` (en cotas mayores se publica `aplica:
+  false`, no una aproximación). El volumen en carta olvida la última clase y
+  depende de la carta elegida; el `cuadrado_euclideo` es invariante, pero su
+  raíz puede no ser racional, y entonces no se inventa un `float`. La
+  asimetría `ℓ1 = 0` dice que `ν` coincide con el baricentro en esa tabla, no
+  que el reparto sea justo. `ν ∈ Weber` se comprueba por envoltura convexa de
+  los `k!` marginales, no demuestra que el juego sea convexo ni que el núcleo
+  no esté vacío. Las leyes `K8` del Anillo 13 y de `H_ELQ_12` leen la
+  aritmética que declaran los textos: verifican que no se contradicen, no que
+  la LP externa se ejecute ni que la curva minimax sea óptima. El censo de
+  `5 440` casos es el que declara el README de ELQ, no uno re-ejecutado aquí.

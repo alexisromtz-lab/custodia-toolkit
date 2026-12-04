@@ -1198,6 +1198,447 @@ def valor_tau(deltas: dict[tuple[str, ...], int],
     }
 
 
+
+# --------------------------------------------------------------------------
+# H26_1 · métricas afines del least core: baricentro, centro, volumen, asimetría
+# --------------------------------------------------------------------------
+
+CRITERIO_METRICAS = (
+    "geometria afin del least core sobre los vertices exactos: baricentro = "
+    "media de vertices; centro del cuerpo por triangulacion en la dimension "
+    "afin d<=3; volumen en carta canonica (se olvida la ultima clase y se toma "
+    "la primera d-tupla de coordenadas inyectiva sobre el hull); "
+    "cuadrado_euclideo = determinante de Gram del hull en el hiperplano, "
+    "siempre racional; asimetria = distancia l1 al nucleolo; Weber = casco "
+    "convexo de los k! vectores marginales, medido y no postulado")
+
+
+def _de_racional(valor: dict) -> Fraction:
+    """Vuelve al `Fraction` desde su forma JSON `{num, den, texto}`."""
+    return Fraction(valor["num"], valor["den"])
+
+
+def _det_exacto(matriz: list) -> Fraction:
+    """Determinante por eliminación de Gauss sobre `Fraction`, sin `float`."""
+    n = len(matriz)
+    A = [list(fila) for fila in matriz]
+    signo = Fraction(1)
+    for c in range(n):
+        pivote = next((i for i in range(c, n) if A[i][c] != 0), None)
+        if pivote is None:
+            return Fraction(0)
+        if pivote != c:
+            A[c], A[pivote] = A[pivote], A[c]
+            signo = -signo
+        valor = A[c][c]
+        signo *= valor
+        for i in range(c + 1, n):
+            factor = A[i][c] / valor
+            if factor:
+                for j in range(c, n):
+                    A[i][j] -= factor * A[c][j]
+    return signo
+
+
+def _rango_afin(puntos: list) -> int:
+    """Dimensión afín de un conjunto de puntos racionales."""
+    if not puntos:
+        return 0
+    base = puntos[0]
+    filas = [[p[i] - base[i] for i in range(len(base))] for p in puntos[1:]]
+    if not filas:
+        return 0
+    m, ancho = len(filas), len(filas[0])
+    rango = 0
+    for c in range(ancho):
+        pivote = next((i for i in range(rango, m) if filas[i][c] != 0), None)
+        if pivote is None:
+            continue
+        filas[rango], filas[pivote] = filas[pivote], filas[rango]
+        valor = filas[rango][c]
+        filas[rango] = [v / valor for v in filas[rango]]
+        for i in range(m):
+            if i != rango and filas[i][c] != 0:
+                factor = filas[i][c]
+                filas[i] = [filas[i][j] - factor * filas[rango][j]
+                            for j in range(ancho)]
+        rango += 1
+        if rango == m:
+            break
+    return rango
+
+
+def _base_afin(puntos: list):
+    """Devuelve `(p0, [b_1..b_d])` con `d` la dimensión afín del hull."""
+    p0 = puntos[0]
+    base = []
+    for p in puntos[1:]:
+        v = tuple(p[i] - p0[i] for i in range(len(p0)))
+        if _rango_afin([(Fraction(0),) * len(p0)] + base + [v]) == len(base) + 1:
+            base.append(v)
+        if len(base) == len(p0):
+            break
+    return p0, base
+
+
+def _resolver_racional(matriz: list, terminos: list) -> list:
+    """Resuelve un sistema cuadrado no singular con aritmética exacta."""
+    n = len(matriz)
+    A = [list(matriz[i]) + [terminos[i]] for i in range(n)]
+    for c in range(n):
+        pivote = next(i for i in range(c, n) if A[i][c] != 0)
+        A[c], A[pivote] = A[pivote], A[c]
+        valor = A[c][c]
+        A[c] = [x / valor for x in A[c]]
+        for i in range(n):
+            if i != c and A[i][c] != 0:
+                factor = A[i][c]
+                A[i] = [A[i][j] - factor * A[c][j] for j in range(n + 1)]
+    return [A[i][n] for i in range(n)]
+
+
+def _coords_carta(puntos: list, p0, base: list, carta) -> list:
+    """Coordenadas `z` en la base afín, resueltas sobre las filas `carta`."""
+    d = len(base)
+    if d == 0:
+        return [() for _ in puntos]
+    M = [[base[j][i] for j in range(d)] for i in carta]
+    return [tuple(_resolver_racional(M, [p[i] - p0[i] for i in carta]))
+            for p in puntos]
+
+
+def _hull_plano(puntos: list) -> list:
+    """Envolvente convexa 2D por monotonía de cadenas (Graham-Andrew)."""
+    puntos = sorted(set(puntos))
+    if len(puntos) <= 1:
+        return puntos
+
+    def cruz(o, a, b):
+        return (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0])
+
+    bajo = []
+    for p in puntos:
+        while len(bajo) >= 2 and cruz(bajo[-2], bajo[-1], p) <= 0:
+            bajo.pop()
+        bajo.append(p)
+    alto = []
+    for p in reversed(puntos):
+        while len(alto) >= 2 and cruz(alto[-2], alto[-1], p) <= 0:
+            alto.pop()
+        alto.append(p)
+    return bajo[:-1] + alto[:-1]
+
+
+def _geo_1d(puntos: list):
+    valores = sorted(p[0] for p in puntos)
+    return valores[-1] - valores[0], ((valores[0] + valores[-1]) / 2,)
+
+
+def _geo_2d(puntos: list):
+    """Área y centroide de un polígono convexo ordenado (fórmula de Green)."""
+    poly = _hull_plano(puntos)
+    n = len(poly)
+    if n < 3:
+        if n == 2:
+            a, b = poly
+            return Fraction(0), ((a[0]+b[0])/2, (a[1]+b[1])/2)
+        return Fraction(0), poly[0]
+    doble = cx = cy = Fraction(0)
+    for i in range(n):
+        x0, y0 = poly[i]
+        x1, y1 = poly[(i+1) % n]
+        cruz = x0*y1 - x1*y0
+        doble += cruz
+        cx += (x0 + x1) * cruz
+        cy += (y0 + y1) * cruz
+    if doble == 0:
+        return Fraction(0), poly[0]
+    return abs(doble)/2, (cx/(3*doble), cy/(3*doble))
+
+
+def _sub3(a, b):
+    return [a[i]-b[i] for i in range(len(a))]
+
+
+def _cruz3(a, b):
+    return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]
+
+
+def _punto3(a, b):
+    return sum((a[i]*b[i] for i in range(len(a))), Fraction(0))
+
+
+def _geo_3d(puntos: list):
+    """Volumen y centroide de un politopo 3D por triangulación de facetas."""
+    puntos = [list(p) for p in puntos]
+    n = len(puntos)
+    if n < 4:
+        return Fraction(0), tuple(
+            sum(p[q] for p in puntos)/n for q in range(3))
+    planos = {}
+    for i, j, k in __import__("itertools").combinations(range(n), 3):
+        normal = _cruz3(_sub3(puntos[j], puntos[i]), _sub3(puntos[k], puntos[i]))
+        if all(x == 0 for x in normal):
+            continue
+        signos = [_punto3(normal, _sub3(p, puntos[i])) for p in puntos]
+        if not (all(s >= 0 for s in signos) or all(s <= 0 for s in signos)):
+            continue
+        m = max(range(3), key=lambda q: abs(normal[q]))
+        escala = normal[m]
+        normal = [x/escala for x in normal]
+        distancia = _punto3(normal, puntos[i])
+        planos[(normal[0], normal[1], normal[2], distancia)] = (normal,
+                                                               distancia)
+    centro = [sum(p[q] for p in puntos)/n for q in range(3)]
+    total = Fraction(0)
+    acumulado = [Fraction(0), Fraction(0), Fraction(0)]
+    for normal, distancia in planos.values():
+        en_plano = [p for p in puntos if _punto3(normal, p) == distancia]
+        if len(en_plano) < 3:
+            continue
+        eje = max(range(3), key=lambda q: abs(normal[q]))
+        otros = [q for q in range(3) if q != eje]
+        planos2 = [(p[otros[0]], p[otros[1]]) for p in en_plano]
+        mapa = {(p[otros[0]], p[otros[1]]): p for p in en_plano}
+        poli = [mapa[q] for q in _hull_plano(planos2) if q in mapa]
+        for t in range(1, len(poli)-1):
+            a = _sub3(poli[t], centro)
+            b = _sub3(poli[t+1], centro)
+            c = _sub3(poli[0], centro)
+            det = (a[0]*(b[1]*c[2]-b[2]*c[1])
+                   - a[1]*(b[0]*c[2]-b[2]*c[0])
+                   + a[2]*(b[0]*c[1]-b[1]*c[0]))
+            volumen = abs(det)/6
+            if volumen == 0:
+                continue
+            baricentro = [(poli[0][q]+poli[t][q]+poli[t+1][q]+centro[q])/4
+                          for q in range(3)]
+            total += volumen
+            for q in range(3):
+                acumulado[q] += volumen*baricentro[q]
+    if total == 0:
+        return Fraction(0), tuple(centro)
+    return total, tuple(x/total for x in acumulado)
+
+
+def _raiz_racional(valor: Fraction):
+    """Raíz cuadrada exacta de un `Fraction`, o `None` si es irracional."""
+    if valor < 0:
+        return None
+    from math import isqrt
+    num, den = valor.numerator, valor.denominator
+    a, b = isqrt(num), isqrt(den)
+    if a*a == num and b*b == den:
+        return Fraction(a, b)
+    return None
+
+
+def _geometria_afin(vertices: list, total: int) -> dict:
+    """Baricentro, centro, carta, volumen y anchos del cuerpo convexo.
+
+    Los vértices viven en el hiperplano `x(N)=total` de dimensión `k−1`. La
+    carta canónica olvida la última clase y, si la dimensión afín `d` es menor,
+    proyecta sobre la primera `d`-tupla de coordenadas inyectiva en el hull.
+    El volumen publicado en la carta es racional; el cuadrado del volumen
+    euclídeo en el hiperplano también lo es, aunque su raíz puede no serlo.
+    """
+    k = len(vertices[0])
+    proyectados = [tuple(v[:k-1]) for v in vertices]
+    d = _rango_afin(proyectados)
+    p0, base = _base_afin(proyectados)
+    baricentro = [sum(v[i] for v in vertices)/len(vertices) for i in range(k)]
+    anchos = [max(v[i] for v in vertices) - min(v[i] for v in vertices)
+              for i in range(k)]
+    salida = {"dimension": d, "baricentro": baricentro, "anchos": anchos,
+              "carta": [], "vol_carta": Fraction(0),
+              "cuad": Fraction(0), "centro": None, "motivo": None}
+    if d > 3:
+        salida["motivo"] = "dimension afin mayor que 3"
+        return salida
+    carta = None
+    if d > 0:
+        for candidata in __import__("itertools").combinations(range(k-1), d):
+            M = [[base[j][i] for j in range(d)] for i in candidata]
+            if _det_exacto(M) != 0:
+                carta = candidata
+                break
+    salida["carta"] = list(carta) if carta is not None else []
+    z = (_coords_carta(proyectados, p0, base, carta)
+         if carta is not None else [() for _ in proyectados])
+    if d == 0:
+        vol_z, cen_z = Fraction(0), ()
+        det_carta = Fraction(1)
+    elif d == 1:
+        vol_z, cen_z = _geo_1d(z)
+        det_carta = abs(_det_exacto([[base[0][i]] for i in carta]))
+    elif d == 2:
+        vol_z, cen_z = _geo_2d(z)
+        det_carta = abs(_det_exacto([[base[j][i] for j in range(2)]
+                                     for i in carta]))
+    else:
+        vol_z, cen_z = _geo_3d(z)
+        det_carta = abs(_det_exacto([[base[j][i] for j in range(3)]
+                                     for i in carta]))
+    cen_y = list(p0) if d == 0 else [
+        p0[q] + sum(base[j][q]*cen_z[j] for j in range(d))
+        for q in range(k-1)]
+    centro = tuple(cen_y) + (total - sum(cen_y, Fraction(0)),)
+    if d == 0:
+        cuad = Fraction(0)
+    else:
+        gram = [[sum(base[i][t]*base[j][t] for t in range(k-1))
+                 for j in range(d)] for i in range(d)]
+        u = [sum(base[j]) for j in range(d)]
+        gram_h = [[gram[i][j] + u[i]*u[j] for j in range(d)] for i in range(d)]
+        cuad = _det_exacto(gram_h) * vol_z * vol_z
+    salida.update({"vol_carta": det_carta*vol_z, "cuad": cuad,
+                   "centro": centro})
+    return salida
+
+
+def _marginales_weber(g, clases: tuple[str, ...]) -> list:
+    """Los `k!` vectores marginales del juego de coste, en orden canónico."""
+    from itertools import permutations
+    salida = []
+    for orden in permutations(clases):
+        valores, acumulado = {}, []
+        for c in orden:
+            valores[c] = (g(tuple(sorted(acumulado + [c])))
+                          - g(tuple(sorted(acumulado))))
+            acumulado.append(c)
+        salida.append([valores[c] for c in clases])
+    return salida
+
+
+def _en_envoltura(puntos: list, objetivo: list) -> bool:
+    """Pertenencia exacta al casco convexo por factibilidad de un LP (fase I).
+
+    Se resuelve `Σ λ_p p = v`, `Σ λ_p = 1`, `λ >= 0` con el método símplex y
+    la regla de Bland: entra el primer índice con coste reducido negativo y
+    sale el de menor índice entre los empates de razón mínima. No hay `float`.
+    """
+    n = len(objetivo)
+    N = len(puntos)
+    m = n + 1
+    A = [[Fraction(p[i]) for p in puntos] for i in range(n)]
+    A.append([Fraction(1)]*N)
+    b = [Fraction(x) for x in objetivo] + [Fraction(1)]
+    for i in range(m):
+        if b[i] < 0:
+            b[i] = -b[i]
+            A[i] = [-x for x in A[i]]
+    columnas = N + m
+    tabla = [A[i] + [Fraction(1) if j == i else Fraction(0)
+                     for j in range(m)] + [b[i]] for i in range(m)]
+    coste = [Fraction(0)]*N + [Fraction(1)]*m
+    base = [N+i for i in range(m)]
+
+    def reducido(j):
+        s = coste[j]
+        for i in range(m):
+            s -= coste[base[i]]*tabla[i][j]
+        return s
+
+    while True:
+        entra = next((j for j in range(columnas) if reducido(j) < 0), None)
+        if entra is None:
+            break
+        sale, mejor = None, None
+        for i in range(m):
+            if tabla[i][entra] > 0:
+                razon = tabla[i][-1]/tabla[i][entra]
+                if (mejor is None or razon < mejor
+                        or (razon == mejor and base[i] < base[sale])):
+                    mejor, sale = razon, i
+        if sale is None:
+            return False
+        pivote = tabla[sale][entra]
+        tabla[sale] = [x/pivote for x in tabla[sale]]
+        for i in range(m):
+            if i != sale and tabla[i][entra] != 0:
+                factor = tabla[i][entra]
+                tabla[i] = [tabla[i][j]-factor*tabla[sale][j]
+                            for j in range(columnas+1)]
+        base[sale] = entra
+    return sum((coste[base[i]]*tabla[i][-1] for i in range(m)),
+               Fraction(0)) == 0
+
+
+def _bloque_metricas(eps: Fraction, vertices: list, clases: tuple[str, ...],
+                     x_nu: list, delta_union: int,
+                     deltas: dict[tuple[str, ...], int]) -> dict:
+    """Bloque JSON con la geometría afín del least core y Weber medido."""
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    geo = _geometria_afin(vertices, delta_union)
+    d = geo["dimension"]
+    anchos = geo["anchos"]
+    ancho_total = sum(anchos, Fraction(0))
+    baricentro = geo["baricentro"]
+    centro = geo["centro"]
+    asim_bar = sum((abs(baricentro[i]-x_nu[i]) for i in range(k)),
+                   Fraction(0))
+    asim_cen = (None if centro is None
+                else sum((abs(centro[i]-x_nu[i]) for i in range(k)),
+                         Fraction(0)))
+    marginales = _marginales_weber(_g(deltas), clases)
+    aplica = d <= 3
+    vol_eucl = _raiz_racional(geo["cuad"]) if aplica else None
+    if not aplica:
+        motivo = "dimension afin mayor que 3: sin triangulacion exacta"
+    elif d == 0:
+        motivo = None
+    elif vol_eucl is None:
+        motivo = ("la raiz del determinante de Gram no es racional; "
+                  "se publica el cuadrado exacto")
+    else:
+        motivo = None
+    return {
+        "metodo": "geometria-afin-v1",
+        "criterio": CRITERIO_METRICAS,
+        "clases": list(clases),
+        "epsilon_least_core": _racional(eps),
+        "vertices": len(vertices),
+        "dimension_afin": d,
+        "carta": list(geo["carta"]),
+        "baricentro_vertices": [{"clase": c, "valor": _racional(baricentro[i])}
+                                for i, c in enumerate(clases)],
+        "centro_cuerpo": {
+            "aplica": aplica,
+            "valores": ([{"clase": c, "valor": _racional(centro[i])}
+                         for i, c in enumerate(clases)] if aplica else None),
+            "motivo": None if aplica else "dimension afin mayor que 3",
+        },
+        "anchos": [{"clase": c, "amplitud": _racional(anchos[i])}
+                   for i, c in enumerate(clases)],
+        "ancho_total": _racional(ancho_total),
+        "amplitud_maxima": _racional(max(anchos)),
+        "volumen": {
+            "aplica": aplica,
+            "dimension": d,
+            "carta": list(geo["carta"]),
+            "valor_carta": _racional(geo["vol_carta"]) if aplica else None,
+            "cuadrado_euclideo": _racional(geo["cuad"]) if aplica else None,
+            "valor_euclideo": (_racional(vol_eucl)
+                               if vol_eucl is not None else None),
+            "motivo": motivo,
+        },
+        "asimetria_nucleolo": {
+            "baricentro_l1": _racional(asim_bar),
+            "centro_l1": _racional(asim_cen) if asim_cen is not None else None,
+            "relativa_baricentro": (_racional(asim_bar/ancho_total)
+                                    if ancho_total != 0 else None),
+        },
+        "weber": {
+            "marginales": len(marginales),
+            "nucleolo_en_weber": _en_envoltura(marginales, x_nu),
+            "vertices_en_weber": sum(1 for v in vertices
+                                     if _en_envoltura(marginales, v)),
+            "vertices": len(vertices),
+        },
+    }
+
+
 def _medir_parte(raiz: Path, clases: tuple[str, ...], clasificador) -> tuple[int, int]:
     """Materializa las clases pedidas y devuelve `(ficheros, ΔG)`."""
     import shutil
@@ -1299,6 +1740,9 @@ def acoplamiento_k(raiz: Path, union: dict,
         bloque["intervalos_nucleo"] = _bloque_intervalos(
             verts25, clases, x_nu)
         bloque["valor_tau"] = valor_tau(deltas, clases)
+        # H26_1 · la geometría afín y Weber viajan con el recibo.
+        bloque["metricas_nucleo"] = _bloque_metricas(
+            eps25, verts25, clases, x_nu, delta_union, deltas)
     return bloque
 
 
@@ -2185,6 +2629,13 @@ def _self_test() -> int:
         max_vertices25 = 0
         multivertice25 = 0
         tau_definido25 = 0
+        dims26 = {}
+        asim26 = 0
+        weber_nu26 = 0
+        weber_v26 = 0
+        vol26 = 0
+        vol_rac26 = 0
+        fallos26 = []
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -2257,6 +2708,41 @@ def _self_test() -> int:
                     fallos25.append((familia, "tau_eficiente", tau25["lambda"]))
                 if tau25["definido"]:
                     tau_definido25 += 1
+                # H26_1 · métricas afines exactas y pertenencia medida a
+                # Weber sobre los mismos 120 juegos.
+                met26 = _bloque_metricas(eps25, verts25, clases24, x24,
+                                         g24(clases24), juego)
+                d26 = met26["dimension_afin"]
+                dims26[d26] = dims26.get(d26, 0) + 1
+                bar26 = [_de_racional(f["valor"])
+                         for f in met26["baricentro_vertices"]]
+                if sum(bar26, Fraction(0)) != g24(clases24):
+                    fallos26.append((familia, "baricentro_ineficiente"))
+                if not _en_envoltura(verts25, bar26):
+                    fallos26.append((familia, "baricentro_fuera"))
+                vol26b = met26["volumen"]
+                if vol26b["aplica"]:
+                    centro26 = [_de_racional(f["valor"]) for f in
+                                met26["centro_cuerpo"]["valores"]]
+                    if sum(centro26, Fraction(0)) != g24(clases24):
+                        fallos26.append((familia, "centro_ineficiente"))
+                    if not _en_envoltura(verts25, centro26):
+                        fallos26.append((familia, "centro_fuera"))
+                    if vol26b["valor_carta"]["num"] < 0:
+                        fallos26.append((familia, "volumen_negativo"))
+                    if vol26b["valor_carta"]["num"] > 0:
+                        vol26 += 1
+                    if vol26b["valor_euclideo"] is not None:
+                        vol_rac26 += 1
+                else:
+                    fallos26.append((familia, "dimension_sin_bloque"))
+                if met26["asimetria_nucleolo"]["baricentro_l1"]["num"] > 0:
+                    asim26 += 1
+                if met26["weber"]["nucleolo_en_weber"]:
+                    weber_nu26 += 1
+                weber_v26 += met26["weber"]["vertices_en_weber"]
+                if met26["weber"]["marginales"] != 24:
+                    fallos26.append((familia, "marginales"))
         casos.append(("nucleolo_barrido", not fallos24,
                       f"juegos=120 fallos={len(fallos24)} "
                       f"rondas_max={rondas24}", None))
@@ -2265,6 +2751,11 @@ def _self_test() -> int:
                       f"vertices_max={max_vertices25} "
                       f"multivertice={multivertice25} "
                       f"tau_definido={tau_definido25}", None))
+        casos.append(("metricas_barrido", not fallos26,
+                      f"juegos=120 fallos={len(fallos26)} dims={dims26} "
+                      f"asim>0={asim26} vol>0={vol26} "
+                      f"vol_rac={vol_rac26} "
+                      f"weber_nu={weber_nu26} weber_v={weber_v26}", None))
 
         # H25_1 · barrido simetrico: c(S) solo depende de |S|. Cuando τ esta
         # definido y el nucleo no es vacio (ε* <= 0), τ debe coincidir con ν.
@@ -2328,6 +2819,25 @@ def _self_test() -> int:
                       f"vertices={nv.get('numero')} "
                       f"intervalos={len(iv.get('intervalos') or [])} "
                       f"tau_def={tv.get('definido')}", None))
+        mk = kk.get("metricas_nucleo") or {}
+        cb = mk.get("centro_cuerpo") or {}
+        ok_met_k = (mk.get("metodo") == "geometria-afin-v1"
+                    and mk.get("dimension_afin") is not None
+                    and len(mk.get("baricentro_vertices") or []) == 4
+                    and cb.get("aplica") is True
+                    and len(cb.get("valores") or []) == 4
+                    and (mk.get("volumen") or {}).get("aplica") is True
+                    and (mk.get("volumen") or {}).get("valor_carta")
+                    is not None
+                    and (mk.get("weber") or {}).get("marginales") == 24
+                    and isinstance((mk.get("weber") or {})
+                                   .get("nucleolo_en_weber"), bool))
+        _vol_k = (mk.get("volumen") or {}).get("valor_carta") or {}
+        _weber_k = (mk.get("weber") or {}).get("nucleolo_en_weber")
+        casos.append(("metricas_k4", ok_met_k,
+                      f"d={mk.get('dimension_afin')} "
+                      f"vol={_vol_k.get('texto')} "
+                      f"weber={_weber_k}", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
