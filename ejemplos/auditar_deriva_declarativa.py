@@ -133,6 +133,47 @@ def lineas_codigo(rel: str, texto: str) -> list[tuple[int, str]]:
     return salida
 
 
+RE_SALIDA = re.compile(r"--(?:salida|out|output)-dir[= ]+([^\s\"'`]+)")
+
+
+def _generados_en_fences(rel: str, texto: str) -> dict[int, tuple[str, ...]]:
+    """Líneas de un README que caen bajo un directorio que el bloque genera.
+
+    Un transcript de shell documenta una orden y sus salidas: una ruta bajo
+    `--salida-dir DIR` anunciada en el mismo bloque es un artefacto que ese
+    comando escribe, no una afirmación de que esté versionado. Se registra como
+    `GENERADO` y no se cuenta como obligación, porque medirla como fantasma
+    sería juzgar al sujeto por no incluir el resultado de un comando que la
+    propia documentación invita a ejecutar.
+    """
+    if not PurePosixPath(rel).name.lower().startswith("readme"):
+        return {}
+    salida: dict[int, tuple[str, ...]] = {}
+    dentro, marca, dirs = False, "", []
+    for i, linea in enumerate(texto.splitlines(), 1):
+        limpia = linea.strip()
+        if limpia.startswith("```") or limpia.startswith("~~~"):
+            m = limpia[:3]
+            if not dentro:
+                dentro, marca, dirs = True, m, []
+            elif m == marca:
+                dentro = False
+            continue
+        if not dentro:
+            continue
+        for m in RE_SALIDA.finditer(linea):
+            d = m.group(1).strip().strip("'\"").rstrip("/")
+            if d and d not in dirs:
+                dirs.append(d)
+        if dirs:
+            salida[i] = tuple(dirs)
+    return salida
+
+
+def _bajo_dir_generado(limpiada: str, dirs: tuple[str, ...]) -> bool:
+    return any(limpiada == d or limpiada.startswith(d + "/") for d in dirs)
+
+
 def _paquete_json(raiz: Path, rel: str) -> Path | None:
     actual = (raiz / rel).parent
     while True:
@@ -193,6 +234,7 @@ def d1_scripts(raiz: Path, tracked: list[str]) -> dict:
             texto = leer(raiz, rel)
         except OSError:
             continue
+        generados = _generados_en_fences(rel, texto)
         for numero, linea in lineas_codigo(rel, texto):
             for tipo, patron in (("npm", RE_NPM), ("py", RE_PY),
                                  ("sh", RE_SH), ("dotsh", RE_DOTSH)):
@@ -205,7 +247,8 @@ def d1_scripts(raiz: Path, tracked: list[str]) -> dict:
                         continue
                     vistos.add(clave)
                     refs.append({"origen": f"{rel}:{numero}", "tipo": tipo,
-                                 "objetivo": objetivo})
+                                 "objetivo": objetivo,
+                                 "generado": _bajo_dir_generado(objetivo, generados.get(numero, ()))})
             for nombre in consolas:
                 if re.search(r"(?<![\w./-])" + re.escape(nombre)
                              + r"(?![\w./-])", linea):
@@ -216,7 +259,7 @@ def d1_scripts(raiz: Path, tracked: list[str]) -> dict:
                     refs.append({"origen": f"{rel}:{numero}",
                                  "tipo": "consola", "objetivo": nombre})
 
-    interior = contexto = sin_objeto = fuera = dinamico = no_medido = 0
+    interior = contexto = sin_objeto = fuera = dinamico = no_medido = generado = 0
     detalle: list[dict] = []
     for ref in refs:
         objetivo = ref["objetivo"]
@@ -252,6 +295,10 @@ def d1_scripts(raiz: Path, tracked: list[str]) -> dict:
             elif limpio in existentes and (raiz / limpio).is_file():
                 estado, nota = "INTERIOR", limpio
                 interior += 1
+            elif ref.get("generado"):
+                estado = "GENERADO"
+                nota = "el bloque lo escribe en --salida-dir"
+                generado += 1
             else:
                 nombre = PurePosixPath(limpio).name
                 if nombre in por_nombre:
@@ -272,6 +319,7 @@ def d1_scripts(raiz: Path, tracked: list[str]) -> dict:
         "fuera_de_arbol": fuera,
         "dinamico": dinamico,
         "no_medido": no_medido,
+        "generado": generado,
         "detalle": detalle,
     }
 
@@ -457,10 +505,27 @@ def _asignaciones(texto: str, nombres: list[str]) -> dict[str, list[int]]:
     return salida
 
 
+def _cita_externa(raiz: Path, tracked: list[str], fuente: dict) -> str | None:
+    """Motivo si el ancla apunta a un acta que vive fuera del sujeto.
+
+    Misma regla observable que la arista K: el manifiesto declara `source.path`
+    y `source.blob`; ni la ruta es versionada en el sujeto ni el blob está en su
+    ODB. Entonces la cita cruza la frontera del repositorio y no se puede medir
+    sin importar objetos ajenos.
+    """
+    ruta = fuente.get("path")
+    if not (isinstance(ruta, str) and ruta.strip()):
+        return None
+    if ruta in tracked or (raiz / ruta).exists():
+        return None
+    return (f"cita externa: `{ruta}` no es una ruta versionada del sujeto y el "
+            f"blob no está en su ODB")
+
+
 def d3_anclas(raiz: Path, tracked: list[str], odbs: list[Path]) -> dict:
     manifiestos: list[dict] = []
     tablas_total = conformes = desfasadas = sin_asignacion = duplicadas = 0
-    no_medido = 0
+    no_medido = citas_externas = 0
     detalle: list[dict] = []
     for rel in sorted(r for r in tracked if r.endswith(".json")):
         try:
@@ -490,16 +555,33 @@ def d3_anclas(raiz: Path, tracked: list[str], odbs: list[Path]) -> dict:
             "tablas": [],
         }
         if texto is None:
-            entrada["motivo"] = "el blob citado no está en el sujeto ni en los ODB ofrecidos"
-            no_medido += len(especificadas)
+            externa = _cita_externa(raiz, tracked, fuente)
+            entrada["tablas"] = [
+                {"tabla": t["name"], "declarada": t["line"], "reales": [],
+                 "estado": "CITA_EXTERNA" if externa else "NO_MEDIDO"}
+                for t in especificadas]
+            detalle.extend({"manifiesto": rel, **f} for f in entrada["tablas"])
+            tablas_total += len(especificadas)
+            if externa:
+                entrada["estado"] = "CITA_EXTERNA"
+                entrada["motivo"] = externa
+                citas_externas += len(especificadas)
+            else:
+                entrada["estado"] = "NO_MEDIDO"
+                entrada["motivo"] = ("el blob citado no está en el sujeto ni en "
+                                     "los ODB ofrecidos")
+                no_medido += len(especificadas)
             manifiestos.append(entrada)
             continue
+        entrada["estado"] = "MEDIDO"
         nombres = [t["name"] for t in especificadas]
         try:
             reales = _asignaciones(texto, nombres)
         except SyntaxError as exc:
+            entrada["estado"] = "NO_MEDIDO"
             entrada["motivo"] = (f"el blob no es Python: {exc.msg} "
                                  f"(l. {exc.lineno})")
+            tablas_total += len(especificadas)
             no_medido += len(especificadas)
             manifiestos.append(entrada)
             continue
@@ -546,6 +628,7 @@ def d3_anclas(raiz: Path, tracked: list[str], odbs: list[Path]) -> dict:
         "sin_asignacion": sin_asignacion,
         "duplicadas": duplicadas,
         "no_medido": no_medido,
+        "citas_externas": citas_externas,
         "detalle": detalle,
         "por_manifiesto": manifiestos,
     }
@@ -652,7 +735,12 @@ def _hallazgos_d2(d2: dict) -> list[dict]:
 def _hallazgos_d3(d3: dict) -> list[dict]:
     salida = []
     for manifiesto in d3["por_manifiesto"]:
-        if not manifiesto["resuelto"]:
+        estado = manifiesto.get("estado")
+        if estado == "CITA_EXTERNA":
+            salida.append({"arista": "D3", "estado": "CITA_EXTERNA",
+                           "manifiesto": manifiesto["manifiesto"],
+                           "detalle": manifiesto.get("motivo", "")})
+        elif not manifiesto["resuelto"]:
             salida.append({"arista": "D3", "estado": "NO_MEDIDO",
                            "manifiesto": manifiesto["manifiesto"],
                            "detalle": manifiesto.get("motivo", "")})
@@ -663,7 +751,7 @@ def _hallazgos_d3(d3: dict) -> list[dict]:
                            "declaradas": lineas["declaradas"],
                            "reales": lineas["reales"]})
     for fila in d3["detalle"]:
-        if fila["estado"] == "CONFORME":
+        if fila["estado"] in ("CONFORME", "CITA_EXTERNA"):
             continue
         salida.append({"arista": "D3", "estado": fila["estado"],
                        "manifiesto": fila["manifiesto"], "tabla": fila["tabla"],
@@ -711,11 +799,12 @@ def recibo(r: dict) -> dict:
         "aristas": {
             "D1": {k: d1[k] for k in ("referencias", "interior", "contexto",
                                       "sin_objeto", "fuera_de_arbol", "dinamico",
-                                      "no_medido")},
+                                      "no_medido", "generado")},
             "D2": d2_recibo,
             "D3": {k: d3[k] for k in ("manifiestos", "tablas", "conformes",
                                       "desfasadas", "sin_asignacion",
-                                      "duplicadas", "no_medido")},
+                                      "duplicadas", "no_medido",
+                                      "citas_externas")},
         },
         "hallazgos": hallazgos,
         "criticos": r["criticos"],
@@ -743,7 +832,7 @@ def _imprimir(r: dict) -> None:
     print(f"D1 scripts  · refs={d1['referencias']} interior={d1['interior']} "
           f"contexto={d1['contexto']} sin_objeto={d1['sin_objeto']} "
           f"fuera={d1['fuera_de_arbol']} dinamico={d1['dinamico']} "
-          f"no_medido={d1['no_medido']}")
+          f"no_medido={d1['no_medido']} generado={d1['generado']}")
     for fila in d1["detalle"]:
         if fila["estado"] in ("SIN_OBJETO", "FUERA_DE_ARBOL", "NO_MEDIDO"):
             print(f"  {fila['estado']:<13} {fila['origen']}  {fila['objetivo']}"
@@ -754,7 +843,8 @@ def _imprimir(r: dict) -> None:
           f"con_reserva={len(d2['con_reserva'])} criticas={len(d2['criticas'])}")
     print(f"D3 anclas   · manifiestos={d3['manifiestos']} tablas={d3['tablas']} "
           f"conformes={d3['conformes']} desfasadas={d3['desfasadas']} "
-          f"sin_asignacion={d3['sin_asignacion']} no_medido={d3['no_medido']}")
+          f"sin_asignacion={d3['sin_asignacion']} no_medido={d3['no_medido']} "
+          f"citas_externas={d3['citas_externas']}")
     for fila in d3["detalle"]:
         if fila["estado"] != "CONFORME":
             real = fila.get("real", "—")

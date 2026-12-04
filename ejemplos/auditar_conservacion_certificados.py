@@ -21,6 +21,20 @@ Cuatro aristas, todas exactas (`int` y `fractions.Fraction`, cero `float`):
                        `sha256_fuente` de cada módulo anterior, los manifiestos
                        `MANIFIESTO*.sha256` y las constantes `SELLO_*` (el
                        compromiso se abre contra el fichero cuyo sha256 coincide).
+  K5 · autocontenido   un recibo que declara `hash_scope`, `sha256` y `modelo`
+                       se verifica contra sí mismo: el digesto canónico, la
+                       ausencia de `float` y la aritmética forzada entre sus
+                       propios campos (ciclo = citas × (mayor catálogo +
+                       transición), muertos = citas no servidas × ciclo,
+                       capacidad + muertos = ventana, etc.).
+
+`cita externa`. Un manifiesto puede anclar tablas de un acta que vive en otro
+repositorio: declara `source.path` y `source.blob`. Si el blob no está en el ODB
+del sujeto y `source.path` no es una ruta versionada del sujeto, la cita cruza
+la frontera del sujeto: se registra como `NO_APLICA` con su motivo, no como
+medición pendiente. Medirla exigiría importar objetos de otro repositorio y, con
+ellos, otra frontera. La superficie declarada sigue contando esas tablas; lo que
+no se sostiene dentro del árbol es frontera (`ΔG`), no fallo.
 
 No ejecuta al sujeto, no importa sus módulos, no corre `git` salvo para leer el
 índice y el ODB, y no usa relojes ni red. La aritmética es exacta.
@@ -30,6 +44,7 @@ RC: 0 conforme · 1 divergencia · 2 algo declarado no medido · 3 sujeto ilegib
 Uso:
   python3 -B auditar_conservacion_certificados.py --raiz RUTA [--json]
   python3 -B auditar_conservacion_certificados.py --raiz RUTA --recibo
+  python3 -B auditar_conservacion_certificados.py --raiz RUTA --canario-recibos
   python3 -B auditar_conservacion_certificados.py --self-test
 """
 
@@ -55,6 +70,8 @@ TABLA_NIVELES = re.compile(r"^tabla_niveles_q(\d+)_n(\d+)$")
 TOTAL = re.compile(r"^total_q(\d+)_n(\d+)$")
 REALIZABLES = re.compile(r"^realizables_q(\d+)_n(\d+)$")
 VEREDICTOS_BUENOS = frozenset({"OK", "PASA", "APTO", "DEMOSTRADO"})
+HASH_SCOPE = "canonical JSON of this object without the sha256 field"
+RECIBO_VEREDICTO = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
 
 class ErrorSujeto(Exception):
@@ -603,6 +620,25 @@ def k4_compromisos(reg: Registro, raiz: Path, tracked: list[str]) -> None:
                               f"ambiguo: {len(candidatos)} ficheros con ese sha256")
 
 
+def _cita_externa(raiz: Path, tracked: list[str], fuente: dict) -> str | None:
+    """Motivo de `NO_APLICA` si la tabla se ancla a un acta que vive fuera.
+
+    La regla es observable y estrecha: el manifiesto declara `source.path` y
+    `source.blob`; ni la ruta es versionada en el sujeto ni el blob está en su
+    ODB. Entonces la cita cruza la frontera del repositorio. Si la ruta sí es
+    versionada, la ausencia del blob es un defecto del sujeto y se mide como no
+    medido, no como fuera de alcance.
+    """
+    ruta = fuente.get("path")
+    if not (isinstance(ruta, str) and ruta.strip()):
+        return None
+    if ruta in tracked or (raiz / ruta).exists():
+        return None
+    return (f"cita externa: `{ruta}` no es una ruta versionada del sujeto y el "
+            f"blob no esta en su ODB; medirla exigiria importar objetos de otro "
+            f"repositorio")
+
+
 def k4_acta(reg: Registro, raiz: Path, tracked: list[str]) -> None:
     """Manifiestos que citan tablas de un acta: leyes estructurales exactas."""
     for rel in sorted(tracked):
@@ -659,8 +695,14 @@ def k4_acta(reg: Registro, raiz: Path, tracked: list[str]) -> None:
                     nota=blob)
             proc = _git(raiz, ["cat-file", "-e", blob])
             if proc.returncode != 0:
-                reg.no_medido(f"K4.{rel}.blob_alcance", "acta", "K4", "alcance",
-                              rel, f"el acta {blob[:12]} no esta en el ODB del sujeto")
+                externa = _cita_externa(raiz, tracked, fuente)
+                if externa is not None:
+                    reg.no_aplica(f"K4.{rel}.blob_alcance", "acta", "K4",
+                                  "alcance", rel, externa)
+                else:
+                    reg.no_medido(f"K4.{rel}.blob_alcance", "acta", "K4",
+                                  "alcance", rel,
+                                  f"el acta {blob[:12]} no esta en el ODB del sujeto")
 
         anclas = doc.get("anchors")
         if isinstance(anclas, list) and anclas:
@@ -675,6 +717,9 @@ def k4_acta(reg: Registro, raiz: Path, tracked: list[str]) -> None:
 
 def _k4_anclas(reg: Registro, rel: str, anclas: list) -> None:
     malas = 0
+    margenes_malos = 0
+    divisores_malos = 0
+    costes_malos = 0
     for a in anclas:
         if not isinstance(a, dict):
             malas += 1
@@ -688,8 +733,264 @@ def _k4_anclas(reg: Registro, rel: str, anclas: list) -> None:
             r = _racional(a["margin"])
             if r is None or not (0 <= r <= 1):
                 malas += 1
+            if r is None or _valor(r) != a["margin"]:
+                margenes_malos += 1
+        # El divisor crítico divide al periodo; y una cobertura no puede costar
+        # más que su techo. Son leyes de la propia tabla recompuesta, no del
+        # acta ausente: se pueden medir aquí y ahora.
+        divisor = a.get("critical_divisor")
+        if isinstance(divisor, int) and not isinstance(divisor, bool) \
+                and isinstance(periodo, int) and not isinstance(periodo, bool):
+            if divisor <= 0 or periodo % divisor:
+                divisores_malos += 1
+        cubre, techo = a.get("cost_cover"), a.get("cost_ceiling")
+        if isinstance(cubre, int) and not isinstance(cubre, bool) \
+                and isinstance(techo, int) and not isinstance(techo, bool):
+            if cubre > techo:
+                costes_malos += 1
     reg.ley(f"K4.{rel}.anclas", "acta", "K4", "ancla_bien_formada", rel,
             f"{rel}#anchors", 0, malas, nota=f"anclas={len(anclas)}")
+    reg.ley(f"K4.{rel}.anclas.margenes", "acta", "K4", "margen_canonico", rel,
+            f"{rel}#anchors[*].margin", 0, margenes_malos,
+            nota="fraccion exacta reducida en [0,1]")
+    reg.ley(f"K4.{rel}.anclas.divisores", "acta", "K4", "divisor_del_periodo",
+            rel, f"{rel}#anchors[*].critical_divisor", 0, divisores_malos)
+    reg.ley(f"K4.{rel}.anclas.costes", "acta", "K4", "cobertura_bajo_techo",
+            rel, f"{rel}#anchors[*].cost_cover<=cost_ceiling", 0, costes_malos)
+
+
+# --------------------------------------------------------------------------
+# K5 · recibos autocontenidos
+# --------------------------------------------------------------------------
+
+def _digesto_sujeto(doc: dict) -> str:
+    """Digesto con la convencion que el propio recibo declara en `hash_scope`.
+
+    `sha256` del JSON canonico del objeto sin el campo `sha256`: claves
+    ordenadas, separadores compactos y ASCII escapado. Se replica tal cual para
+    no juzgar al sujeto con una convencion distinta de la suya.
+    """
+    cuerpo = {k: v for k, v in doc.items() if k != "sha256"}
+    texto = json.dumps(cuerpo, sort_keys=True, separators=(",", ":"),
+                       ensure_ascii=True)
+    return _sha256(texto.encode("utf-8"))
+
+
+def _flotantes(obj: object) -> int:
+    """Cuenta `float` en cualquier profundidad. Un float es una perdida."""
+    if isinstance(obj, float):
+        return 1
+    if isinstance(obj, dict):
+        return sum(_flotantes(v) for v in obj.values())
+    if isinstance(obj, (list, tuple)):
+        return sum(_flotantes(v) for v in obj)
+    return 0
+
+
+def _entero(v: object) -> int | None:
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def es_recibo_autocontenido(doc: object) -> bool:
+    """JSON que se sella a si mismo: declara digesto, modelo y veredicto."""
+    return (isinstance(doc, dict)
+            and isinstance(doc.get("sha256"), str)
+            and bool(HEX64.match(doc["sha256"]))
+            and isinstance(doc.get("modelo"), dict)
+            and (isinstance(doc.get("hash_scope"), str)
+                 or isinstance(doc.get("veredicto"), str)))
+
+
+def _k5_sello(reg: Registro, rel: str, doc: dict) -> None:
+    hoja = f"{rel}#sha256"
+    alcance = doc.get("hash_scope")
+    reg.ley(f"K5.{rel}.hash_scope", "recibo", "K5", "alcance", rel,
+            f"{rel}#hash_scope", HASH_SCOPE, alcance,
+            nota="convencion de digesto declarada")
+    if alcance == HASH_SCOPE:
+        reg.ley(f"K5.{rel}.digest", "recibo", "K5", "digest_canonico", rel,
+                hoja, _digesto_sujeto(doc), doc["sha256"],
+                nota="sha256(canonico sin sha256)")
+    else:
+        reg.no_medido(f"K5.{rel}.digest", "recibo", "K5", "digest_canonico",
+                      rel, f"alcance no soportado: {alcance!r}")
+    reg.ley(f"K5.{rel}.exactitud", "recibo", "K5", "cero_float", rel,
+            f"{rel}#*", 0, _flotantes(doc), nota="la aritmetica es entera")
+    veredicto = doc.get("veredicto")
+    if veredicto is not None:
+        reg.ley(f"K5.{rel}.veredicto", "recibo", "K5", "veredicto", rel,
+                f"{rel}#veredicto", True,
+                isinstance(veredicto, str) and bool(RECIBO_VEREDICTO.match(veredicto)),
+                nota=str(veredicto))
+    verificacion = doc.get("verificacion")
+    if isinstance(verificacion, dict) and "discrepancias" in verificacion:
+        reg.ley(f"K5.{rel}.discrepancias", "recibo", "K5", "cero_discrepancias",
+                rel, f"{rel}#verificacion.discrepancias", 0,
+                verificacion["discrepancias"])
+
+
+def _k5_ciclos(reg: Registro, rel: str, doc: dict) -> None:
+    """Aritmetica forzada por el propio modelo del recibo.
+
+    Si `modelo` declara `catalogo` y `transicion`, cada ciclo dura
+    `mayor(catalogo) + transicion`: una cita ocupa el mayor servicio posible y
+    luego la transicion. Todo bloque que declare `citas_servidas` queda atado.
+    """
+    modelo = doc.get("modelo") or {}
+    catalogo = modelo.get("catalogo")
+    transicion = _entero(modelo.get("transicion"))
+    if not (isinstance(catalogo, list) and catalogo
+            and all(_entero(x) is not None for x in catalogo)
+            and transicion is not None):
+        return
+    ciclo = max(catalogo) + transicion
+    demanda = doc.get("demanda") if isinstance(doc.get("demanda"), dict) else {}
+    citas = _entero(demanda.get("citas"))
+    for bloque in sorted(k for k, v in doc.items() if isinstance(v, dict)):
+        b = doc[bloque]
+        servidas = _entero(b.get("citas_servidas"))
+        if servidas is None:
+            continue
+        reg.ley(f"K5.{rel}.{bloque}.ciclo", "recibo", "K5", "ciclo", rel,
+                f"{rel}#{bloque}.minutos_ciclo", servidas * ciclo,
+                b.get("minutos_ciclo"),
+                nota=f"citas={servidas} ciclo={ciclo}")
+        if citas is not None:
+            reg.ley(f"K5.{rel}.{bloque}.muertos", "recibo", "K5", "muertos",
+                    rel, f"{rel}#{bloque}.minutos_muertos",
+                    (citas - servidas) * ciclo, b.get("minutos_muertos"),
+                    nota=f"citas={citas}-servidas={servidas} ciclo={ciclo}")
+
+
+def _k5_demanda(reg: Registro, rel: str, doc: dict) -> None:
+    modelo = doc.get("modelo") or {}
+    demanda = doc.get("demanda")
+    if not isinstance(demanda, dict):
+        return
+    citas = _entero(demanda.get("citas"))
+    ciclos, servicios = modelo.get("ciclos"), modelo.get("demanda")
+    if citas is None or not isinstance(ciclos, list) or not isinstance(servicios, list):
+        return
+    if not all(_entero(x) is not None for x in ciclos + servicios):
+        return
+    reg.ley(f"K5.{rel}.demanda.citas", "recibo", "K5", "cardinalidad", rel,
+            f"{rel}#modelo.ciclos|demanda", citas, len(ciclos),
+            nota="una cita, un ciclo")
+    reg.ley(f"K5.{rel}.demanda.servicios", "recibo", "K5", "cardinalidad", rel,
+            f"{rel}#modelo.demanda", citas, len(servicios),
+            nota="una cita, un servicio")
+    reg.ley(f"K5.{rel}.demanda.ciclo", "recibo", "K5", "suma", rel,
+            f"{rel}#demanda.minutos_ciclo", sum(ciclos),
+            demanda.get("minutos_ciclo"))
+    reg.ley(f"K5.{rel}.demanda.servicio", "recibo", "K5", "suma", rel,
+            f"{rel}#demanda.minutos_servicio", sum(servicios),
+            demanda.get("minutos_servicio"))
+
+
+def _k5_brecha(reg: Registro, rel: str, doc: dict) -> None:
+    """La brecha de indivisibilidad es el ciclo que las rejillas no alcanzan."""
+    brecha = doc.get("brecha_indivisibilidad")
+    demanda, acoplado = doc.get("demanda"), doc.get("acoplado")
+    if not (isinstance(brecha, dict) and isinstance(demanda, dict)
+            and isinstance(acoplado, dict)):
+        return
+    completo = _entero(demanda.get("minutos_ciclo"))
+    alcanzado = _entero(acoplado.get("minutos_ciclo"))
+    if completo is None or alcanzado is None:
+        return
+    reg.ley(f"K5.{rel}.brecha.minutos", "recibo", "K5", "resta", rel,
+            f"{rel}#brecha_indivisibilidad.minutos", completo - alcanzado,
+            brecha.get("minutos"))
+    minutos = _entero(brecha.get("minutos"))
+    if minutos is not None and completo > 0:
+        reg.ley(f"K5.{rel}.brecha.fraccion", "recibo", "K5", "fraccion", rel,
+                f"{rel}#brecha_indivisibilidad.fraccion",
+                Fraction(minutos, completo), _racional(brecha.get("fraccion")),
+                nota=f"{minutos}/{completo}")
+
+
+def _k5_capacidad(reg: Registro, rel: str, doc: dict) -> None:
+    """Capacidad usable + minutos muertos = ventana por estación."""
+    modelo = doc.get("modelo") or {}
+    ventana = _entero(modelo.get("ventana"))
+    if ventana is None:
+        return
+    estaciones = _entero(modelo.get("estaciones"))
+    total = ventana * (estaciones if estaciones else 1)
+    for bloque in sorted(k for k, v in doc.items() if isinstance(v, dict)):
+        b = doc[bloque]
+        capacidad = _entero(b.get("capacidad"))
+        muertos = _entero(b.get("minutos_muertos"))
+        if capacidad is None or muertos is None:
+            continue
+        reg.ley(f"K5.{rel}.{bloque}.ventana", "recibo", "K5", "conservacion",
+                rel, f"{rel}#{bloque}.capacidad+minutos_muertos", total,
+                capacidad + muertos,
+                nota=f"ventana={ventana} estaciones={estaciones or 1}")
+    recuperado, uniforme = doc.get("recuperado"), doc.get("uniforme")
+    if isinstance(recuperado, dict) and isinstance(uniforme, dict):
+        muertos = _entero(uniforme.get("minutos_muertos"))
+        minutos = _entero(recuperado.get("minutos"))
+        if muertos is not None:
+            reg.ley(f"K5.{rel}.recuperado.minutos", "recibo", "K5", "identidad",
+                    rel, f"{rel}#recuperado.minutos", muertos, minutos,
+                    nota="lo recuperado son los minutos muertos")
+        if minutos is not None and ventana > 0:
+            reg.ley(f"K5.{rel}.recuperado.fraccion", "recibo", "K5", "fraccion",
+                    rel, f"{rel}#recuperado.capacidad_recuperada_pct",
+                    Fraction(minutos, ventana),
+                    _racional(recuperado.get("capacidad_recuperada_pct")),
+                    nota=f"{minutos}/{ventana}")
+
+
+def _k5_estaciones(reg: Registro, rel: str, doc: dict) -> None:
+    """Lo que se recupera al acoplar es lo que la estacion independiente pierde."""
+    recuperada = _entero(doc.get("capacidad_recuperada_minutos"))
+    independiente, acoplado = doc.get("independiente"), doc.get("acoplado")
+    if recuperada is None or not isinstance(independiente, dict) \
+            or not isinstance(acoplado, dict):
+        return
+    modelo = doc.get("modelo") or {}
+    estaciones = _entero(doc.get("estaciones"))
+    if estaciones is not None and _entero(modelo.get("estaciones")) is not None:
+        reg.ley(f"K5.{rel}.estaciones", "recibo", "K5", "cardinalidad", rel,
+                f"{rel}#estaciones", modelo["estaciones"], estaciones)
+    for etiqueta, bloque in (("acoplado", acoplado), ("independiente", independiente)):
+        muertos = _entero(bloque.get("minutos_muertos"))
+        declarado = _entero(doc.get(f"minutos_muertos_{etiqueta}"))
+        if muertos is not None and declarado is not None:
+            reg.ley(f"K5.{rel}.muertos_{etiqueta}", "recibo", "K5", "identidad",
+                    rel, f"{rel}#minutos_muertos_{etiqueta}", muertos, declarado)
+    perdidos = _entero(independiente.get("minutos_muertos"))
+    ganados = _entero(acoplado.get("minutos_muertos"))
+    if perdidos is not None and ganados is not None:
+        reg.ley(f"K5.{rel}.recuperado", "recibo", "K5", "resta", rel,
+                f"{rel}#capacidad_recuperada_minutos", perdidos - ganados,
+                recuperada)
+        capacidad = _entero(acoplado.get("capacidad"))
+        if capacidad:
+            reg.ley(f"K5.{rel}.recuperado_frac", "recibo", "K5", "fraccion", rel,
+                    f"{rel}#capacidad_recuperada_frac",
+                    Fraction(recuperada, capacidad),
+                    _racional(doc.get("capacidad_recuperada_frac")),
+                    nota=f"{recuperada}/{capacidad}")
+
+
+def k5_recibos(reg: Registro, raiz: Path, tracked: list[str]) -> None:
+    for rel in sorted(tracked):
+        if not rel.endswith(".json"):
+            continue
+        doc, err = _leer_json(raiz, rel)
+        if doc is None:
+            continue
+        if not es_recibo_autocontenido(doc):
+            continue
+        _k5_sello(reg, rel, doc)
+        _k5_ciclos(reg, rel, doc)
+        _k5_demanda(reg, rel, doc)
+        _k5_brecha(reg, rel, doc)
+        _k5_capacidad(reg, rel, doc)
+        _k5_estaciones(reg, rel, doc)
 
 
 # --------------------------------------------------------------------------
@@ -715,6 +1016,13 @@ def detectar(raiz: Path, tracked: list[str]) -> dict[str, list[str]]:
     if any(re.search(r"(^|/)(MANIFIESTO[A-Z0-9_]*\.sha256|MANIFIESTO[A-Z0-9_]*SHA256\.txt)$", r)
            for r in tracked):
         clases["compromiso"] = ["MANIFIESTO*.sha256"]
+    recibos = []
+    for rel in manifiestos:
+        doc, _ = _leer_json(raiz, rel)
+        if es_recibo_autocontenido(doc):
+            recibos.append(rel)
+    if recibos:
+        clases["recibo"] = recibos
     return clases
 
 
@@ -760,6 +1068,10 @@ def auditar(raiz: Path) -> dict:
         k4_manifiestos(reg, raiz, tracked)
         k4_compromisos(reg, raiz, tracked)
 
+    # recibos autocontenidos
+    if "recibo" in clases:
+        k5_recibos(reg, raiz, tracked)
+
     criticos = sum(1 for l in reg.leyes if l["estado"] == "DIVERGENTE")
     no_medidos = sum(1 for l in reg.leyes if l["estado"] == "NO_MEDIDO")
     conformes = sum(1 for l in reg.leyes if l["estado"] == "CONFORME")
@@ -767,7 +1079,7 @@ def auditar(raiz: Path) -> dict:
     rc = 1 if criticos else (2 if no_medidos else 0)
 
     aristas = {}
-    for a in ("K1", "K2", "K3", "K4"):
+    for a in ("K1", "K2", "K3", "K4", "K5"):
         propias = [l for l in reg.leyes if l["arista"] == a]
         aristas[a] = {
             "leyes": len(propias),
@@ -819,7 +1131,7 @@ def imprimir(r: dict) -> None:
     print(f"SUJETO {r['raiz']}")
     print(f"HEAD {e['commit']} · arbol={e['arbol']} · sucias={e['sucias']} · h16={e['h16']}")
     print(f"CLASES     · " + ", ".join(f"{k}={v}" for k, v in sorted(r["clases"].items())))
-    for a in ("K1", "K2", "K3", "K4"):
+    for a in ("K1", "K2", "K3", "K4", "K5"):
         d = r["aristas"][a]
         print(f"{a}         · leyes={d['leyes']} conformes={d['conformes']} "
               f"divergentes={d['divergentes']} no_medidas={d['no_medidas']} "
@@ -881,6 +1193,45 @@ def _fixture_acta(base: Path, mutacion: str | None = None) -> None:
                     {"kind": "design", "period": 30, "margin": "1/2"}],
         "not_reproducible": ["una tabla que no se expone"],
     }
+    # La ruta es del sujeto: la cita es interna y la ausencia del blob es un
+    # defecto medible (NO_MEDIDO), no una frontera.
+    (base / "sim").mkdir(exist_ok=True)
+    (base / "sim" / "acta.py").write_text("# acta del sujeto\n", encoding="utf-8")
+    (base / "acta_manifiesto.json").write_text(
+        json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+
+
+def _fixture_recibo(base: Path, mutacion: str | None = None) -> None:
+    """Recibo autocontenido minimo: dos citas, una servida, ciclo de 100."""
+    doc = {
+        "hash_scope": HASH_SCOPE,
+        "modelo": {"catalogo": [30, 45, 60, 90], "ciclos": [100, 100],
+                   "demanda": [90, 90], "estaciones": 1, "transicion": 10,
+                   "ventana": 200},
+        "demanda": {"citas": 2, "minutos_ciclo": 200, "minutos_servicio": 180},
+        "acoplado": {"citas_servidas": 1, "minutos_ciclo": 100,
+                     "minutos_muertos": 100},
+        "brecha_indivisibilidad": {"fraccion": "1/2", "minutos": 100},
+        "veredicto": "INDIVISIBILIDAD",
+        "verificacion": {"discrepancias": 0, "oraculo_exhaustivo": True},
+    }
+    if mutacion == "aritmetica":
+        doc["acoplado"]["minutos_muertos"] = 90
+    if mutacion == "float":
+        doc["acoplado"]["minutos_ciclo"] = 100.0
+    doc["sha256"] = _digesto_sujeto(doc)
+    if mutacion == "digest":
+        doc["sha256"] = "f" * 64
+    (base / "recibo_manifiesto.json").write_text(
+        json.dumps(doc, sort_keys=True, separators=(",", ":")), encoding="utf-8")
+
+
+def _fixture_cita_externa(base: Path) -> None:
+    """Acta que vive fuera: se declara como cita externa, no como fallo."""
+    doc = {"source": {"path": "sim/acta_ajena.py", "blob": "a" * 40, "lines": 10,
+                      "tables": [{"name": "T0", "line": 3,
+                                  "columns": ["margin"]}]},
+           "anchors": [{"kind": "ceiling", "period": 30, "margin": "1/3"}]}
     (base / "acta_manifiesto.json").write_text(
         json.dumps(doc, ensure_ascii=False), encoding="utf-8")
 
@@ -942,6 +1293,25 @@ def _self_test() -> int:
         correr("acta_orden", lambda b: _fixture_acta(b, "orden"), 1, "DIVERGENTE")
         correr("sello", lambda b: _fixture_compromiso(b, "sello"), 1, "DIVERGENTE")
         correr("acta_ausente", _fixture_acta, 2, "NO_MEDIDO")
+        correr("acta_externa", _fixture_cita_externa, 0, "NO_APLICA")
+        correr("recibo_conforme", _fixture_recibo, 0, "CONFORME")
+        correr("recibo_aritmetica", lambda b: _fixture_recibo(b, "aritmetica"), 1,
+               "DIVERGENTE")
+        correr("recibo_digest", lambda b: _fixture_recibo(b, "digest"), 1,
+               "DIVERGENTE")
+        correr("recibo_float", lambda b: _fixture_recibo(b, "float"), 1,
+               "DIVERGENTE")
+        # Un recibo conforme no puede dejar leyes sin medir: si el sujeto lo
+        # declara todo, el auditor tiene que poder medirlo todo.
+        base = raiz / "recibo_sin_huecos"
+        base.mkdir()
+        _fixture_recibo(base)
+        _git_init(base)
+        r_recibo = auditar(base)
+        casos.append(("recibo_sin_huecos", r_recibo["rc"] == 0
+                      and r_recibo["no_medidos"] == 0
+                      and r_recibo["aristas"]["K5"]["divergentes"] == 0,
+                      f"rc={r_recibo['rc']} no_medidos={r_recibo['no_medidos']}"))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
@@ -953,11 +1323,108 @@ def _self_test() -> int:
     return 0 if total == len(casos) else 1
 
 
+def _plan_mutacion(doc: dict) -> str:
+    """Elige una mutación que una ley del propio recibo tenga que ver.
+
+    El canario no vale si muta un campo que ninguna ley ata: eso probaría que
+    el auditor no inventa fallos, no que detecta fallos. Se prefiere, en orden,
+    una discrepancia declarada, la transición de un modelo con citas servidas
+    (que ata todos los ciclos) y, solo como último recurso, el sello.
+    """
+    verificacion = doc.get("verificacion")
+    if isinstance(verificacion, dict) and _entero(verificacion.get("discrepancias")) == 0:
+        return "verificacion.discrepancias"
+    modelo = doc.get("modelo")
+    if isinstance(modelo, dict) and _entero(modelo.get("transicion")) is not None:
+        if any(isinstance(v, dict) and _entero(v.get("citas_servidas")) is not None
+               for v in doc.values()):
+            return "modelo.transicion"
+    return "sha256"
+
+
+def canario_recibos(raiz: Path) -> int:
+    """Canario de mutación sobre los recibos reales de un sujeto.
+
+    Copia los recibos autocontenidos a un repositorio temporal (el sujeto no se
+    toca), los mide íntegros —debe dar `RC 0`— y vuelve a medirlos tras romper
+    una ley y re-sellar el digesto: si el sello se recompone pero la aritmética
+    no, el auditor tiene que dar `RC 1` igualmente. Ese es el caso que separa un
+    verificador de hashes de un auditor de conservación.
+    """
+    import shutil
+    import tempfile
+
+    rels = []
+    for rel in versionados(raiz):
+        if not rel.endswith(".json"):
+            continue
+        doc, _ = _leer_json(raiz, rel)
+        if es_recibo_autocontenido(doc):
+            rels.append(rel)
+    if not rels:
+        print("CANARIO: el sujeto no declara recibos autocontenidos", file=sys.stderr)
+        return 3
+
+    with tempfile.TemporaryDirectory(prefix="k5-canario-") as tmp:
+        base = Path(tmp)
+        for rel in rels:
+            destino = base / rel
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(raiz / rel, destino)
+        _git_init(base)
+        integro = auditar(base)
+
+        # Se elige el primer recibo cuya mutación rompa una ley realmente atada:
+        # mutar un campo que ninguna ley mide no probaría nada.
+        candidato = None
+        for rel in rels:
+            doc = json.loads((base / rel).read_text(encoding="utf-8"))
+            mutacion = _plan_mutacion(doc)
+            if mutacion != "sha256":
+                candidato = (rel, doc, mutacion)
+                break
+        if candidato is None:
+            rel = rels[0]
+            doc = json.loads((base / rel).read_text(encoding="utf-8"))
+            mutacion = "sha256"
+        else:
+            rel, doc, mutacion = candidato
+        verificacion = doc.get("verificacion")
+        modelo = doc.get("modelo")
+        if mutacion == "verificacion.discrepancias":
+            verificacion["discrepancias"] = 1
+        elif mutacion == "modelo.transicion":
+            modelo["transicion"] += 1
+        if mutacion != "sha256":
+            doc["sha256"] = _digesto_sujeto(doc)
+        else:
+            doc["sha256"] = ("0" if doc["sha256"][0] != "0" else "1") + doc["sha256"][1:]
+        (base / rel).write_text(
+            json.dumps(doc, sort_keys=True, separators=(",", ":")), encoding="utf-8")
+        for args in (["add", "-A"], ["commit", "-qm", "mutacion"]):
+            subprocess.run(["git", "-C", str(base), *args], capture_output=True)
+        mutado = auditar(base)
+
+    ok = integro["rc"] == 0 and mutado["rc"] == 1
+    print(f"CANARIO RECIBOS · recibos={len(rels)} · integro rc={integro['rc']} "
+          f"leyes={len(integro['leyes'])} criticos={integro['criticos']} "
+          f"no_medidos={integro['no_medidos']}")
+    print(f"CANARIO RECIBOS · mutado rc={mutado['rc']} "
+          f"criticos={mutado['criticos']} mutacion={mutacion} ({rel})")
+    for ley in mutado["leyes"]:
+        if ley["estado"] == "DIVERGENTE":
+            print(f"  DIVERGENTE {ley['id']} · {ley['esperado']} != {ley['real']}")
+    print(f"CANARIO {'OK' if ok else 'FALLO'} · integro=0 mutado=1 exigidos")
+    return 0 if ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--raiz", help="repositorio sujeto (solo lectura)")
     p.add_argument("--self-test", action="store_true", help="canario sintetico")
+    p.add_argument("--canario-recibos", action="store_true",
+                   help="con --raiz: muta los recibos en copia y exige RC 0 / RC 1")
     p.add_argument("--json", action="store_true", help="salida JSON indentada")
     p.add_argument("--recibo", action="store_true", help="recibo canonico en una linea")
     p.add_argument("--recibo-salida", metavar="RUTA", default=None,
@@ -968,6 +1435,10 @@ def main(argv: list[str] | None = None) -> int:
         return _self_test()
     if not args.raiz:
         p.error("--raiz es obligatorio salvo con --self-test")
+
+    raiz = Path(args.raiz).expanduser().resolve()
+    if args.canario_recibos:
+        return canario_recibos(raiz)
 
     try:
         r = auditar(Path(args.raiz).expanduser().resolve())

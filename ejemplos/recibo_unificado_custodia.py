@@ -111,6 +111,9 @@ def superficie_frontera(d: dict, a: dict, k: dict,
       A   módulo/artefacto declarado (sostenida = conforme al índice/evidencia)
       K   ley de conservación declarada (sostenida = conforme, no divergente)
 
+    Una ruta que el propio README escribe con `--salida-dir` no es una
+    obligación: es un artefacto generado (`GENERADO`) y se descuenta de D1.
+
     `brecha_delta_g = declarada - sostenida` es la distancia entre lo que el
     sujeto afirma y lo que sus propios artefactos sostienen. Cuenta como
     frontera, por tanto, el contexto externo de D1 (una referencia que resuelve
@@ -124,7 +127,8 @@ def superficie_frontera(d: dict, a: dict, k: dict,
     d1, d2, d3 = d["d1_scripts"], d["d2_entorno"], d["d3_anclas"]
     criticas = set(d2["criticas"])
     por_arista = {
-        "D1": {"declarada": d1["referencias"], "sostenida": d1["interior"]},
+        "D1": {"declarada": d1["referencias"] - d1["generado"],
+               "sostenida": d1["interior"]},
         "D2": {"declarada": d2["lecturas"],
                "sostenida": sum(1 for l in d2["detalle"]
                                 if l["nombre"] not in criticas)},
@@ -206,8 +210,14 @@ def _hallazgos(d: dict, a: dict, k: dict, aplica: dict[str, bool]) -> list[str]:
     return salida[:64]
 
 
-def medir(raiz: Path, odbs: list[Path]) -> dict:
-    """Corre las tres aristas y compone el veredicto. No reescribe el sujeto."""
+def medir(raiz: Path, odbs: list[Path], origen: dict | None = None) -> dict:
+    """Corre las tres aristas y compone el veredicto. No reescribe el sujeto.
+
+    `origen` normaliza la identidad del recibo a un commit histórico cuando la
+    medición se hace sobre una materialización (`git archive`). Sirve para
+    auditar trayectorias: el árbol medido es el del commit, aunque viva en una
+    copia temporal limpia. Sin `origen` se mide el árbol de trabajo tal cual.
+    """
     d = deriva.auditar(raiz, odbs)
     a = atestacion.auditar(raiz)
     k = conservacion.auditar(raiz)
@@ -281,7 +291,7 @@ def medir(raiz: Path, odbs: list[Path]) -> dict:
     aristas["A"]["frontera"] = (frontera_a if aplica["A"]
                                 else {"estado": "no_aplica"})
 
-    return {
+    medicion = {
         "raiz": str(raiz),
         "commit": estados["K"]["commit"],
         "arbol": estados["K"]["arbol"],
@@ -301,6 +311,19 @@ def medir(raiz: Path, odbs: list[Path]) -> dict:
         "dictamen": dictamen,
         "rc": rc,
     }
+    if origen is not None:
+        # La copia materializada es limpia: el commit no tiene sucias, y su
+        # huella vacía es la constante de un árbol sin cambios. Se restituye
+        # la identidad histórica para que dos corridas comparen lo mismo.
+        medicion.update({
+            "raiz": str(origen["raiz"]),
+            "commit": origen["commit"],
+            "arbol": origen["arbol"],
+            "sucias": 0,
+            "h16": "e3b0c44298fc1c14",
+            "sujeto_sucio": False,
+        })
+    return medicion
 
 
 def agregar(mediciones: list[dict]) -> dict:

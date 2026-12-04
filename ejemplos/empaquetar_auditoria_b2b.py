@@ -31,10 +31,13 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
+import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from pathlib import Path
 
@@ -1162,6 +1165,164 @@ def _self_test() -> int:
                       f"estado={real['estado']} ΔG="
                       f"{real['delta']['brecha_delta_g']:+d}"))
 
+        # --- H18_1 · trayectoria de commits, del mas viejo al HEAD ---
+        hist = raiz / "sujeto-historia"
+        hist.mkdir()
+        unificado._fixture(hist)
+        _git_init(hist)
+        (hist / "NOTA.md").write_text("# nota\n", encoding="utf-8")
+        _git_det(hist, ["add", "-A"])
+        _git_det(hist, ["commit", "-qm", "nota"], ENTORNO_HISTORICO)
+        traza = auditar_trayectoria(hist, 3)
+        commits = _commits(hist, 3)
+        casos.append(("traza_orden", [f["commit"] for f in traza["commits"]]
+                      == commits and traza["n_commits"] == len(commits),
+                      f"commits={traza['n_commits']}"))
+        casos.append(("traza_encadenada",
+                      len(traza["comparaciones"]) == len(commits) - 1
+                      and all(c["rc"] == 0 for c in traza["comparaciones"])
+                      and all(c["estado"] == "ESTABLE"
+                              for c in traza["comparaciones"]),
+                      f"transiciones={traza['resumen']['transiciones']}"))
+        casos.append(("traza_identidad", all(
+            f["arbol"] == _arbol_de(hist, f["commit"])
+            for f in traza["commits"]),
+            "arboles del ODB original"))
+        casos.append(("traza_digesto", verificador.sella(traza)
+                      and traza["resumen"]["ultimo"] == commits[-1],
+                      traza["digesto"]["sha256"][:16]))
+        traza2 = auditar_trayectoria(hist, 3)
+        casos.append(("traza_determinista",
+                      _linea(traza) == _linea(traza2),
+                      "byte a byte" if _linea(traza) == _linea(traza2)
+                      else "difiere"))
+        restos = Path(tempfile.gettempdir()) / "custodia-trayectoria" / hist.name
+        casos.append(("traza_sin_restos", not restos.exists(),
+                      "copia temporal eliminada"))
+        for nombre, fn in (
+                ("traza_n_cero",
+                 lambda: auditar_trayectoria(hist, 0)),
+                ("traza_sin_git",
+                 lambda: auditar_trayectoria(raiz / "paquete", 1))):
+            try:
+                fn()
+                casos.append((nombre, False, "acepta entrada invalida"))
+            except (ValueError, OSError):
+                casos.append((nombre, True, "rechazo explicito"))
+
+        # `git archive` no debe permitir que un miembro escape de la copia.
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tf:
+            info = tarfile.TarInfo("../fuera.txt")
+            info.size = 1
+            tf.addfile(info, io.BytesIO(b"x"))
+        buf.seek(0)
+        with tarfile.open(fileobj=buf, mode="r:") as tf:
+            miembro = tf.getmembers()[0]
+            try:
+                _extraer_commit(buf.getvalue(), raiz / "extraccion")
+                casos.append(("traza_ruta_insegura", False,
+                              "acepta ../fuera.txt"))
+            except ValueError:
+                casos.append(("traza_ruta_insegura", True,
+                              f"rechaza {miembro.name}"))
+
+        # --- H18_3 · gate de CI con politica de frontera ---
+        gate_a = raiz / "gate-a"
+        gate_b = raiz / "gate-b"
+        gate = emitir_gate_ci(sujetos["apto"], gate_a)
+        emitir_gate_ci(sujetos["apto"], gate_b)
+        rel = sorted(str(p.relative_to(gate_a)) for p in gate_a.rglob("*")
+                     if p.is_file())
+        iguales = rel == sorted(str(p.relative_to(gate_b))
+                                for p in gate_b.rglob("*") if p.is_file()) \
+            and all((gate_a / n).read_bytes() == (gate_b / n).read_bytes()
+                    for n in rel)
+        casos.append(("gate_determinista", iguales,
+                      "byte a byte" if iguales else "difiere"))
+        politica = json.loads((gate_a / "custodia"
+                               / "politica_frontera.json").read_text(
+                                   encoding="utf-8"))
+        casos.append(("gate_politica",
+                      politica["esquema"] == ESQUEMA_POLITICA
+                      and verificador.sella(politica)
+                      and all(isinstance(v, int) for v in
+                              politica["umbrales"].values())
+                      and politica["superficie_base"]["declarada"]
+                      == gate["umbrales"]["superficie_declarada"],
+                      f"umbrales={politica['umbrales']}"))
+        casos.append(("gate_workflow",
+                      "custodia-gate" in (gate_a / ".github" / "workflows"
+                                          / "custodia-gate.yml").read_text(
+                                              encoding="utf-8")
+                      and not any(p.name == "recibo_cliente.json"
+                                  for p in gate_a.rglob("*")),
+                      "workflow sin paquete de cliente"))
+
+        def correr_gate(directorio, sujeto=None):
+            return subprocess.run(
+                [sys.executable, "-B",
+                 str(directorio / "custodia" / "verificar_politica.py"),
+                 "--sujeto", str(sujeto or sujetos["apto"]),
+                 "--politica", str(directorio / "custodia"
+                                   / "politica_frontera.json")],
+                capture_output=True, text=True)
+
+        verde = correr_gate(gate_a)
+        casos.append(("gate_verde", verde.returncode == 0,
+                      f"rc={verde.returncode}"))
+
+        def repolitizar(destino, mutar):
+            ruta_pol = destino / "custodia" / "politica_frontera.json"
+            doc = json.loads(ruta_pol.read_text(encoding="utf-8"))
+            mutar(doc)
+            cuerpo = {k: v for k, v in doc.items() if k != "digesto"}
+            doc["digesto"]["sha256"] = _sha(_canon(cuerpo))
+            ruta_pol.write_text(_linea(doc), encoding="utf-8")
+
+        rojo_dg = raiz / "gate-rojo-dg"
+        shutil.copytree(gate_a, rojo_dg)
+        repolitizar(rojo_dg,
+                    lambda d: d["umbrales"].__setitem__("delta_g", -1))
+        corrida = correr_gate(rojo_dg)
+        casos.append(("gate_bloquea_delta_g",
+                      corrida.returncode == 1
+                      and "GATE_DELTA_G" in corrida.stdout,
+                      f"rc={corrida.returncode}"))
+
+        gate_declarativa = raiz / "gate-declarativa"
+        emitir_gate_ci(raiz / "frontera_declarada", gate_declarativa)
+        pol_decl = json.loads((gate_declarativa / "custodia"
+                               / "politica_frontera.json").read_text(
+                                   encoding="utf-8"))
+        casos.append(("gate_axioma_declarado",
+                      len(pol_decl["axiomas_declarados"]) == 1
+                      and "native_decide" in pol_decl["axiomas_declarados"][0]
+                      and pol_decl["umbrales"]["frontera_axiomatica"] == 1,
+                      f"axiomas={pol_decl['axiomas_declarados']}"))
+
+        rojo_ax = raiz / "gate-rojo-ax"
+        shutil.copytree(gate_declarativa, rojo_ax)
+        repolitizar(rojo_ax,
+                    lambda d: d.__setitem__("axiomas_declarados", []))
+        corrida = correr_gate(rojo_ax, raiz / "frontera_declarada")
+        casos.append(("gate_bloquea_axioma",
+                      corrida.returncode == 1
+                      and "GATE_AXIOMA" in corrida.stdout,
+                      f"rc={corrida.returncode}"))
+
+        manipulado_pol = json.loads((gate_a / "custodia"
+                                     / "politica_frontera.json").read_text(
+                                         encoding="utf-8"))
+        manipulado_pol["umbrales"]["delta_g"] = 10 ** 6
+        (rojo_dg / "custodia" / "politica_frontera.json").write_text(
+            _linea(manipulado_pol), encoding="utf-8")
+        corrida = correr_gate(rojo_dg)
+        casos.append(("gate_rechaza_politica_manipulada",
+                      corrida.returncode == 3
+                      and "POLITICA ILEGIBLE" in corrida.stderr,
+                      f"rc={corrida.returncode}"))
+
         # --- H16_2 · SARIF 2.1.0 determinista ---
         sarif_base = raiz / "sujeto-declarativa"
         sarif_base.mkdir()
@@ -1209,6 +1370,385 @@ def _self_test() -> int:
     return 0 if total == len(casos) else 1
 
 
+def _git_det(raiz: Path, args: list[str], entorno: dict | None = None) -> subprocess.CompletedProcess:
+    """Git sin reloj ni locale: la misma consulta da los mismos bytes."""
+    env = dict(os.environ)
+    env.update({"GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C"})
+    if entorno:
+        env.update(entorno)
+    return subprocess.run(["git", "-C", str(raiz), *args],
+                          capture_output=True, env=env)
+
+
+ENTORNO_HISTORICO = {
+    "GIT_AUTHOR_NAME": "custodia",
+    "GIT_AUTHOR_EMAIL": "custodia@ejemplo.invalido",
+    "GIT_AUTHOR_DATE": "2000-01-01T00:00:00 +0000",
+    "GIT_COMMITTER_NAME": "custodia",
+    "GIT_COMMITTER_EMAIL": "custodia@ejemplo.invalido",
+    "GIT_COMMITTER_DATE": "2000-01-01T00:00:00 +0000",
+}
+
+ESQUEMA_TRAYECTORIA = "trayectoria-custodia-v1"
+
+
+def _commits(raiz: Path, n: int) -> list[str]:
+    proc = _git_det(raiz, ["rev-list", f"--max-count={n}", "HEAD"])
+    if proc.returncode != 0:
+        raise ValueError(f"no es un repositorio git legible: {raiz}")
+    return list(reversed(proc.stdout.decode().split()))
+
+
+def _arbol_de(raiz: Path, commit: str) -> str:
+    proc = _git_det(raiz, ["rev-parse", f"{commit}^{{tree}}"])
+    if proc.returncode != 0:
+        raise ValueError(f"commit sin árbol legible: {commit}")
+    return proc.stdout.decode().strip()
+
+
+def _extraer_commit(datos: bytes, destino: Path) -> None:
+    """Extrae un `git archive` sin aceptar rutas absolutas ni enlaces externos."""
+    with tarfile.open(fileobj=io.BytesIO(datos), mode="r:") as tf:
+        for miembro in tf.getmembers():
+            nombre = miembro.name
+            partes = Path(nombre).parts
+            if nombre.startswith("/") or ".." in partes:
+                raise ValueError(f"archivo con ruta insegura: {nombre}")
+            if miembro.issym() or miembro.islnk():
+                # Un enlace podría escapar de la copia; no se materializa.
+                continue
+            tf.extract(miembro, destino)
+
+
+def _materializar(raiz: Path, commit: str, base: Path) -> None:
+    proc = _git_det(raiz, ["archive", "--format=tar", commit])
+    if proc.returncode != 0:
+        raise ValueError(f"git archive falló para {commit}")
+    if base.exists():
+        shutil.rmtree(base)
+    base.mkdir(parents=True)
+    _extraer_commit(proc.stdout, base)
+    # Repositorio limpio con fechas fijas: el commit local es determinista y
+    # las aristas pueden sellar sus recibos sin arrastrar el reloj.
+    for args in (["init", "-q"], ["config", "user.email", "custodia@ejemplo.invalido"],
+                 ["config", "user.name", "custodia"], ["add", "-A"]):
+        _git_det(base, args)
+    _git_det(base, ["commit", "-qm", "materializacion"], ENTORNO_HISTORICO)
+
+
+def auditar_trayectoria(ruta: Path, n_commits: int) -> dict:
+    """Mide los últimos `n_commits` commits de un sujeto, del más viejo al HEAD.
+
+    Cada commit se materializa en una copia temporal limpia (`git archive`), se
+    mide con las tres aristas y se encadena con el comparador del Acto 17. El
+    sujeto no se toca: solo se lee su ODB. La ruta de la copia es determinista
+    para que dos corridas produzcan el mismo recibo byte a byte.
+    """
+    raiz = ruta.expanduser().resolve()
+    if n_commits < 1:
+        raise ValueError("--n-commits debe ser >= 1")
+    commits = _commits(raiz, n_commits)
+    if not commits:
+        raise ValueError(f"el sujeto no tiene commits: {raiz}")
+    nombre = raiz.name
+    raiz_copias = Path(tempfile.gettempdir()) / "custodia-trayectoria" / nombre
+    if raiz_copias.exists():
+        shutil.rmtree(raiz_copias)
+    recibos: list[dict] = []
+    filas: list[dict] = []
+    try:
+        for commit in commits:
+            base = raiz_copias / commit[:12]
+            _materializar(raiz, commit, base)
+            m = unificado.medir(base, [], origen={
+                "raiz": raiz, "commit": commit,
+                "arbol": _arbol_de(raiz, commit)})
+            shutil.rmtree(base, ignore_errors=True)
+            rec = unificado.recibo_cliente(m, nombre)
+            recibos.append(rec)
+            filas.append({
+                "commit": commit,
+                "arbol": m["arbol"],
+                "versionados": m["versionados"],
+                "dictamen": m["dictamen"],
+                "rc": m["rc"],
+                "criticos": m["criticos"],
+                "no_medidos": m["no_medidos"],
+                "materia": m["materia"],
+                "superficie_frontera": m["superficie_frontera"],
+                "digesto": rec["digesto"]["sha256"],
+            })
+    finally:
+        shutil.rmtree(raiz_copias, ignore_errors=True)
+
+    comparaciones = [comparar_recibos(antes, ahora)
+                     for antes, ahora in zip(recibos, recibos[1:])]
+    conteo = {"APTO": 0, "APTO_CON_FRONTERA": 0, "NO_APTO": 0,
+              "INDETERMINADO": 0}
+    for fila in filas:
+        conteo[fila["dictamen"]] += 1
+    salida = {
+        "esquema": ESQUEMA_TRAYECTORIA,
+        "sujeto": nombre,
+        "raiz": str(raiz),
+        "n_commits": len(filas),
+        "commits": filas,
+        "recibos": recibos,
+        "comparaciones": comparaciones,
+        "conteo": conteo,
+        "resumen": {
+            "primero": filas[0]["commit"],
+            "ultimo": filas[-1]["commit"],
+            "delta_g_inicial": filas[0]["superficie_frontera"]["brecha_delta_g"],
+            "delta_g_final": filas[-1]["superficie_frontera"]["brecha_delta_g"],
+            "transiciones": [c["estado"] for c in comparaciones],
+        },
+        # El rc es el del commit medido como HEAD: medir historia no es un
+        # fallo, y un ΔG que sube sigue siendo frontera, no divergencia.
+        "rc": filas[-1]["rc"],
+    }
+    carga = dict(salida)
+    salida["digesto"] = {
+        "algoritmo": "sha256(utf8(json_canonico_sin_digesto))",
+        "sha256": _sha(_canon(carga)),
+    }
+    return salida
+
+
+ESQUEMA_POLITICA = "politica-frontera-v1"
+CADENA_GATE = ("auditar_atestacion_lean.py",
+               "auditar_conservacion_certificados.py",
+               "auditar_deriva_declarativa.py",
+               "empaquetar_auditoria_b2b.py",
+               "plantilla_verificar_recibo_b2b.py",
+               "recibo_unificado_custodia.py")
+
+WORKFLOW_GATE = """name: custodia-gate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  custodia:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: verificar politica de frontera
+        run: >-
+          python3 custodia/verificar_politica.py
+          --sujeto .
+          --politica custodia/politica_frontera.json
+          --sarif custodia/custodia.sarif
+      - name: publicar SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: custodia/custodia.sarif
+"""
+
+VERIFICADOR_POLITICA = '''#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Verifica la politica de frontera de un sujeto. Sin red, sin relojes.
+
+Lee `politica_frontera.json` (politica-frontera-v1), vuelve a medir el sujeto
+con la cadena de auditoria copiada en este mismo directorio y bloquea con
+RC 1 si:
+
+  * la superficie declarada supera el umbral `superficie_declarada`;
+  * la brecha ΔG supera el umbral `delta_g` (incremento de frontera);
+  * aparece un axioma que la politica no declara, o crece su numero;
+  * el sujeto tiene `sorry`, axiomas no declarados o un dictamen no APTO.
+
+El paquete de cuatro ficheros del cliente no se toca: esta pieza es un gate.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ESQUEMA = "politica-frontera-v1"
+
+
+def _canon(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False).encode("utf-8")
+
+
+def _sella(doc):
+    digesto = doc.get("digesto") or {}
+    cuerpo = {k: v for k, v in doc.items() if k != "digesto"}
+    return (digesto.get("algoritmo") == "sha256(utf8(json_canonico_sin_digesto))"
+            and digesto.get("sha256") == hashlib.sha256(_canon(cuerpo)).hexdigest())
+
+
+def _cadena(aqui):
+    return aqui.parent
+
+
+def _medir(aqui, sujeto, sarif):
+    raiz = aqui.parent
+    if sarif:
+        subprocess.run([sys.executable, str(raiz / "empaquetar_auditoria_b2b.py"),
+                        "--sujeto", str(sujeto), "--sarif", str(sarif)],
+                       capture_output=True)
+    with tempfile.TemporaryDirectory(prefix="gate-custodia-") as tmp:
+        recibo = Path(tmp) / "recibo_unificado.json"
+        proc = subprocess.run([sys.executable,
+                               str(raiz / "recibo_unificado_custodia.py"),
+                               "--sujeto", str(sujeto),
+                               "--recibo-salida", str(recibo)],
+                              capture_output=True)
+        if not recibo.is_file():
+            detalle = (proc.stderr or proc.stdout).decode("utf-8", "replace")
+            raise RuntimeError(f"la cadena de auditoria no midio el sujeto: {detalle.strip()}")
+        return json.loads(recibo.read_text(encoding="utf-8"))["sujetos"][0]
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--sujeto", required=True, help="raiz del sujeto a medir")
+    p.add_argument("--politica", required=True, help="politica_frontera.json")
+    p.add_argument("--sarif", default=None, help="emite SARIF del sujeto")
+    args = p.parse_args(argv)
+
+    aqui = Path(__file__).resolve()
+    sujeto = Path(args.sujeto).expanduser().resolve()
+    politica = json.loads(Path(args.politica).read_text(encoding="utf-8"))
+    if politica.get("esquema") != ESQUEMA or not _sella(politica):
+        print("GATE POLITICA ILEGIBLE: esquema o digesto no validos", file=sys.stderr)
+        return 3
+
+    try:
+        sujeto_medido = _medir(aqui, sujeto, args.sarif)
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"GATE NO MEDIDO: {exc}", file=sys.stderr)
+        return 3
+
+    superficie = sujeto_medido["superficie_frontera"]
+    umbrales = politica["umbrales"]
+    frontera = (sujeto_medido.get("aristas") or {}).get("A", {}).get("frontera") or {}
+    axiomas = set(frontera.get("axiomas") or [])
+    declarados = set(politica.get("axiomas_declarados") or [])
+    fallos = []
+    if sujeto_medido["rc"] != 0:
+        fallos.append(("GATE_AUDITORIA", f"dictamen={sujeto_medido['dictamen']}"))
+    if superficie["declarada"] > umbrales["superficie_declarada"]:
+        fallos.append(("GATE_SUPERFICIE",
+                       f"declarada={superficie['declarada']} > "
+                       f"{umbrales['superficie_declarada']}"))
+    if superficie["brecha_delta_g"] > umbrales["delta_g"]:
+        fallos.append(("GATE_DELTA_G",
+                       f"ΔG={superficie['brecha_delta_g']} > {umbrales['delta_g']}"))
+    if len(axiomas) > umbrales["frontera_axiomatica"]:
+        fallos.append(("GATE_AXIOMA",
+                       f"axiomas={len(axiomas)} > {umbrales['frontera_axiomatica']}"))
+    if axiomas - declarados:
+        fallos.append(("GATE_AXIOMA",
+                       "no declarados: " + ", ".join(sorted(axiomas - declarados))))
+    if frontera.get("no_declarados"):
+        fallos.append(("GATE_AXIOMA",
+                       "no declarados: " + ", ".join(frontera["no_declarados"])))
+    if frontera.get("sorry", 0):
+        fallos.append(("GATE_SORRY", f"sorry={frontera['sorry']}"))
+
+    print(f"GATE · sujeto={sujeto.name} declarada={superficie['declarada']}/"
+          f"{umbrales['superficie_declarada']} ΔG={superficie['brecha_delta_g']}/"
+          f"{umbrales['delta_g']} axiomas={len(axiomas)}/"
+          f"{umbrales['frontera_axiomatica']}")
+    for codigo, detalle in fallos:
+        print(f"  BLOQUEA {codigo} · {detalle}")
+    print("GATE VERDE" if not fallos else "GATE ROJO")
+    return 0 if not fallos else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+'''
+
+
+def _politica_de(m: dict, etiqueta: str) -> dict:
+    superficie = m["superficie_frontera"]
+    frontera = (m["aristas"]["A"].get("frontera") or {})
+    axiomas = sorted(frontera.get("axiomas") or [])
+    politica = {
+        "esquema": ESQUEMA_POLITICA,
+        "sujeto": etiqueta,
+        "commit_base": m["commit"],
+        "arbol_base": m["arbol"],
+        "umbrales": {
+            "superficie_declarada": superficie["declarada"],
+            "delta_g": superficie["brecha_delta_g"],
+            "frontera_axiomatica": len(axiomas),
+        },
+        "axiomas_declarados": axiomas,
+        "superficie_base": {
+            "declarada": superficie["declarada"],
+            "sostenida": superficie["sostenida"],
+            "brecha_delta_g": superficie["brecha_delta_g"],
+            "cobertura_frac": superficie["cobertura_frac"],
+        },
+    }
+    politica["digesto"] = {
+        "algoritmo": "sha256(utf8(json_canonico_sin_digesto))",
+        "sha256": _sha(_canon(politica)),
+    }
+    return politica
+
+
+def emitir_gate_ci(ruta: Path, salida_dir: Path) -> dict:
+    """Emite un gate de CI reproducible para un sujeto.
+
+    Escribe `DIR/.github/workflows/custodia-gate.yml`, la politica de frontera
+    con umbrales enteros en `DIR/custodia/` y una copia de la cadena de
+    auditoria, para que el workflow no dependa de instalar nada. No toca el
+    paquete de cuatro ficheros del cliente: son artefactos distintos.
+    """
+    raiz = ruta.expanduser().resolve()
+    salida = salida_dir.expanduser().resolve()
+    m = unificado.medir(raiz, [])
+    politica = _politica_de(m, raiz.name)
+
+    destino_custodia = salida / "custodia"
+    destino_workflow = salida / ".github" / "workflows"
+    destino_custodia.mkdir(parents=True, exist_ok=True)
+    destino_workflow.mkdir(parents=True, exist_ok=True)
+    (destino_workflow / "custodia-gate.yml").write_text(WORKFLOW_GATE,
+                                                        encoding="utf-8")
+    (destino_custodia / "politica_frontera.json").write_text(
+        _linea(politica), encoding="utf-8")
+    (destino_custodia / "verificar_politica.py").write_text(VERIFICADOR_POLITICA,
+                                                            encoding="utf-8")
+    origen = Path(__file__).resolve().parent
+    copiados = []
+    for nombre in CADENA_GATE:
+        shutil.copyfile(origen / nombre, destino_custodia / nombre)
+        copiados.append(nombre)
+    return {
+        "sujeto": raiz.name,
+        "workflow": str(destino_workflow / "custodia-gate.yml"),
+        "politica": str(destino_custodia / "politica_frontera.json"),
+        "verificador": str(destino_custodia / "verificar_politica.py"),
+        "cadena": copiados,
+        "umbrales": politica["umbrales"],
+        "digesto": politica["digesto"]["sha256"],
+        "dictamen_base": m["dictamen"],
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1229,6 +1769,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--comparar-recibos", nargs=2, default=None,
                    metavar=("ANTERIOR", "ACTUAL"),
                    help="compara dos recibos del mismo sujeto y emite la progresion")
+    p.add_argument("--auditar-trayectoria", metavar="RUTA", default=None,
+                   help="mide los ultimos commits de un sujeto, del mas viejo al HEAD")
+    p.add_argument("--n-commits", type=int, default=4, metavar="N",
+                   help="commits a medir con --auditar-trayectoria (por defecto 4)")
+    p.add_argument("--emitir-gate-ci", metavar="RUTA", default=None,
+                   help="emite workflow + politica de frontera para RUTA")
     p.add_argument("--alcance", default=None,
                    help="nota de alcance para el dictamen")
     p.add_argument("--self-test", action="store_true", help="canarios sinteticos")
@@ -1236,6 +1782,60 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.self_test:
         return _self_test()
+
+    if args.emitir_gate_ci:
+        if args.sujeto or args.sujeto_unico or args.comparar_recibos \
+                or args.auditar_trayectoria:
+            p.error("--emitir-gate-ci no se combina con otros modos")
+        ruta = Path(args.emitir_gate_ci).expanduser()
+        if not ruta.is_dir():
+            print(f"SUJETO ILEGIBLE: {ruta} no es un directorio", file=sys.stderr)
+            return 3
+        if not args.salida_dir:
+            p.error("--emitir-gate-ci exige --salida-dir")
+        try:
+            gate = emitir_gate_ci(ruta, Path(args.salida_dir))
+        except (ValueError, OSError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 3
+        print(f"GATE CI {Path(args.salida_dir).resolve()}")
+        print(f"  sujeto={gate['sujeto']} dictamen_base={gate['dictamen_base']} "
+              f"umbrales={gate['umbrales']} digesto={gate['digesto'][:16]}")
+        print(f"  workflow={gate['workflow']}")
+        print(f"  politica={gate['politica']}")
+        print(f"  cadena={len(gate['cadena'])} ficheros en custodia/")
+        return 0
+
+    if args.auditar_trayectoria:
+        if args.sujeto or args.sujeto_unico or args.comparar_recibos:
+            p.error("--auditar-trayectoria no se combina con --sujeto, "
+                    "--sujeto-unico ni --comparar-recibos")
+        ruta = Path(args.auditar_trayectoria).expanduser()
+        if not ruta.is_dir():
+            print(f"SUJETO ILEGIBLE: {ruta} no es un directorio", file=sys.stderr)
+            return 3
+        try:
+            tray = auditar_trayectoria(ruta, args.n_commits)
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 3
+        destino = (Path(args.salida).expanduser() if args.salida
+                   else Path("trayectoria.json"))
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_bytes(_linea(tray).encode("utf-8"))
+        print(f"TRAYECTORIA {destino.resolve()}")
+        print(f"  sujeto={tray['sujeto']} commits={tray['n_commits']} "
+              f"rc={tray['rc']} digesto={tray['digesto']['sha256'][:16]}")
+        for fila in tray["commits"]:
+            s = fila["superficie_frontera"]
+            print(f"  {fila['commit'][:12]} {fila['dictamen']:<11} "
+                  f"D={s['declarada']} S={s['sostenida']} "
+                  f"ΔG={s['brecha_delta_g']}")
+        for comp in tray["comparaciones"]:
+            print(f"  {comp['anterior']['commit'][:12]}->"
+                  f"{comp['actual']['commit'][:12]} {comp['estado']} "
+                  f"ΔG{comp['delta']['brecha_delta_g']:+d}")
+        return tray["rc"]
 
     if args.comparar_recibos:
         if args.sujeto or args.sujeto_unico:

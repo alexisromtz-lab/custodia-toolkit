@@ -509,6 +509,94 @@ determinista, CLI con digesto, CLI con `RC` y recibo real). Total `36/36`;
 `recibo_unificado_custodia.py` sube a `8/8` con los tres canarios de superficie
 (`APTO` con `ΔG = 2`, `NO_APTO` con `ΔG = 3` e `INDETERMINADO` con `0/1`).
 
+### Acto 18 · trayectoria de commits, recibos autocontenidos y gate de CI
+
+El Acto 18 mide el movimiento, no solo la foto: recorrer los últimos commits de
+un sujeto, reconocer los recibos que se verifican a sí mismos y convertir la
+política de frontera en un gate que bloquea al cliente. Sigue sin red, sin
+reloj y sin escribir en ningún árbol externo.
+
+**H18_1 · `--auditar-trayectoria`.** `--auditar-trayectoria RUTA --n-commits N
+[--salida TRAYECTORIA.json]` toma los `N` commits alcanzables desde `HEAD`, los
+ordena del más viejo al nuevo, materializa cada uno con `git archive` en una
+copia temporal limpia, mide las tres aristas y encadena las fotos con el
+comparador del Acto 17. La copia se inicializa como repositorio local con fechas
+fijas y se elimina al terminar; el sujeto solo se lee. La identidad del recibo
+se normaliza al commit original (`raiz`, `commit`, `arbol`, `sucias = 0`,
+`h16 = e3b0c44298fc1c14`), de modo que dos corridas dan el mismo archivo byte a
+byte. El `RC` de la trayectoria es el del commit medido como `HEAD`: medir
+historia no es un fallo y un `ΔG` que sube sigue siendo frontera, no
+divergencia.
+
+| sujeto | commits | rango | `ΔG` | dictamen | transiciones | `RC` |
+|---|---:|---|---:|---|---|---:|
+| `agent-browser` | 4 | `2c7991c9`→`6323df57` | `0,0,0,0` | `APTO` | `ESTABLE×3` | 0 |
+| `ace-step-ui` | 1 | `a1fdf91` | `6` | `NO_APTO` | — | 1 |
+| `free-claude-code` | 4 | `a437df59`→`e2fa4b66` | `0,0,0,0` | `APTO` | `ESTABLE×3` | 0 |
+| `protocol-core` | 4 | `decee9b1`→`0bdada1f` | `7,7,7,7` | `NO_APTO` | `ESTABLE×3` | 1 |
+
+`agent-browser` declara y sostiene `42`, `42`, `43` y `43` en sus cuatro
+commits; `free-claude-code`, `33` en los cuatro; `ace-step-ui` declara `42` y
+sostiene `36` en su único commit; `protocol-core` declara `38,41,41,43` y
+sostiene `31,34,34,36`, siempre con `ΔG = 7`. `protocol-core` avanzó durante la
+sesión: la foto publicada es la de `0bdada1f` y dos corridas consecutivas sobre
+ese mismo `HEAD` dieron `cmp` byte a byte. Los cuatro sujetos repitieron
+`cmp` idéntico en dos corridas y no dejaron copias temporales. Los digestos de
+trayectoria fueron `315abd233e8726c0` (`agent-browser`), `447179955d85afbd`
+(`ace-step-ui`), `d19c9858822bf0e7` (`free-claude-code`) y
+`42424ca4db9942a0` (`protocol-core`).
+
+**H18_2 · recibos autocontenidos.** `exact-lattice-quantiles` @ `9f17279`
+dejó de ser `INDETERMINADO`: sus cuatro recibos de demanda, rotación,
+estaciones y capacidad declaran `hash_scope`, traen un `sha256` canónico
+(`sha256(json sin sha256, sort_keys, separators=(",",":"), ensure_ascii=True)`),
+no usan `float` y su aritmética se deduce de sus propios campos. La arista `K5`
+los verifica sin ejecutar código del sujeto: `53/53` leyes conformes, cero
+discrepancias y cero falsos positivos. El dictamen es `APTO` con `RC 0`,
+`declarada = 160`, `sostenida = 152`, `ΔG = 8`, cobertura `19/20` y escala `L`.
+
+La frontera se re-ancló con una regla estrecha: si `source.path` es una ruta
+**externa** y su blob no está en el ODB del sujeto, la tabla citada queda
+`NO_APLICA` como `CITA_EXTERNA` y suma a la frontera (`ΔG`), no al fallo ni al
+cero. La guardia anti-evasión impide abusar de ella: si `source.path` es una
+ruta versionada del sujeto y el blob falta, sigue siendo `NO_MEDIDO`. Así, las
+`7` tablas del acta citadas pero no sostenidas aparecen como
+`D3 tablas = 7 · citas_externas = 7`, y `K4` cierra `17` leyes (`16` conformes,
+`1` no aplica por cita externa). El canario de mutación confirma el sello:
+íntegro `RC 0` con `53` leyes; mutado `RC 1` con una discrepancia en
+`verificacion.discrepancias` de `recibo_demanda_20261203.json`; `CANARIO OK` y
+`RC 0` global.
+
+**H18_3 · `--emitir-gate-ci`.** `--emitir-gate-ci RUTA --salida-dir DIR` escribe
+`.github/workflows/custodia-gate.yml` y `custodia/politica_frontera.json`
+(`politica-frontera-v1`), con umbrales enteros `(S_decl, ΔG_max,
+frontera_axiomatica)`, la lista de axiomas declarados, la superficie base y el
+digesto canónico de la política. Copia además un verificador autónomo y la
+cadena de auditoría en `custodia/`, para que el workflow no instale nada. El
+gate invoca la medición del sujeto y `--sarif`, y bloquea con `RC 1` cuando el
+sujeto no es `APTO`, cuando `declarada > S_decl`, cuando `ΔG > ΔG_max`, cuando
+aparece un axioma no declarado o crece su número, cuando hay `sorry` o cuando
+la frontera trae no declarados. Una política con el digesto manipulado se
+rechaza con `RC 3`. No toca el paquete de cuatro ficheros del cliente: no
+emite `recibo_cliente.json` ni ningún quinto fichero.
+
+`agent-browser` emitió umbrales `(43, 0, 0)` y el gate dio `GATE VERDE` con
+`RC 0`; `exact-lattice-quantiles` emitió `(160, 8, 0)` y también verde. Bajar
+`ΔG_max` a `7` produjo `GATE_DELTA_G` y `RC 1`; vaciar los axiomas declarados
+en el sujeto con `native_decide` produjo `GATE_AXIOMA` y `RC 1`. Dos emisiones
+del gate dieron los ocho ficheros idénticos byte a byte (`diff -rq` vacío). La
+política de `agent-browser` selló `66d9432a5a51d707` y la de
+`exact-lattice-quantiles`, `422025afb82755d5`.
+
+**Cierre.** `empaquetar_auditoria_b2b.py --self-test` `RC 0` (`53/53`, con
+`17` canarios nuevos de trayectoria y gate), `auditar_conservacion_certificados.py
+--self-test` `RC 0` (`14/14`), `recibo_unificado_custodia.py --self-test`
+`RC 0` (`8/8`), `auditar_atestacion_lean.py --self-test` `RC 0` (`4/4`),
+`verify_all.py --self-test` `RC 0` (`24/24`, raíz `b4620fd68bff7e86`) y
+`custodia-audit --self-test` `RC 0` (`8/8`). `verify_all --handoff-check` sigue
+`RC 1` (`2/10`: espectral y monotile, con escrituras ajenas); no se repina.
+`__pycache__ = 0`, temporales borrados y `git status` limpio tras el commit.
+
 ## Lo que este índice no dice
 
 - No re-mide los sujetos: los conteos son los de cada dictamen, con su fecha y
@@ -548,6 +636,16 @@ determinista, CLI con digesto, CLI con `RC` y recibo real). Total `36/36`;
   APTO_CON_FRONTERA` cuenta como `REGRESION` porque el rango lo dice, no porque
   el sujeto empeore. La comparación exige dos fotos del **mismo** sujeto y un
   recibo del Acto 17 o posterior; no reconstruye recibos viejos.
+- El Acto 18 mide **movimiento**, no corrección: `--auditar-trayectoria`
+  materializa el árbol de cada commit, no su build ni sus dependencias, y solo
+  alcanza commits que sigan existiendo en el ODB; un enlace simbólico no se
+  materializa. `CITA_EXTERNA` es una frontera declarada, no una tabla
+  comprobada: `exact-lattice-quantiles` es `APTO` con `7` tablas externas y
+  `ΔG = 8`, y un recibo autocontenido prueba que el recibo no se contradice, no
+  que el modelo sea correcto. El gate de CI compara umbrales, no demuestra
+  teoremas: un axioma declarado sigue siendo deuda, y un `RC 1` por `ΔG` pide
+  revisión, no certifica un fallo. `protocol-core` se movió durante la sesión;
+  la foto es la de `0bdada1f`.
 - `verify_all.py --handoff-check` sigue en `RC 1` (`2/10` desfasadas por
   escrituras ajenas). Este índice no repina ese snapshot; los valores de cada
   corrida quedan en `journal/2026-12-03.md`.
