@@ -1208,6 +1208,173 @@ def dualidad_bondareva(deltas: dict[tuple[str, ...], int],
     }
 
 
+CRITERIO_SENSIBILIDAD = (
+    "politopo dual Lambda*(c) y derivada direccional de Danskin: "
+    "dim aff Lambda*(c) = rango_Q{lam^(r)-lam^(1)}; el baricentro "
+    "lam_bar=(1/m)sum_r lam^(r) es balanceado, optimo y de soporte maximo; "
+    "D_dc eps* = max_r (mu^(r) dc(N) - sum_S lam_S^(r) dc(S)) sobre las "
+    "colecciones optimas; el umbral de camara es t*(dc)=min{(eps*-obj_b(c))/"
+    "(s_b-D) : obj_b(c)<eps*, s_b>D} sobre las colecciones balanceadas "
+    "minimales, con s_b=mu_b dc(N)-sum_S lam_S^b dc(S); dentro de la camara "
+    "eps*(c+t dc)=eps*+t D_dc eps* y en t>t* cambia la pendiente")
+
+
+def _cobertura(coleccion, clases: tuple[str, ...]) -> Fraction:
+    """`mu = sum_{S contiene clases[0]} lam_S`, comun a todas las clases."""
+    return sum((w for s, w in coleccion if clases[0] in s), Fraction(0))
+
+
+def _objetivo_dual(coleccion, g, clases: tuple[str, ...]) -> Fraction:
+    """`mu*c(N) - sum_S lam_S*c(S)`, el objetivo dual de una coleccion."""
+    return (_cobertura(coleccion, clases) * g(clases)
+            - sum((w * g(s) for s, w in coleccion), Fraction(0)))
+
+
+def _direccion_uniforme(clases: tuple[str, ...]) -> dict:
+    """`dc(S)=1` en toda coalicion propia y `dc(N)=0`."""
+    return {s: Fraction(0) if s == clases else Fraction(1)
+            for s in _subconjuntos(clases)}
+
+
+def _direccion_por_clase(clases: tuple[str, ...]) -> dict:
+    """Deriva aditiva por clase: peso `i+1` en la clase `i`-esima.
+
+    Extiende el peso a cada coalicion como la suma de sus clases y deja
+    `dc(N)=0`. Es la direccion que rompe la simetria de la perturbacion
+    uniforme: colecciones con distinta cobertura `mu` tienen distinta
+    pendiente y el umbral de camara puede ser finito.
+    """
+    peso = {c: Fraction(i + 1) for i, c in enumerate(clases)}
+    return {s: Fraction(0) if s == clases
+            else sum((peso[c] for c in s), Fraction(0))
+            for s in _subconjuntos(clases)}
+
+
+def _umbral_json(t: Fraction | None) -> dict:
+    """Umbral de camara en JSON: `None` viaja como `infinito`."""
+    if t is None:
+        return {"finito": False, "texto": "infinito"}
+    r = _racional(t)
+    return {"finito": True, "valor": r, "texto": r["texto"]}
+
+
+def _capa_sensibilidad(deltas: dict[tuple[str, ...], int],
+                       clases: tuple[str, ...], direccion: dict,
+                       eps: Fraction, optimas: list) -> dict:
+    """Derivada de Danskin y primer cruce de muro para una direccion dada.
+
+    `D = max_r (mu^(r) dc(N) - sum_S lam_S^(r) dc(S))` sobre las colecciones
+    optimas. El umbral es el primer `t>0` en que una coleccion no optima
+    alcanza la trayectoria lineal `eps* + t D`; se resuelve
+    `obj_b(c)+t s_b = eps*+t D` y se toma el minimo con `s_b > D`.
+    """
+    g = _g(deltas)
+    todas = [b for b in _colecciones_minimas(clases)
+             if frozenset(s for s, _ in b) != frozenset({clases})]
+
+    def dc(s: tuple[str, ...]) -> Fraction:
+        return direccion.get(tuple(sorted(s)), Fraction(0))
+
+    def pendiente(b) -> Fraction:
+        return (_cobertura(b, clases) * dc(clases)
+                - sum((w * dc(s) for s, w in b), Fraction(0)))
+
+    derivada = None
+    for _mu, b in optimas:
+        p = pendiente(b)
+        derivada = p if derivada is None or p > derivada else derivada
+    umbral = None
+    for b in todas:
+        obj = _objetivo_dual(b, g, clases)
+        if obj >= eps:
+            continue
+        p = pendiente(b)
+        if p <= derivada:
+            continue
+        t = (eps - obj) / (p - derivada)
+        if t > 0 and (umbral is None or t < umbral):
+            umbral = t
+    return {"derivada": derivada, "umbral": umbral,
+            "colecciones_balanceadas": len(todas)}
+
+
+def sensibilidad_dual(deltas: dict[tuple[str, ...], int],
+                      clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Politopo dual `Lambda*(c)`, derivada de Danskin y camara parametrica.
+
+    Sobre las colecciones balanceadas optimas `Lambda*(c)` calcula la
+    dimension afin del politopo dual por rango exacto de las diferencias, el
+    baricentro (que reparte peso estricto sobre todo el soporte tenso) y, en
+    dos direcciones canonicas, la derivada direccional de `eps*` y el primer
+    umbral `t*` en que otra coleccion balanceada alcanza el optimo.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("sensibilidad requiere entre dos y cinco clases")
+    eps = epsilon_least_core(deltas, clases)
+    optimas = _colecciones_optimas(deltas, clases, eps)
+    if not optimas:
+        raise ValueError("sensibilidad sin colecciones optimas")
+    g = _g(deltas)
+    soporte_union = sorted({s for _mu, b in optimas for s, _w in b},
+                           key=lambda x: (len(x), x))
+    vectores = []
+    for _mu, b in optimas:
+        pesos = {s: w for s, w in b}
+        vectores.append([pesos.get(s, Fraction(0)) for s in soporte_union])
+    if len(vectores) > 1:
+        base = vectores[0]
+        dim_dual = _rango_entero(
+            [[a - b for a, b in zip(v, base)] for v in vectores[1:]])
+    else:
+        dim_dual = 0
+    m = len(optimas)
+    bar = {s: sum((dict(b).get(s, Fraction(0)) for _mu, b in optimas),
+                  Fraction(0)) / m for s in soporte_union}
+    coberturas = [sum((bar[s] for s in soporte_union if c in s),
+                      Fraction(0)) for c in clases]
+    mu_bar = coberturas[0]
+    suma_bar = sum(bar.values(), Fraction(0))
+    balanceada = all(x == mu_bar for x in coberturas) and suma_bar == 1
+    obj_bar = mu_bar * g(clases) - sum(
+        (w * g(s) for s, w in bar.items()), Fraction(0))
+    soporte_max = (all(w > 0 for w in bar.values())
+                   and {s for s, w in bar.items() if w > 0}
+                   == set(soporte_union))
+    uniforme = _direccion_uniforme(clases)
+    capa_u = _capa_sensibilidad(deltas, clases, uniforme, eps, optimas)
+    por_clase = _direccion_por_clase(clases)
+    capa_c = _capa_sensibilidad(deltas, clases, por_clase, eps, optimas)
+    return {
+        "metodo": "danskin-camara-v1",
+        "criterio": CRITERIO_SENSIBILIDAD,
+        "clases": list(clases),
+        "epsilon_least_core": _racional(eps),
+        "numero_colecciones_optimas": m,
+        "dim_politopo_dual": dim_dual,
+        "dim_dual_cota": dim_dual <= m - 1,
+        "coleccion_baricentrica": {
+            "cobertura": _racional(mu_bar),
+            "pesos": [{"coalicion": list(s), "peso": _racional(bar[s])}
+                      for s in soporte_union],
+            "soporte": [list(s) for s in soporte_union],
+            "suma_pesos": _racional(suma_bar),
+            "balanceada": balanceada,
+            "optima": obj_bar == eps,
+            "soporte_maximo": soporte_max,
+        },
+        "derivada_direccional_uniforme": _racional(capa_u["derivada"]),
+        "radio_camara_uniforme": _umbral_json(capa_u["umbral"]),
+        "direccion_por_clase": {
+            "pesos_clase": {c: str(i + 1) for i, c in enumerate(clases)},
+            "derivada": _racional(capa_c["derivada"]),
+            "radio_camara": _umbral_json(capa_c["umbral"]),
+        },
+        "camara_uniforme_global": capa_u["umbral"] is None,
+    }
+
+
 def _bloque_vertices(eps: Fraction, vertices: list,
                      clases: tuple[str, ...], delta_union: int) -> dict:
     filas = []
@@ -2357,6 +2524,9 @@ def acoplamiento_k(raiz: Path, union: dict,
         # H30_1 · certificado dual exacto de Bondareva-Shapley y casco afin
         # tenso E*(c) con dimension contrastada por dos vias exactas.
         bloque["dualidad_bondareva"] = dualidad_bondareva(deltas, clases)
+        # H31_1 · politopo dual Lambda*(c), derivada direccional de Danskin y
+        # radio de camara parametrica en dos direcciones canonicas.
+        bloque["sensibilidad_dual"] = sensibilidad_dual(deltas, clases)
         # H26_1 · la geometría afín y Weber viajan con el recibo.
         bloque["metricas_nucleo"] = _bloque_metricas(
             eps25, verts25, clases, x_nu, delta_union, deltas)
@@ -3285,6 +3455,12 @@ def _self_test() -> int:
         col30 = 0
         tens30 = 0
         mu30 = set()
+        # H31_1 · sensibilidad parametrica: derivada de Danskin y camara.
+        fallos31 = []
+        dim31 = {}
+        finitos31 = 0
+        tmax31 = None
+        colmax31 = 0
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -3538,6 +3714,55 @@ def _self_test() -> int:
                 tens30 = max(tens30, d30["numero_tensas"])
                 mu30.update(p["cobertura"]["texto"]
                             for p in d30["colecciones_optimas"])
+                # H31_1 · politopo dual, derivada de Danskin y primer cruce:
+                # en la camara la identidad es lineal y en `2t*` la pendiente
+                # ya cambio. La direccion uniforme mueve la cara entera sin
+                # cruce (`D = -1`, `t* = infinito`).
+                s31 = sensibilidad_dual(juego, clases24)
+                d31 = s31["direccion_por_clase"]
+                b31 = s31["coleccion_baricentrica"]
+                eps31 = _de_racional(s31["epsilon_least_core"])
+                if not (b31["balanceada"] and b31["optima"]
+                        and b31["soporte_maximo"]):
+                    fallos31.append((familia, "baricentrica"))
+                if not (0 <= s31["dim_politopo_dual"]
+                        <= s31["numero_colecciones_optimas"] - 1):
+                    fallos31.append((familia, "dim"))
+                dim31[s31["dim_politopo_dual"]] = (
+                    dim31.get(s31["dim_politopo_dual"], 0) + 1)
+                colmax31 = max(colmax31,
+                               s31["numero_colecciones_optimas"])
+                if not (s31["derivada_direccional_uniforme"]["texto"]
+                        == "-1/1"
+                        and s31["camara_uniforme_global"]
+                        and not s31["radio_camara_uniforme"]["finito"]):
+                    fallos31.append((familia, "uniforme"))
+                D31 = _de_racional(d31["derivada"])
+                tv31 = d31["radio_camara"]
+                direc31 = _direccion_por_clase(clases24)
+                if tv31["finito"]:
+                    finitos31 += 1
+                    t31 = Fraction(tv31["valor"]["num"],
+                                   tv31["valor"]["den"])
+                    tmax31 = t31 if tmax31 is None else max(tmax31, t31)
+                    dentro31 = t31 / 2
+                else:
+                    t31 = None
+                    dentro31 = Fraction(1)
+                pert31 = {
+                    q: Fraction(juego.get(q, 0))
+                    + dentro31 * direc31.get(q, Fraction(0))
+                    for q in _subconjuntos(clases24)}
+                if epsilon_least_core(pert31, clases24) != eps31 + dentro31 * D31:
+                    fallos31.append((familia, "identidad_camara"))
+                if t31 is not None:
+                    pert31b = {
+                        q: Fraction(juego.get(q, 0))
+                        + 2 * t31 * direc31.get(q, Fraction(0))
+                        for q in _subconjuntos(clases24)}
+                    if not (epsilon_least_core(pert31b, clases24)
+                            > eps31 + 2 * t31 * D31):
+                        fallos31.append((familia, "cruce_muro"))
         casos.append(("nucleolo_barrido", not fallos24,
                       f"juegos=120 fallos={len(fallos24)} "
                       f"rondas_max={rondas24}", None))
@@ -3779,6 +4004,55 @@ def _self_test() -> int:
                       f"mu={sorted({p['cobertura']['texto'] for p in d30ab['colecciones_optimas']})}",
                       None))
 
+        # H31_1 · canario parametrico de dos clases: una sola coleccion
+        # optima, dim dual 0, baricentro (1/2,1/2). La direccion uniforme
+        # tiene D=-1 y no cruza nunca; la direccion por clase (pesos 1,2)
+        # tiene D=-3/2 y tambien es global porque solo hay una coleccion.
+        s31k2 = sensibilidad_dual(par_proy, ("a", "b"))
+        _b31k2 = s31k2["coleccion_baricentrica"]
+        ok_s31k2 = (
+            s31k2["numero_colecciones_optimas"] == 1
+            and s31k2["dim_politopo_dual"] == 0
+            and _b31k2["cobertura"]["texto"] == "1/2"
+            and _b31k2["suma_pesos"]["texto"] == "1/1"
+            and _b31k2["balanceada"] and _b31k2["optima"]
+            and _b31k2["soporte_maximo"]
+            and s31k2["derivada_direccional_uniforme"]["texto"] == "-1/1"
+            and not s31k2["radio_camara_uniforme"]["finito"]
+            and s31k2["direccion_por_clase"]["derivada"]["texto"] == "-3/2"
+            and not s31k2["direccion_por_clase"]["radio_camara"]["finito"])
+        casos.append(("sensibilidad_k2", ok_s31k2,
+                      f"m={s31k2['numero_colecciones_optimas']} "
+                      f"dim={s31k2['dim_politopo_dual']} "
+                      f"bar={_b31k2['cobertura']['texto']} "
+                      f"D=-1/-3/2", None))
+
+        # H31_1 · canario real de `agent-browser`: 21 colecciones optimas,
+        # dim del politopo dual 8, baricentro con cobertura 227/420. La
+        # direccion uniforme sigue siendo global; la direccion por clase
+        # (pesos 1,2,3,4) tiene D=-10/3 y primer cruce t*=3/5, con identidad
+        # exacta en 3/10 y pendiente estrictamente mayor en 6/5.
+        s31ab = sensibilidad_dual(ab, ab_clases)
+        _b31ab = s31ab["coleccion_baricentrica"]
+        ok_s31ab = (
+            s31ab["numero_colecciones_optimas"] == 21
+            and s31ab["dim_politopo_dual"] == 8
+            and s31ab["dim_dual_cota"]
+            and _b31ab["cobertura"]["texto"] == "227/420"
+            and _b31ab["suma_pesos"]["texto"] == "1/1"
+            and _b31ab["balanceada"] and _b31ab["optima"]
+            and _b31ab["soporte_maximo"]
+            and s31ab["derivada_direccional_uniforme"]["texto"] == "-1/1"
+            and not s31ab["radio_camara_uniforme"]["finito"]
+            and s31ab["direccion_por_clase"]["derivada"]["texto"] == "-10/3"
+            and s31ab["direccion_por_clase"]["radio_camara"]["finito"]
+            and s31ab["direccion_por_clase"]["radio_camara"]["texto"] == "3/5")
+        casos.append(("sensibilidad_agent_browser", ok_s31ab,
+                      f"m={s31ab['numero_colecciones_optimas']} "
+                      f"dim={s31ab['dim_politopo_dual']} "
+                      f"bar={_b31ab['cobertura']['texto']} "
+                      f"D=-10/3 t*=3/5", None))
+
         casos.append(("banzhaf_barrido", not fallos28,
                       f"juegos=120 fallos={len(fallos28)} "
                       f"deff_no_nulo={deff_no_nulo28} "
@@ -3793,6 +4067,11 @@ def _self_test() -> int:
                       f"juegos=120 fallos={len(fallos30)} dims={dim30} "
                       f"col_max={col30} tensas_max={tens30} "
                       f"mu={sorted(mu30)}", None))
+
+        casos.append(("sensibilidad_barrido", not fallos31,
+                      f"juegos=120 fallos={len(fallos31)} dims={dim31} "
+                      f"col_max={colmax31} t_finitos={finitos31} "
+                      f"t_max={tmax31}", None))
 
         # H25_1 · barrido simetrico: c(S) solo depende de |S|. Cuando τ esta
         # definido y el nucleo no es vacio (ε* <= 0), τ debe coincidir con ν.

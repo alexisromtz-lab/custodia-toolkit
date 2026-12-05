@@ -808,6 +808,46 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             "",
         ]
 
+    sn = ak.get("sensibilidad_dual") or {}
+    if sn:
+        bc = sn.get("coleccion_baricentrica") or {}
+        dc = sn.get("direccion_por_clase") or {}
+        ru = sn.get("radio_camara_uniforme") or {}
+        rc = dc.get("radio_camara") or {}
+        lineas += [
+            "",
+            "### Sensibilidad dual: Danskin y cámara paramétrica",
+            "",
+            "El politopo dual `Λ*(c)` es la cara convexa de las colecciones",
+            "balanceadas óptimas. Su dimensión afín se mide por el rango de",
+            "las diferencias `λ^(r) − λ^(1)` y el baricentro reparte peso",
+            "estricto sobre todo el soporte tenso. La derivada direccional de",
+            "Danskin es",
+            "`D_δc ε* = max_r (μ^(r) δc(N) − Σ_S λ_S^(r) δc(S))`; el primer",
+            "cruce de muro `t*(δc)` marca cuándo otra colección balanceada",
+            "alcanza la trayectoria lineal, de modo que dentro de la cámara",
+            "`ε*(c+tδc) = ε* + t·D_δc ε*`.",
+            "",
+            f"- método: `{sn.get('metodo')}` · colecciones óptimas: "
+            f"{sn.get('numero_colecciones_optimas')} · "
+            f"dim del politopo dual: {sn.get('dim_politopo_dual')} "
+            f"(cota {sn.get('dim_dual_cota')})",
+            f"- baricentro: cobertura "
+            f"{bc.get('cobertura', {}).get('texto')} · suma "
+            f"{bc.get('suma_pesos', {}).get('texto')} · "
+            f"balanceado {'sí' if bc.get('balanceada') else 'no'} · "
+            f"óptimo {'sí' if bc.get('optima') else 'no'} · "
+            f"soporte máximo {'sí' if bc.get('soporte_maximo') else 'no'}",
+            f"- perturbación uniforme: `D = "
+            f"{sn.get('derivada_direccional_uniforme', {}).get('texto')}` · "
+            f"cámara: {ru.get('texto')}",
+            f"- dirección por clase "
+            f"`{dc.get('pesos_clase')}`: `D = "
+            f"{dc.get('derivada', {}).get('texto')}` · "
+            f"`t* = {rc.get('texto')}`",
+            "",
+        ]
+
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -1601,7 +1641,21 @@ def _self_test() -> int:
                       and ak.get("dualidad_bondareva", {})
                       .get("dimension_cierra") is True
                       and ak.get("dualidad_bondareva", {})
-                      .get("tenso_igual_soporte") is True,
+                      .get("tenso_igual_soporte") is True
+                      and ak.get("sensibilidad_dual", {})
+                      .get("coleccion_baricentrica", {})
+                      .get("balanceada") is True
+                      and ak.get("sensibilidad_dual", {})
+                      .get("coleccion_baricentrica", {})
+                      .get("optima") is True
+                      and ak.get("sensibilidad_dual", {})
+                      .get("coleccion_baricentrica", {})
+                      .get("soporte_maximo") is True
+                      and ak.get("sensibilidad_dual", {})
+                      .get("derivada_direccional_uniforme", {})
+                      .get("texto") == "-1/1"
+                      and ak.get("sensibilidad_dual", {})
+                      .get("camara_uniforme_global") is True,
                       f"rc={corrida_k.returncode} "
                       f"pares={len(ak.get('pares', []))} "
                       f"kappa_total={ak.get('kappa_total')} "
@@ -1800,6 +1854,30 @@ def _self_test() -> int:
         casos.append(("cliente_k_dual_margen",
                       _resellar(doc_q, raiz / "cliente-k-dual-margen") == 3,
                       "margen del nucleo incoherente -> rc 3"))
+        # --- H31_2 · sensibilidad dual: un canario por el peso baricentrico,
+        # por la derivada de Danskin y por la dimension del politopo dual.
+        doc_sb = _copy.deepcopy(res_k["rec"])
+        fila = doc_sb["acoplamiento_k"]["sensibilidad_dual"][
+            "coleccion_baricentrica"]["pesos"][0]["peso"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_sens_baricentro",
+                      _resellar(doc_sb, raiz / "cliente-k-sens-bar") == 3,
+                      "peso baricentrico incoherente -> rc 3"))
+        doc_sd = _copy.deepcopy(res_k["rec"])
+        fila = doc_sd["acoplamiento_k"]["sensibilidad_dual"][
+            "derivada_direccional_uniforme"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_sens_danskin",
+                      _resellar(doc_sd, raiz / "cliente-k-sens-danskin") == 3,
+                      "derivada de Danskin incoherente -> rc 3"))
+        doc_sc = _copy.deepcopy(res_k["rec"])
+        doc_sc["acoplamiento_k"]["sensibilidad_dual"][
+            "dim_politopo_dual"] += 1
+        casos.append(("cliente_k_sens_camara",
+                      _resellar(doc_sc, raiz / "cliente-k-sens-camara") == 3,
+                      "dimension dual incoherente -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

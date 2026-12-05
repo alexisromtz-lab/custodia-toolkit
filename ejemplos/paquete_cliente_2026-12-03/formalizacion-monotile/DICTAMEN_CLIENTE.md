@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `15f5b954108a2272` |
-| `A` | atestación Lean | sí | 0 | 0 | 0 | `04b8fc067600dd94` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `c1dc447f755a30b5` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `d599ddb3b00f9792` |
+| `A` | atestación Lean | sí | 0 | 0 | 0 | `07e58a23482d0c13` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `5a6523273c101ff3` |
 
 - materia medida: 59
 - identidad entre aristas: cierra
@@ -306,6 +306,24 @@ es `−ε*`.
 - coaliciones tensas: 2 · rango 2 · dimensión 2 (vértices 2) · coincide
 - `E*(c)` igual al soporte dual: sí
 - coaliciones tensas: `pruebas` · `cli_ejemplos+documentacion+nucleo`
+
+
+### Sensibilidad dual: Danskin y cámara paramétrica
+
+El politopo dual `Λ*(c)` es la cara convexa de las colecciones
+balanceadas óptimas. Su dimensión afín se mide por el rango de
+las diferencias `λ^(r) − λ^(1)` y el baricentro reparte peso
+estricto sobre todo el soporte tenso. La derivada direccional de
+Danskin es
+`D_δc ε* = max_r (μ^(r) δc(N) − Σ_S λ_S^(r) δc(S))`; el primer
+cruce de muro `t*(δc)` marca cuándo otra colección balanceada
+alcanza la trayectoria lineal, de modo que dentro de la cámara
+`ε*(c+tδc) = ε* + t·D_δc ε*`.
+
+- método: `danskin-camara-v1` · colecciones óptimas: 1 · dim del politopo dual: 0 (cota True)
+- baricentro: cobertura 1/2 · suma 1/1 · balanceado sí · óptimo sí · soporte máximo sí
+- perturbación uniforme: `D = -1/1` · cámara: infinito
+- dirección por clase `{'cli_ejemplos': '1', 'documentacion': '2', 'nucleo': '3', 'pruebas': '4'}`: `D = -5/1` · `t* = 11/5`
 
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;

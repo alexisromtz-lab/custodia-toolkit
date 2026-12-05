@@ -2311,7 +2311,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         },
     },
     "formalizacion-monotile": {
-        "commit": "090552257c4c08826f1bb841b7fc20b8711e0cbb",
+        "commit": "40b4835dfa3123ce251b73f2ea484ec305d80b86",
         "artefactos": {
             "evidencia": "EVIDENCIA_H14_EDGE_T57.json",
             "layout": "LAYOUT_H14_77_Z12.json",
@@ -2322,6 +2322,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         },
         "textos": {
             "readme16": "README.md",
+            "readme17": "README.md",
         },
         "esperado": {"contactos_h14": 1988, "pares_h14": 494494,
                      "corona_n": 101, "corona_t": 38},
@@ -2338,7 +2339,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
     },
     "protocol-core": {
-        "commit": "22cb366dc62078bf6e8b6ac085f407ca8a573fa1",
+        "commit": "e328085ef1da8d84fb8619feaa9b9f8e441f6146",
         "artefactos": {
             "recibo": "examples/dictamen-red-tipado-b2b/recibo.json",
         },
@@ -2347,6 +2348,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "anillos13": "COMPOSICION.md",
             "anillos14": "COMPOSICION.md",
             "anillos15": "COMPOSICION.md",
+            "anillos16": "COMPOSICION.md",
             "composicion": "COMPOSICION.md",
             "tests": "tests/test_composicion.py",
         },
@@ -2365,7 +2367,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         },
     },
     "cohomologia-consistencia-ia": {
-        "commit": "03f6283b81190dfa2dc845d0e3764a030653b404",
+        "commit": "77163ec64a44b24be804a2546d028b5790063bdc",
         "artefactos": {
             "recibo": "RECIBO_COHOMOLOGIA.json",
         },
@@ -3480,6 +3482,102 @@ def k8_fm_h16_texto(reg: Registro, rel: str, texto: str) -> None:
                 "layout válido RC 0 y byte mutado RC 1")
 
 
+def k8_fm_h17_texto(reg: Registro, rel: str, texto: str) -> None:
+    """H17 en el README: generador, cociclo dual, Stokes y obstruccion.
+
+    Contrasta la tabla H14/corona/H15 con su propia aritmetica y las cifras
+    del certificado Lean: `alpha` con 7 entradas, generador de 10 aristas,
+    periodos 1/−1/1, 77 caras por `decide` y ausencia de `sorry`/`admit`.
+    """
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.17.titulo", rel, True,
+            "## 29. `H17`: el generador de `H₁`, su cociclo dual y Stokes "
+            "discreto" in plano,
+            "el README enuncia H17 con generador y cociclo dual")
+    _k8_ley(reg, f"K8.{rel}.17.zgen", rel, True,
+            "z_gen = z_int (el ciclo de la cavidad de 10 aristas) cuando "
+            "β₁ = 1" in plano,
+            "z_gen es el ciclo interior de 10 aristas cuando beta_1 = 1")
+    _k8_ley(reg, f"K8.{rel}.17.alpha", rel, True,
+            "`alpha` tiene **7 entradas `±1`**" in plano,
+            "el cociclo alpha tiene 7 entradas con signo")
+    _k8_ley(reg, f"K8.{rel}.17.generador", rel, True,
+            "el generador **10 aristas**" in plano,
+            "el generador del ciclo tiene 10 aristas")
+    _k8_ley(reg, f"K8.{rel}.17.winding", rel, True,
+            "`winding` del ciclo interior vale `+1`" in plano,
+            "el enrollamiento interior vale +1 y el exterior 0")
+
+    fila_h14 = re.search(
+        r"\| H14 \(anillo\) \| (\d+) \| `z_ext \+ z_int` \| `\+1` \| "
+        r"`1` \| `−1` \| `\+1 / 0` \| no \|", plano)
+    fila_corona = re.search(
+        r"\| corona H16 \| (\d+) \| `z_ext \+ z_int` \| `\+1` \| "
+        r"`1` \| `−1` \| `\+1 / 0` \| no \|", plano)
+    if fila_h14 is None or fila_corona is None:
+        reg.no_medido(f"K8.{rel}.17.tabla", "externo", "K8", "lectura", rel,
+                      "no se encuentra la tabla H17 de H14/corona")
+    else:
+        _k8_ley(reg, f"K8.{rel}.17.h14.beta1", rel, 1,
+                int(fila_h14.group(1)), "H14 conserva beta_1 = 1")
+        _k8_ley(reg, f"K8.{rel}.17.corona.beta1", rel, 1,
+                int(fila_corona.group(1)), "la corona conserva beta_1 = 1")
+        _k8_ley(reg, f"K8.{rel}.17.frontera", rel, True,
+            "`∂₂(1_F)` —la suma de las caras con sus signos— sea una 2-cadena "
+            "con borde" in plano,
+            "el borde de las caras orientadas es una 2-cadena con borde")
+
+    _k8_ley(reg, f"K8.{rel}.17.stokes", rel, True,
+            "`⟨α, ∂₂w⟩ = ⟨δ¹α, w⟩`" in plano,
+            "Stokes discreto: el pairing del borde es el coborde")
+    _k8_ley(reg, f"K8.{rel}.17.obstruccion", rel, True,
+            "`δ¹α = 0` y `⟨α,z⟩ ≠ 0` ⇒ `¬ ∃ w, ∂₂w = z`" in plano,
+            "la obstruccion impide rellenar el ciclo detectado")
+    _k8_ley(reg, f"K8.{rel}.17.no_relleno", rel, True,
+            "`¬ ∃ w, comb filas w = z_gen`" in plano,
+            "no existe 2-cadena que rellene z_gen en Lean")
+    _k8_ley(reg, f"K8.{rel}.17.delta_cero", rel, True,
+            "`δ¹α = 0` sobre las 77 caras del anillo H14, por `decide`"
+            in plano,
+            "delta_cero cubre las 77 caras del anillo H14")
+
+    m = re.search(
+        r"`⟨α,z_gen⟩ = ([−-]?\d+)`, `⟨α,z_ext⟩ = ([−-]?\d+)`, "
+        r"`⟨α,z_int⟩ = ([−-]?\d+)`", plano)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.17.periodos", "externo", "K8", "lectura",
+                      rel, "no se encuentran los periodos del cociclo")
+    else:
+        gen, ext, inte = (Fraction(v.replace("−", "-")) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.17.periodo", rel, 1, gen,
+                "el periodo del generador es 1")
+        _k8_ley(reg, f"K8.{rel}.17.periodo_ext", rel, -1, ext,
+                "el periodo exterior es -1")
+        _k8_ley(reg, f"K8.{rel}.17.periodo_int", rel, 1, inte,
+                "el periodo interior es 1")
+
+    _k8_ley(reg, f"K8.{rel}.17.axiomas", rel, True,
+            "0 `sorry`, 0 `admit`, 0 `axiom` propio, 0 `native_decide`"
+            in plano,
+            "el certificado Lean no usa sorry, admit, axiom ni native_decide")
+    _k8_ley(reg, f"K8.{rel}.17.lineas", rel, True,
+            "`CohomologiaH17.lean` (240 líneas, generado)" in plano,
+            "el modulo Lean tiene 240 lineas generadas")
+    _k8_ley(reg, f"K8.{rel}.17.claves", rel, True,
+            "`ciclos_homologia` (15 claves)" in plano,
+            "el bloque --ciclos-homologia publica 15 claves")
+    _k8_ley(reg, f"K8.{rel}.17.rc", rel, True,
+            "Mutar **un byte** de `alpha`, `z_gen` o `borde_total` da "
+            "**RC 1**" in plano,
+            "mutar alpha, z_gen o borde_total da RC 1")
+    _k8_ley(reg, f"K8.{rel}.17.indice", rel, True,
+            "**22 módulos y 101 teoremas**" in plano,
+            "el indice progresivo publica 22 modulos y 101 teoremas")
+    _k8_ley(reg, f"K8.{rel}.17.casos", rel, True,
+            "**17 grupos / 1 694 043 casos**" in plano,
+            "el kernel de separacion cubre 17 grupos y 1694043 casos")
+
+
 def _loss_cascade(ideal: int, divisible: int, packed: int,
                   scheduled: int, online: int) -> dict:
     """Cascada telescopica exacta de H_ELQ_7, sin float ni red."""
@@ -3733,6 +3831,8 @@ def k8_protocol_tests(reg: Registro, rel: str, texto: str) -> None:
     else:
         _k8_ley(reg, f"K8.{rel}.digesto", rel, completo.group(1)[:8],
                 corto.group(1), "el digesto abreviado es prefijo del completo")
+
+    k8_protocol_tests16(reg, rel, texto)
 
 
 def k8_protocol_anillos(reg: Registro, rel: str, texto: str) -> None:
@@ -4222,6 +4322,159 @@ def k8_protocol_anillos15(reg: Registro, rel: str, texto: str) -> None:
         _k8_ley(reg, f"K8.{rel}.15h.verificador", rel,
                 (1, 0, 2), (no_cons, cons, mutado),
                 "RC 1 no conservador, RC 0 conservador, RC 2 mutado")
+
+
+def k8_protocol_anillos16(reg: Registro, rel: str, texto: str) -> None:
+    """Anillo 16: cota dual entera, interferencia acoplada y defecto ternario.
+
+    Rehace sin LP la cota del dual `λ = (-3, 1)` sobre la caja `[0, 2]²` y la
+    reparación ponderada `2` en `(0, 0)`, y contrasta la interferencia
+    firmada con la fórmula `min(r1, r2) - r_diag` en los dos testigos.
+    """
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.16a.titulo", rel, True,
+            "**16a — la cota dual entera es multicelda y opt-in.**" in plano,
+            "el anillo 16a enuncia la cota dual entera")
+    _k8_ley(reg, f"K8.{rel}.16b.titulo", rel, True,
+            "**16b — dos perturbaciones direccionales publican su interferencia"
+            " firmada.**" in plano,
+            "el anillo 16b enuncia la interferencia acoplada")
+    _k8_ley(reg, f"K8.{rel}.16c.titulo", rel, True,
+            "**16c — el defecto ternario cierra la identidad de Möbius.**"
+            in plano,
+            "el anillo 16c enuncia el defecto ternario")
+    _k8_ley(reg, f"K8.{rel}.16a.limite", rel, True,
+            "LIMITE_DUALES = 20000" in plano,
+            "el barrido dual está acotado por 20000")
+    _k8_ley(reg, f"K8.{rel}.16a.opt_in", rel, True,
+            "`dual_entero` y `perturbaciones_acopladas` son opt-in" in plano,
+            "el anillo 16 es opt-in y no rompe el 15")
+
+    m = re.search(
+        r"`M = \[\[(-?\d+), (-?\d+)\], \[(-?\d+), (-?\d+)\]\]`, "
+        r"`b = \((-?\d+), (-?\d+)\)`, caja `\[0, (\d+)\]²` y pesos "
+        r"`\((\d+), (\d+)\)`, el dual `λ = \((-?\d+), (-?\d+)\)` lleva `b` a "
+        r"`(-?\d+)`, el reticulado a `\[(-?\d+), (-?\d+)\]` y certifica la "
+        r"distancia `(\d+)` en `(\d+)` duales", plano)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.16a.dual", "externo", "K8", "lectura", rel,
+                      "no se encuentra la cota dual del anillo 16")
+    else:
+        (m11, m12, m21, m22, b1, b2, caja, p1, p2, l1, l2, bdual,
+         lo, hi, dist, pasos) = (int(v) for v in m.groups())
+        M = [[m11, m12], [m21, m22]]
+        # La reparación ponderada L1 de la caja [0, caja]², sin LP.
+        mejor = None
+        testigo = None
+        for x1 in range(caja + 1):
+            for x2 in range(caja + 1):
+                r1 = m11 * x1 + m12 * x2 - b1
+                r2 = m21 * x1 + m22 * x2 - b2
+                d = p1 * abs(r1) + p2 * abs(r2)
+                if mejor is None or d < mejor:
+                    mejor, testigo = d, (x1, x2)
+        _k8_ley(reg, f"K8.{rel}.16a.distancia", rel, dist, mejor,
+                "la distancia ponderada mínima de la caja es 2")
+        _k8_ley(reg, f"K8.{rel}.16a.testigo", rel, (0, 0), testigo,
+                "el testigo ponderado es (0, 0)")
+        # El dual: mínimo de λ·M·x sobre la caja, celda a celda.
+        lam = (l1, l2)
+        filas = [lam[0] * M[0][0] + lam[1] * M[1][0],
+                 lam[0] * M[0][1] + lam[1] * M[1][1]]
+        cota = sum(min(0, fila * caja) for fila in filas)
+        _k8_ley(reg, f"K8.{rel}.16a.reticulado", rel, (lo, hi), (cota, 0),
+                "el reticulado dual es [-6, 0]")
+        _k8_ley(reg, f"K8.{rel}.16a.multiplicadores", rel, (l1, l2),
+                (-3, 1), "el certificado publica los multiplicadores (-3, 1)")
+        _k8_ley(reg, f"K8.{rel}.16a.pasos", rel, pasos, 20,
+                "el certificado explora 20 duales")
+        _k8_ley(reg, f"K8.{rel}.16a.b", rel, bdual, cota,
+                "λ lleva b al extremo -6 del reticulado")
+
+    m = re.search(
+        r"los radios son `(\d+)/(\d+)/(\d+)` e `interferencia = \+(\d+)`",
+        plano)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.16b.positiva", "externo", "K8", "lectura",
+                      rel, "no se encuentran los radios +1/+2 del anillo 16")
+    else:
+        r1, r2, rd, interferencia = (int(v) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.16b.radios", rel, [4, 3, 2],
+                [r1, r2, rd], "las direcciones +1 y +2 dan radios 4/3/2")
+        _k8_ley(reg, f"K8.{rel}.16b.interferencia", rel, interferencia,
+                min(r1, r2) - rd,
+                "interferencia = min(4,3) - 2 = +1 (merma)")
+    _k8_ley(reg, f"K8.{rel}.16b.formula", rel, True,
+            "`interferencia = min(radio_primera, radio_segunda) − "
+            "radio_diagonal`" in plano,
+            "la interferencia lleva signo y se define con el mínimo")
+    m = re.search(
+        r"radio `(\d+)`, `motivo = \"limite_de_radio\"` e "
+        r"`interferencia = −(\d+)`", plano)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.16b.negativa", "externo", "K8", "lectura",
+                      rel, "no se encuentra la diagonal límite del anillo 16")
+    else:
+        radio, interferencia = (int(v) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.16b.limite", rel, 16, radio,
+                "la diagonal que cancela topa con el límite en radio 16")
+        _k8_ley(reg, f"K8.{rel}.16b.sinergia", rel, interferencia,
+                radio - min(4, 4),
+                "|interferencia| = 16 - min(4,4) = 12 con signo negativo")
+
+    _k8_ley(reg, f"K8.{rel}.16c.formula", rel, True,
+            "`Δ₃ = déficit(ABC) − Σ déficit(simples) − Σ Δ₂(pares)`" in plano,
+            "el defecto ternario cierra la identidad de Möbius")
+    _k8_ley(reg, f"K8.{rel}.16c.signo", rel, True,
+            "`Δ₃ > 0` es **sinergia**" in plano
+            and "`Δ₃ < 0` es **merma**" in plano
+            and "`Δ₃ = 0` es **aditivo**" in plano,
+            "Δ₃ distingue sinergia, merma y aditivo")
+    _k8_ley(reg, f"K8.{rel}.16c.contrato", rel, True,
+            "levantan `ContratoViolado`" in plano,
+            "un float o un corte mezclado rompe el contrato")
+    _k8_ley(reg, f"K8.{rel}.16i.verificador", rel, True,
+            "rehace el bloque y levanta RC 2 ante una mutación" in plano,
+            "el verificador autónomo rehace el bloque y muta a RC 2")
+    _k8_ley(reg, f"K8.{rel}.16i.tabla", rel, True,
+            "el verificador autónomo rehace el anillo 16 sin importar "
+            "`protocol`" in plano,
+            "la tabla P-161i declara el verificador del anillo 16")
+    _k8_ley(reg, f"K8.{rel}.16h.contrato", rel, True,
+            "Toda bandera, certificado, par o interferencia movida a mano "
+            "levanta `ContratoViolado`" in plano,
+            "P-161h ata bandera, certificado, par e interferencia")
+    _k8_ley(reg, f"K8.{rel}.16j.digest", rel, True,
+            "Sin anillo 16 el cuerpo del anillo 15 conserva su digest byte a "
+            "byte" in plano,
+            "sin anillo 16 el cuerpo del 15 conserva su digest")
+
+
+def k8_protocol_tests16(reg: Registro, rel: str, texto: str) -> None:
+    """Anillo 16 en los falsadores: P-161a–P-161j y sus cifras."""
+    plano = re.sub(r"\s+", " ", texto)
+    for letra in "abcdefghij":
+        _k8_ley(reg, f"K8.{rel}.16{letra}", rel, True,
+                f"P-161{letra}" in texto,
+                f"el banco de pruebas ejerce P-161{letra}")
+    _k8_ley(reg, f"K8.{rel}.16a.dual", rel, True,
+            "MEDICION | P-161a | cota dual 1 con lambda (-1,-1) | 8 duales"
+            in plano, "el dual (-1,-1) certifica con 8 duales")
+    _k8_ley(reg, f"K8.{rel}.16b.cede", rel, True,
+            "MEDICION | P-161b | dual 20 pasos y barrido 9 | cede" in plano,
+            "el dual explora 20 pasos y cede al barrido de 9")
+    _k8_ley(reg, f"K8.{rel}.16b.firma", rel, True,
+            "MEDICION | P-161d | interferencia +1 y -12 | firma" in plano,
+            "la interferencia publica +1 y -12 con signo")
+    _k8_ley(reg, f"K8.{rel}.16c.mobius", rel, True,
+            "MEDICION | P-161g | Delta_3 +1, 0 y -1 | Mobius" in plano,
+            "Δ₃ distingue sinergia +1, aditivo 0 y merma -1")
+    _k8_ley(reg, f"K8.{rel}.16h.mutaciones", rel, True,
+            "MEDICION | P-161h | 6 mutaciones del anillo 16 | levantadas"
+            in plano, "seis mutaciones del anillo 16 son levantadas")
+    _k8_ley(reg, f"K8.{rel}.16i.recomputa", rel, True,
+            "P-161i" in texto and "verificar_recibo.py" in texto,
+            "el verificador autónomo se rehace sin importar protocol")
 
 
 def k8_elq_readme9(reg: Registro, rel: str, texto: str) -> None:
@@ -5039,17 +5292,18 @@ def k8_acfp_obstruccion(reg: Registro, rel: str, doc: dict) -> None:
 
 
 def k8_coh_recibo(reg: Registro, rel: str, doc: dict) -> None:
-    """H_COH_1–H_COH_5: 13 haces, banco determinista y calibre canónico.
+    """H_COH_1–H_COH_9: 13 haces, banco determinista y calibre canónico.
 
     Recomputa el rango del borde sobre `Q`, la torsión como `|det|` en los
     ciclos cuadrados, la ley `(P-1) | R`, los `1872` casos y los `4096`
-    pares de la identidad de pesos base 2.
+    pares de la identidad de pesos base 2. Desde v0.4.0 añade la copa, los
+    morfismos enteros y Vietoris–Rips.
     """
     _k8_ley(reg, f"K8.{rel}.01.esquema", rel,
             "cohomologia-consistencia-ia", doc.get("esquema"),
             "el recibo declara el esquema de cohomología")
-    _k8_ley(reg, f"K8.{rel}.01.version", rel, "0.2.0", doc.get("version"),
-            "el recibo declara v0.2.0")
+    _k8_ley(reg, f"K8.{rel}.01.version", rel, "0.4.0", doc.get("version"),
+            "el recibo declara v0.4.0")
     _k8_ley(reg, f"K8.{rel}.01.aritmetica", rel, "int+Fraction (cero float)",
             doc.get("aritmetica"), "aritmética entera exacta")
     _k8_ley(reg, f"K8.{rel}.01.sha256", rel,
@@ -5246,21 +5500,203 @@ def k8_coh_recibo(reg: Registro, rel: str, doc: dict) -> None:
 
     hip = doc.get("hipotesis") or {}
     _k8_ley(reg, f"K8.{rel}.01.hipotesis", rel,
-            ["H_COH_1", "H_COH_2", "H_COH_3", "H_COH_4", "H_COH_5"],
-            sorted(hip), "las cinco hipótesis quedan verificadas")
+            [f"H_COH_{i}" for i in range(1, 10)],
+            sorted(hip), "las nueve hipótesis quedan verificadas")
     _k8_ley(reg, f"K8.{rel}.01.estados", rel, {"verificada"},
             {v.get("estado") for v in hip.values() if isinstance(v, dict)},
             "ninguna hipótesis queda en el aire")
+    _coh_copa(reg, rel, doc)
+    _coh_morfismos_z(reg, rel, doc)
+    _coh_vietoris_rips(reg, rel, doc)
+
+
+def _coh_copa(reg: Registro, rel: str, doc: dict) -> None:
+    """H_COH_8: la copa desciende y separa el toro de la cuña isospectral.
+
+    Recomputa el rango exacto de la forma bilineal publicada, contrasta el
+    rango de la imagen con `dim H^2`, la identidad de Euler de cada testigo y
+    las barras y críticos de Vietoris-Rips desde el propio perfil.
+    """
+    copa = doc.get("copa") if isinstance(doc.get("copa"), dict) else {}
+    cert = copa.get("certificacion") or {}
+    _k8_ley(reg, f"K8.{rel}.08.cantidad", rel, 500, cert.get("cantidad"),
+            "500 pares de cociclos en el banco de copa")
+    _k8_ley(reg, f"K8.{rel}.08.cociclos", rel, 500, cert.get("cociclos_ok"),
+            "la copa de dos cociclos es cociclo en los 500 pares")
+    _k8_ley(reg, f"K8.{rel}.08.descenso", rel, 500, cert.get("descenso_ok"),
+            "la copa desciende a H^1 x H^1 -> H^2 en los 500 pares")
+    _k8_ley(reg, f"K8.{rel}.08.h1", rel, 366, cert.get("casos_con_H1"),
+            "366 pares tienen H^1 no nulo")
+    _k8_ley(reg, f"K8.{rel}.08.anillos", rel,
+            {"Q": 167, "Z": 167, "Zm": 166}, cert.get("por_anillo"),
+            "167 pares sobre Q, 167 sobre Z y 166 sobre Z/m")
+    _k8_ley(reg, f"K8.{rel}.08.no_nulos", rel, 2,
+            cert.get("productos_no_nulos"),
+            "solo dos pares del banco tienen producto no nulo")
+    _k8_ley(reg, f"K8.{rel}.08.fallos", rel, [], cert.get("fallos"),
+            "el banco de copa no tiene fallos")
+    _k8_ley(reg, f"K8.{rel}.08.huella", rel,
+            "284152ea41db592cdceac2f1a929cc891507b44f8787cfb4d37f755420035056",
+            cert.get("huella"), "huella del banco de 500 pares")
+    espectro = copa.get("espectro") or {}
+    _k8_ley(reg, f"K8.{rel}.08.mismo_h", rel, True,
+            espectro.get("mismo_H"),
+            "toro y cuña comparten H = (1,2,1)")
+    _k8_ley(reg, f"K8.{rel}.08.separa", rel, True,
+            espectro.get("separa_isospectral"),
+            "la copa separa los dos complejos isospectrales")
+    for sistema in espectro.get("sistemas") or []:
+        nombre = str(sistema.get("nombre"))
+        coh = sistema.get("cohomologia") or {}
+        matriz = sistema.get("matriz_copa") or {}
+        matrices = matriz.get("matrices") or []
+        forma = matrices[0] if matrices and isinstance(matrices[0], list) else []
+        n0, n1, n2 = sistema.get("n0"), sistema.get("n1"), sistema.get("n2")
+        if all(isinstance(x, int) for x in (n0, n1, n2)):
+            _k8_ley(reg, f"K8.{rel}.08.{nombre}.euler", rel, 0,
+                    n0 - n1 + n2,
+                    "el testigo isospectral tiene chi = 0")
+        _k8_ley(reg, f"K8.{rel}.08.{nombre}.h", rel, (1, 2, 1),
+                (coh.get("dim_H0"), coh.get("dim_H1"), coh.get("dim_H2")),
+                "el testigo publica H = (1,2,1)")
+        _k8_ley(reg, f"K8.{rel}.08.{nombre}.forma", rel,
+                matriz.get("rango_forma"), _rango_entero(forma),
+                "rango exacto de la forma de copa")
+        if nombre.startswith("toro"):
+            _k8_ley(reg, f"K8.{rel}.08.{nombre}.imagen", rel,
+                    coh.get("dim_H2"), matriz.get("rango_imagen"),
+                    "dim im(copa) = dim H^2 del testigo")
+        if nombre.startswith("toro"):
+            _k8_ley(reg, f"K8.{rel}.08.{nombre}.no_nulo", rel, True,
+                    (matriz.get("productos_no_nulos") or 0) > 0,
+                    "en el toro el producto H^1 x H^1 -> H^2 es no nulo")
+        elif nombre.startswith("cuna"):
+            _k8_ley(reg, f"K8.{rel}.08.{nombre}.nulo", rel, 0,
+                    matriz.get("productos_no_nulos"),
+                    "en la cuña todo producto de clases de H^1 es nulo")
+    torsion = copa.get("torsion") or {}
+    _k8_ley(reg, f"K8.{rel}.08.rp2.simplices", rel, (6, 15, 10),
+            (torsion.get("n0"), torsion.get("n1"), torsion.get("n2")),
+            "RP^2 tiene 6 vertices, 15 aristas y 10 caras")
+    _k8_ley(reg, f"K8.{rel}.08.rp2.orden", rel, (2, 2),
+            (torsion.get("orden_H1"), torsion.get("orden_H2")),
+            "H^1 y H^2 de RP^2 sobre Z/2 tienen orden 2")
+    _k8_ley(reg, f"K8.{rel}.08.rp2.copa", rel, True,
+            torsion.get("copa_no_nula") and torsion.get("clase_no_nula"),
+            "[alfa cup alfa] != 0 y su clase no es un coborde")
+    _k8_ley(reg, f"K8.{rel}.08.rp2.euler", rel, True,
+            torsion.get("euler_finito"),
+            "Euler-Poincare cierra en la torsion de RP^2")
+    leibniz = copa.get("leibniz") or {}
+    _k8_ley(reg, f"K8.{rel}.08.leibniz.c3", rel, 1,
+            leibniz.get("dim_C3"),
+            "la identidad de Leibniz se prueba con dim C^3 = 1")
+    _k8_ley(reg, f"K8.{rel}.08.leibniz.ok", rel, True,
+            leibniz.get("identidad_ok") and leibniz.get("fallos") == 0,
+            "delta(alfa cup beta) = delta alfa cup beta - alfa cup delta beta")
+    _k8_ley(reg, f"K8.{rel}.08.formula", rel,
+            "(alfa cup beta)([v0,v1,v2]) = alfa([v0,v1])*beta([v1,v2])",
+            copa.get("formula"), "la formula Alexander-Whitney queda declarada")
+
+
+def _coh_morfismos_z(reg: Registro, rel: str, doc: dict) -> None:
+    """H_COH_9: transferencia de torsión de RP^2 y banco Z/Zm."""
+    mz = doc.get("morfismos_z") if isinstance(doc.get("morfismos_z"), dict) else {}
+    banco = mz.get("banco") or {}
+    _k8_ley(reg, f"K8.{rel}.09.morfismos", rel, 200,
+            banco.get("cantidad"), "200 morfismos enteros y modulares")
+    _k8_ley(reg, f"K8.{rel}.09.commutan", rel, 200,
+            banco.get("commutan"), "los 200 morfismos conmutan con el coborde")
+    _k8_ley(reg, f"K8.{rel}.09.h1", rel, 112,
+            banco.get("casos_con_H1_Q"),
+            "112 morfismos tienen H^1 racional no nulo")
+    _k8_ley(reg, f"K8.{rel}.09.anillos", rel, {"Z": 100, "Zm": 100},
+            banco.get("por_anillo"), "100 morfismos sobre Z y 100 sobre Z/m")
+    _k8_ley(reg, f"K8.{rel}.09.fallos", rel, [], banco.get("fallos"),
+            "el banco de morfismos no tiene fallos")
+    _k8_ley(reg, f"K8.{rel}.09.huella", rel,
+            "922dd1df1b424a6b51a681650a722a0182abe77c986d8571b9c7d59caa00823c",
+            banco.get("huella"), "huella del banco de morfismos")
+    trans = mz.get("transferencia") or {}
+    _k8_ley(reg, f"K8.{rel}.09.q", rel, [1, 0, 0], trans.get("rango_Q"),
+            "la cohomologia absoluta sobre Q es (1,0,0)")
+    _k8_ley(reg, f"K8.{rel}.09.q_reducido", rel, [0, 0, 0],
+            trans.get("rango_Q_reducido"),
+            "la cohomologia reducida racional es nula en todos los grados")
+    _k8_ley(reg, f"K8.{rel}.09.f2", rel, [1, 1, 1], trans.get("rango_F2"),
+            "sobre F_2 la cohomologia de RP^2 es (1,1,1)")
+    _k8_ley(reg, f"K8.{rel}.09.transferencia", rel, True,
+            trans.get("transferencia_H1") and trans.get("commuta"),
+            "la identidad transfiere rango 1 en H^1(Z/2)")
+    rp2 = mz.get("rp2_entero") or {}
+    _k8_ley(reg, f"K8.{rel}.09.rp2.libre", rel, 0, rp2.get("dim_H1"),
+            "sobre Z, H^1 de RP^2 no tiene parte libre")
+    _k8_ley(reg, f"K8.{rel}.09.rp2.torsion", rel, 2, rp2.get("torsion_H2"),
+            "la torsion de H^2 es Z/2")
+    _k8_ley(reg, f"K8.{rel}.09.rp2.factores", rel, [2],
+            rp2.get("factores_H2"), "el factor invariante de H^2 es 2")
+
+
+def _coh_vr_criticos(perfil: list) -> list[Fraction]:
+    """Umbrales donde cambia el perfil de Betti de Vietoris-Rips."""
+    criticos: list[Fraction] = []
+    anterior = None
+    for paso in perfil:
+        betti = tuple(paso.get("betti") or [])
+        if anterior is None or betti != anterior:
+            criticos.append(Fraction(str(paso.get("r2"))))
+        anterior = betti
+    return criticos
+
+
+def _coh_vietoris_rips(reg: Registro, rel: str, doc: dict) -> None:
+    """H_COH_9: críticos y barras recomputados desde el perfil publicado."""
+    vr = doc.get("vietoris_rips") if isinstance(doc.get("vietoris_rips"), dict) else {}
+    inv = vr.get("invariancia") or {}
+    _k8_ley(reg, f"K8.{rel}.09.vr.permutaciones", rel, 200,
+            inv.get("cantidad"), "200 permutaciones por nube")
+    _k8_ley(reg, f"K8.{rel}.09.vr.discrepancias", rel, [],
+            inv.get("discrepancias"),
+            "las permutaciones reproducen perfil, criticos y barras")
+    nubes_decl = inv.get("nubes") or {}
+    barras_esperadas = {"circulo": ("1", 1, "2/1", "8/1"),
+                        "esfera": ("2", 1, "2/1", "4/1")}
+    for nube in vr.get("nubes") or []:
+        nombre = str(nube.get("nombre"))
+        perfil = nube.get("perfil") or []
+        criticos = [Fraction(str(x)) for x in nube.get("criticos") or []]
+        _k8_ley(reg, f"K8.{rel}.09.vr.{nombre}.criticos", rel,
+                criticos, _coh_vr_criticos(perfil),
+                "los criticos son los umbrales donde cambia el perfil")
+        declarada = nubes_decl.get(nombre) or {}
+        _k8_ley(reg, f"K8.{rel}.09.vr.{nombre}.invariante", rel, True,
+                declarada.get("invariante") and declarada.get("fallos") == 0,
+                "la nube es invariante bajo las 200 permutaciones")
+        grado, cantidad, nacimiento, muerte = barras_esperadas[nombre]
+        barras = (nube.get("barras") or {}).get(grado) or []
+        _k8_ley(reg, f"K8.{rel}.09.vr.{nombre}.barras", rel, cantidad,
+                len(barras), f"la nube tiene {cantidad} barra H^{grado}")
+        if barras:
+            _k8_ley(reg, f"K8.{rel}.09.vr.{nombre}.barra", rel,
+                    (Fraction(nacimiento), Fraction(muerte)),
+                    (Fraction(str(barras[0][0])), Fraction(str(barras[0][1]))),
+                    f"la barra H^{grado} nace en {nacimiento} y muere en {muerte}")
+            _k8_ley(reg, f"K8.{rel}.09.vr.{nombre}.viva", rel, True,
+                    Fraction(str(barras[0][1])) > Fraction(str(barras[0][0])),
+                    "la muerte es estrictamente posterior al nacimiento")
+        _k8_ley(reg, f"K8.{rel}.09.vr.{nombre}.puntos", rel,
+                declarada.get("puntos"), len(nube.get("puntos") or []),
+                "la nube declara sus puntos")
 
 
 def k8_coh_readme(reg: Registro, rel: str, texto: str) -> None:
-    """README: las cinco hipótesis verificadas y el tamaño del banco."""
+    """README: las nueve hipótesis verificadas y el tamaño del banco."""
     _k8_ley(reg, f"K8.{rel}.01.cinco", rel, True,
-            all(f"`H_COH_{i}`" in texto for i in range(1, 6)),
-            "el README enumera las cinco hipótesis")
-    _k8_ley(reg, f"K8.{rel}.01.verificadas", rel, 5,
-            texto.count(": verificada."),
-            "las cinco hipótesis se declaran verificadas")
+            all(f"`H_COH_{i}`" in texto for i in range(1, 10)),
+            "el README enumera las nueve hipótesis")
+    _k8_ley(reg, f"K8.{rel}.01.verificadas", rel, 9,
+            texto.count("verificada."),
+            "las nueve hipótesis se declaran verificadas")
     _k8_ley(reg, f"K8.{rel}.04.ley", rel, True,
             "(P−1) | R" in texto, "el README publica la ley de holonomía")
     _k8_ley(reg, f"K8.{rel}.04.casos", rel, True,
@@ -5269,6 +5705,21 @@ def k8_coh_readme(reg: Registro, rel: str, texto: str) -> None:
     _k8_ley(reg, f"K8.{rel}.05.casos", rel, True,
             "`4096` pares de subconjuntos" in texto,
             "el README declara los 4096 pares")
+    _k8_ley(reg, f"K8.{rel}.08.copa", rel, True,
+            "`500` pares con `0` fallos" in texto,
+            "el README declara los 500 pares del producto de copa")
+    _k8_ley(reg, f"K8.{rel}.08.separa", rel, True,
+            "`T^2` y `S^1 ∨ S^1 ∨ S^2` comparten `H = (1,2,1)`" in texto,
+            "el README declara la separación isospectral")
+    _k8_ley(reg, f"K8.{rel}.08.torsion", rel, True,
+            "`[α ∪ α] ≠ 0`" in texto,
+            "el README declara la torsión de RP^2 sobre Z/2")
+    _k8_ley(reg, f"K8.{rel}.09.morfismos", rel, True,
+            "`200` morfismos con `0`" in texto,
+            "el README declara los 200 morfismos enteros y modulares")
+    _k8_ley(reg, f"K8.{rel}.09.vietoris", rel, True,
+            "`200` permutaciones" in texto,
+            "el README declara la invariancia de Vietoris-Rips")
 
 
 def k8_coh_teoria(reg: Registro, rel: str, texto: str) -> None:
@@ -5304,6 +5755,55 @@ def k8_coh_teoria(reg: Registro, rel: str, texto: str) -> None:
             and "`triangulos_compartidos → [2,4]`" in texto
             and "`69`" in texto,
             "el calibre canónico y sus pesos están declarados")
+
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.08.titulo", rel, True,
+            "### H_COH_8 — producto de copa y separación isospectral" in plano,
+            "la teoría enuncia H_COH_8")
+    _k8_ley(reg, f"K8.{rel}.09.titulo", rel, True,
+            "### H_COH_9 — morfismos enteros, transferencia de torsión y "
+            "Vietoris–Rips" in plano,
+            "la teoría enuncia H_COH_9")
+    _k8_ley(reg, f"K8.{rel}.08.toro", rel, True,
+            "**toro** `T^2` (`9` vértices, `27` aristas, `18` caras)" in plano,
+            "el toro declara 9 vertices, 27 aristas y 18 caras")
+    _k8_ley(reg, f"K8.{rel}.08.cuna", rel, True,
+            "**cuña** `S^1 ∨ S^1 ∨ S^2` (`8` vértices, `12` aristas, "
+            "`4` caras)" in plano,
+            "la cuña declara 8 vertices, 12 aristas y 4 caras")
+    _k8_ley(reg, f"K8.{rel}.08.forma", rel, True,
+            "tiene rango `2`" in plano
+            and "dimensión `1` y hay `3` productos básicos no nulos" in plano,
+            "la forma del toro tiene rango 2 e imagen de dimensión 1")
+    _k8_ley(reg, f"K8.{rel}.08.rp2", rel, True,
+            "`RP^2` (`6` vértices, `15` aristas, `10` caras)" in plano,
+            "RP^2 declara 6 vertices, 15 aristas y 10 caras")
+    _k8_ley(reg, f"K8.{rel}.08.banco", rel, True,
+            "`500` pares de cociclos (`167` sobre `Q`, `167` sobre `Z`, "
+            "`166` sobre `Z/m`, `m ∈ {2,3,4}`)" in plano,
+            "el banco de copa reparte 167/167/166 pares por anillo")
+    _k8_ley(reg, f"K8.{rel}.08.casos_h1", rel, True,
+            "`366` casos con `H^1 ≠ 0`" in plano,
+            "366 pares del banco tienen H^1 no nulo")
+    _k8_ley(reg, f"K8.{rel}.09.transferencia", rel, True,
+            "`dim H_Q = (1,0,0)` absoluta y `(0,0,0)` reducida, "
+            "`dim H_{F_2} = (1,1,1)`" in plano,
+            "la teoría publica los rangos absolutos y reducidos")
+    _k8_ley(reg, f"K8.{rel}.09.circulo", rel, True,
+            "el círculo de `8` puntos tiene umbrales críticos `0, 2, 8`, "
+            "una barra `H^1` de `(2, 8)`" in plano,
+            "el círculo nace en 2 y muere en 8 con criticos 0, 2 y 8")
+    _k8_ley(reg, f"K8.{rel}.09.esfera", rel, True,
+            "la esfera de `6` puntos tiene umbrales críticos `0, 2, 4`, "
+            "una barra `H^2` de `(2, 4)`" in plano,
+            "la esfera tiene una barra H^2 de (2, 4)")
+    _k8_ley(reg, f"K8.{rel}.09.banco", rel, True,
+            "El banco de `200` morfismos (`100` sobre `Z`, `100` sobre `Z/m`)"
+            in plano,
+            "el banco de morfismos reparte 100/100 por anillo")
+    _k8_ley(reg, f"K8.{rel}.09.casos", rel, True,
+            "`112` casos tienen `H^1` racional no nulo" in plano,
+            "112 morfismos tienen H^1 racional no nulo")
 
 
 def _coh_atribucion(reg: Registro, rel: str, nombre: str,
@@ -5667,8 +6167,10 @@ K8_TEXTOS = {
     ("protocol-core", "anillos13"): k8_protocol_anillos13,
     ("protocol-core", "anillos14"): k8_protocol_anillos14,
     ("protocol-core", "anillos15"): k8_protocol_anillos15,
+    ("protocol-core", "anillos16"): k8_protocol_anillos16,
     ("protocol-core", "tests"): k8_protocol_tests,
     ("formalizacion-monotile", "readme16"): k8_fm_h16_texto,
+    ("formalizacion-monotile", "readme17"): k8_fm_h17_texto,
     ("exact-lattice-quantiles", "readme9"): k8_elq_readme9,
     ("exact-lattice-quantiles", "readme10_11"): k8_elq_readme10_11,
     ("exact-lattice-quantiles", "readme12"): k8_elq_readme12,
@@ -7404,6 +7906,8 @@ _MUTACIONES_EXTERNAS = (
     ("exact-lattice-quantiles", "estaciones", ("sha256",)),
     ("auditoria-circuitos-fp", "recibo", ("p",)),
     ("cohomologia-consistencia-ia", "recibo", ("banco", "cantidad")),
+    ("cohomologia-consistencia-ia", "recibo",
+     ("copa", "certificacion", "cociclos_ok")),
 )
 
 
@@ -7437,6 +7941,8 @@ _MUTACIONES_EXTERNAS_TEXTO = (
      "has `496` states"),
     ("auditoria-circuitos-fp", "readme06",
      r"wtns\x02\x00\x00\x00"),
+    ("protocol-core", "anillos16", "LIMITE_DUALES = 20000"),
+    ("formalizacion-monotile", "readme17", "`alpha` tiene **7 entradas `±1`**"),
 )
 
 

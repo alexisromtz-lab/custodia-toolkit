@@ -1641,6 +1641,118 @@ texto nuevo de ELQ (`readme15`, `readme16`) y una para el README de ACFP.
 de paquete dan `RC 0/0/1`. `verify_all --handoff-check` sigue `RC 1` (`2/10`)
 por el mismo bloqueo externo, que no se repina.
 
+## Acto 31 · derivada de Danskin, cámara de optimalidad y `K8` Anillo 18
+
+El Acto 30 dio el certificado dual de `ε*(c)`. El Acto 31 pregunta cuánto
+aguanta: cuántas colecciones balanceadas son óptimas, qué dimensión tiene su
+politopo, y cuánto se puede mover `c` antes de que `ε*` deje de ser lineal.
+
+**H31_1 · derivada direccional exacta y umbral `t*`.** Para el primal
+`ε* = min_x max_{S⊊N}[x(S) − c(S)]` con `x(N) = c(N)`, una colección
+balanceada óptima `λ` tiene pendiente `−λ·δc` bajo `c ↦ c + t·δc`. Si `m` es
+el número de colecciones óptimas y `dim = rank_ℚ{λ^(r) − λ^(1)}`, la derivada
+de Danskin es
+
+```
+D = min_r (−λ^(r)·δc) = −δc(N) + min_r Σ_{S⊊N} λ_S^(r)·δc(S),
+```
+
+constante mientras la colección minimizadora no cambie. El radio de cámara es
+el mayor `t*` tal que `ε*(c + t·δc) = ε* + t·D`; se calcula como el mínimo
+`(ε* − obj_b(c)) / (s_b − D)` sobre las colecciones balanceadas minimales
+propias con `obj_b(c) < ε*` y `s_b > D`, y vale `∞` si no existe tal colección.
+
+- **Dirección uniforme** (`δc(S) = 1` para `∅ ≠ S ⊊ N`, `δc(N) = 0`):
+  `Σ_S λ_S = 1` hace que toda colección tenga pendiente `−1`, luego `D = −1` y
+  `t* = ∞`: la cámara uniforme es global en los `120` juegos. No distingue
+  juegos; sirve de control.
+- **Dirección por clase** (pesos `w_i = i+1` sobre las clases ordenadas,
+  `δc(S) = Σ_{i∈S} w_i` para `S` propia y `δc(N) = 0`): la pendiente es
+  `−μ^(r)·W`, de donde `D = −W·min_r μ^(r)` y `t*` finito en los `120` juegos.
+
+El kernel añade `sensibilidad_dual`, cableado en `acoplamiento_k`. Tres canarios
+nuevos llevan el self-test de `50/50` a `53/53`, y el barrido de `120` juegos
+(`60` libres y `60` submodulares) cierra con `0` fallos, `dim ∈ {0: 86, 2: 32,
+1: 2}`, `col_max = 3`, `t*` finito en los `120` y `t*_max = 4`; la identidad de
+cámara y el cruce del muro en `2t*` se comprueban en cada juego.
+
+| paquete | `m` | `dim` | baricéntrica | `D` uniforme | `t*` uniforme | `D` por clase | `t*` por clase |
+|---|---:|---:|---:|---:|---|---:|---|
+| `agent-browser` | 21 | 8 | `227/420` | `−1` | `∞` | `−10/3` | `3/5` |
+| `formalizacion-monotile` | 1 | 0 | `1/2` | `−1` | `∞` | `−5` | `11/5` |
+| `ace-step-ui` | 5 | 3 | `1/2` | `−1` | `∞` | `−10/3` | `6/5` |
+
+**H31_2 · plantilla, empaquetador y paquetes.** La plantilla incorpora
+`_nk_sensibilidad`: rehace el bloque desde las partidas y exige igualdad exacta
+con `sensibilidad_dual` en `acoplamiento_k` cuando `n ≤ 5`. El empaquetador
+renderiza la sección «Sensibilidad dual: derivada de Danskin y cámara» y añade
+tres canarios (`cliente_k_sens_*`), que devuelven `RC 3` ante una derivada, un
+radio o un politopo incoherentes; su self-test pasa de `102/102` a `105/105`.
+Los tres paquetes se regeneraron desde clones `--shared` en los commits fijados
+(`agent-browser 6323df5`, `formalizacion-monotile 8d36465`, `ace-step-ui
+a1fdf91`):
+
+| paquete | digesto | veredicto | RC |
+|---|---|---|---|
+| `agent-browser` | `8d7bc0f65ceb2c36` | `APTO` | 0 |
+| `formalizacion-monotile` | `62a9cfafcc984d53` | `APTO_CON_FRONTERA` | 0 |
+| `ace-step-ui` | `d8acaa46f6228f8f` | `NO_APTO` | 1 |
+
+`shasum -a 256 -c` cierra en los tres, no aparece ninguna ruta `/Users/marlene`
+y dos emisiones desde la misma raíz son idénticas byte a byte. Los tres
+verificadores son byte a byte iguales a la plantilla (`h16`
+`866bffe07b5c646a`) y sus self-tests dan `142614/142614`, `128409/128409` y
+`132113/132113`, todos `RC 0`. Los digestos de arista siguen incorporando la
+raíz medida: dos clones del mismo commit coinciden en etiqueta, commit, árbol,
+`h16`, veredicto y cierre, pero no en esos digestos opacos.
+
+**H31_3 · `K8` Anillo 18: COH `77163ec`, PC `e328085`, FM `40b4835`.** Los
+pines externos se mueven a `cohomologia-consistencia-ia 77163ec` (`v0.4.0`),
+`protocol-core e328085` (Anillo 16) y `formalizacion-monotile 40b4835` (H17).
+El corpus externo pasa de `631` a `767/767` (`0` divergentes, `0` no medidas,
+`0` no aplica). El repin es seguro: los artefactos de FM
+(`EVIDENCIA_H14_EDGE_T57.json`, `LAYOUT_H14_77_Z12.json`, `RECIBO_B2B.json`,
+`LAYOUT_CORONA_Z12.json`) y el recibo de PC son idénticos byte a byte entre el
+commit viejo y el nuevo; solo cambia el `RECIBO_COHOMOLOGIA.json`
+(`a585e8c09a66c373 → a8d993e1916aa4c2`).
+
+- **COH v0.4.0** conserva `sistemas` (`13`), `banco`, `ciclos` y `ponderado`, y
+  añade tres bloques. `copa`: `500` casos (`Q:167, Z:167, Zm:166`),
+  `cociclos_ok = 500`, `descenso_ok = 500`, `2` productos no nulos, `366` casos
+  con `H¹` y huella `284152ea41db592c…`; el toro da `rango_forma = 2`,
+  `rango_imagen = 1`, la cuña `0,0` y en `RP²` la clase `[α∪α] ≠ 0` con
+  `n0,n1,n2 = 6,15,10`. `morfismos_z`: `200` casos, `commutan = 200`, con
+  `transferencia.rango_Q = [1,0,0]`, `rango_Q_reducido = [0,0,0]` y
+  `rango_F2 = [1,1,1]`; en `RP²` entero `dim H¹ = 0`, `torsión H² = 2` y
+  `factores_H² = [2]`. `vietoris_rips`: críticos del círculo `0/1, 2/1, 8/1`
+  (barra `H¹` de `2/1` a `8/1`) y de la esfera `0/1, 2/1, 4/1` (barra `H²` de
+  `2/1` a `4/1`), `200` permutaciones y `discrepancias = []`. El recibo sube a
+  `0.4.0` con `H_COH_1…9` y el README pasa de `5` a `9` hipótesis.
+- **PC Anillo 16** (leyes `16a/16b/16c` y banco `P-161a…j`): `LIMITE_DUALES =
+  20000`; el dual `λ = (−3,1)` lleva `b` a `−6`, el reticulado a `[−6,0]` y
+  certifica distancia `2` en `20` duales; las direcciones `+1/+2` dan radios
+  `4/3/2` con `interferencia = min(4,3) − 2 = +1`, y la diagonal límite topa en
+  radio `16` con `interferencia = −12 = −(16 − min(4,4))`. El defecto ternario
+  cierra `Δ₃ = déficit(ABC) − Σ déficit(simples) − Σ Δ₂(pares)`.
+- **FM H17** (`readme17`): `alpha` con `7` entradas `±1`, `z_gen` un ciclo de
+  `10` aristas y `⟨α,z_gen⟩ = 1`, `⟨α,z_ext⟩ = −1`, `⟨α,z_int⟩ = 1`;
+  `delta_cero` con `77` caras; H14 (`β₁ = 1`) no rellenable frente a H15
+  (disco, `β₁ = 0`) rellenable; `0` `sorry/admit/axiom/native_decide`, `240`
+  líneas, `15` claves, `22` módulos / `101` teoremas y `17` grupos con
+  `1 694 043` casos.
+
+El canario externo sube a `37/37`: el limpio cierra en `RC 0` con `767` leyes y
+cada mutante (un dígito en un artefacto, o una aguja única en un texto) en
+`RC 1`. Las tres mutaciones nuevas son `LIMITE_DUALES = 20000` en PC,
+`` `alpha` tiene **7 entradas `±1`** `` en FM y `copa.certificacion.cociclos_ok`
+en COH.
+
+**H31_4 · cierre.** `recibo_unificado` `53/53`, `empaquetar_b2b` `105/105`,
+`auditar_conservacion` `68/68` y `--externos --canario-externos` `767/767` y
+`37/37`, `verify_all` `24/24` y `custodia-audit` `8/8`. Los tres verificadores
+de paquete dan `RC 0/0/1`. `verify_all --handoff-check` sigue `RC 1` (`2/10`)
+por el mismo bloqueo externo, que no se repina.
+
 ## Lo que este índice no dice
 
 - No re-mide los sujetos: los conteos son los de cada dictamen, con su fecha y

@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `02f95fe3e3a2e3b6` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `3c3ac388fb08de71` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `e88498231284c082` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `23894a5a6e673e7d` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `3c97cfee625e5070` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `6f7396778455126a` |
 
 - materia medida: 14
 - identidad entre aristas: cierra
@@ -295,6 +295,24 @@ es `−ε*`.
 - coaliciones tensas: 12 · rango 4 · dimensión 0 (vértices 0) · coincide
 - `E*(c)` igual al soporte dual: sí
 - coaliciones tensas: `cli_ejemplos` · `documentacion` · `pruebas` · `cli_ejemplos+documentacion` · `cli_ejemplos+nucleo` · `cli_ejemplos+pruebas` · `documentacion+nucleo` · `documentacion+pruebas` · `cli_ejemplos+documentacion+nucleo` · `cli_ejemplos+documentacion+pruebas` · `cli_ejemplos+nucleo+pruebas` · `documentacion+nucleo+pruebas`
+
+
+### Sensibilidad dual: Danskin y cámara paramétrica
+
+El politopo dual `Λ*(c)` es la cara convexa de las colecciones
+balanceadas óptimas. Su dimensión afín se mide por el rango de
+las diferencias `λ^(r) − λ^(1)` y el baricentro reparte peso
+estricto sobre todo el soporte tenso. La derivada direccional de
+Danskin es
+`D_δc ε* = max_r (μ^(r) δc(N) − Σ_S λ_S^(r) δc(S))`; el primer
+cruce de muro `t*(δc)` marca cuándo otra colección balanceada
+alcanza la trayectoria lineal, de modo que dentro de la cámara
+`ε*(c+tδc) = ε* + t·D_δc ε*`.
+
+- método: `danskin-camara-v1` · colecciones óptimas: 21 · dim del politopo dual: 8 (cota True)
+- baricentro: cobertura 227/420 · suma 1/1 · balanceado sí · óptimo sí · soporte máximo sí
+- perturbación uniforme: `D = -1/1` · cámara: infinito
+- dirección por clase `{'cli_ejemplos': '1', 'documentacion': '2', 'nucleo': '3', 'pruebas': '4'}`: `D = -10/3` · `t* = 3/5`
 
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;

@@ -699,6 +699,143 @@ def _nk_dualidad(g, clases):
     }
 
 
+CRITERIO_SENSIBILIDAD = (
+    "politopo dual Lambda*(c) y derivada direccional de Danskin: "
+    "dim aff Lambda*(c) = rango_Q{lam^(r)-lam^(1)}; el baricentro "
+    "lam_bar=(1/m)sum_r lam^(r) es balanceado, optimo y de soporte maximo; "
+    "D_dc eps* = max_r (mu^(r) dc(N) - sum_S lam_S^(r) dc(S)) sobre las "
+    "colecciones optimas; el umbral de camara es t*(dc)=min{(eps*-obj_b(c))/"
+    "(s_b-D) : obj_b(c)<eps*, s_b>D} sobre las colecciones balanceadas "
+    "minimales, con s_b=mu_b dc(N)-sum_S lam_S^b dc(S); dentro de la camara "
+    "eps*(c+t dc)=eps*+t D_dc eps* y en t>t* cambia la pendiente")
+
+
+def _nk_cobertura(coleccion, clases):
+    return sum((w for s, w in coleccion if clases[0] in s), Fraction(0))
+
+
+def _nk_objetivo_dual(coleccion, g, clases):
+    return (_nk_cobertura(coleccion, clases) * g(clases)
+            - sum((w * g(s) for s, w in coleccion), Fraction(0)))
+
+
+def _nk_direccion_uniforme(clases):
+    return {s: Fraction(0) if s == clases else Fraction(1)
+            for s in _nk_subs(clases)}
+
+
+def _nk_direccion_por_clase(clases):
+    peso = {c: Fraction(i + 1) for i, c in enumerate(clases)}
+    return {s: Fraction(0) if s == clases
+            else sum((peso[c] for c in s), Fraction(0))
+            for s in _nk_subs(clases)}
+
+
+def _nk_umbral(t):
+    if t is None:
+        return {"finito": False, "texto": "infinito"}
+    r = _nk_rat(t)
+    return {"finito": True, "valor": r, "texto": r["texto"]}
+
+
+def _nk_capa_sensibilidad(g, clases, direccion, eps, optimas):
+    todas = [b for b in _nk_minimas(clases)
+             if frozenset(s for s, _ in b) != frozenset({clases})]
+
+    def dc(s):
+        return direccion.get(tuple(sorted(s)), Fraction(0))
+
+    def pendiente(b):
+        return (_nk_cobertura(b, clases) * dc(clases)
+                - sum((w * dc(s) for s, w in b), Fraction(0)))
+
+    derivada = None
+    for _mu, b in optimas:
+        p = pendiente(b)
+        derivada = p if derivada is None or p > derivada else derivada
+    umbral = None
+    for b in todas:
+        obj = _nk_objetivo_dual(b, g, clases)
+        if obj >= eps:
+            continue
+        p = pendiente(b)
+        if p <= derivada:
+            continue
+        t = (eps - obj) / (p - derivada)
+        if t > 0 and (umbral is None or t < umbral):
+            umbral = t
+    return {"derivada": derivada, "umbral": umbral,
+            "colecciones_balanceadas": len(todas)}
+
+
+def _nk_sensibilidad(g, clases):
+    """Politopo dual, derivada de Danskin y camara parametrica."""
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("sensibilidad requiere entre dos y cinco clases")
+    eps = _nk_eps(g, clases)
+    optimas = _nk_collecciones_optimas(g, clases, eps)
+    if not optimas:
+        raise ValueError("sensibilidad sin colecciones optimas")
+    soporte_union = sorted({s for _mu, b in optimas for s, _w in b},
+                           key=lambda x: (len(x), x))
+    vectores = []
+    for _mu, b in optimas:
+        pesos = {s: w for s, w in b}
+        vectores.append([pesos.get(s, Fraction(0)) for s in soporte_union])
+    if len(vectores) > 1:
+        base = vectores[0]
+        dim_dual = _nk_rango(
+            [[a - b for a, b in zip(v, base)] for v in vectores[1:]])
+    else:
+        dim_dual = 0
+    m = len(optimas)
+    bar = {s: sum((dict(b).get(s, Fraction(0)) for _mu, b in optimas),
+                  Fraction(0)) / m for s in soporte_union}
+    coberturas = [sum((bar[s] for s in soporte_union if c in s),
+                      Fraction(0)) for c in clases]
+    mu_bar = coberturas[0]
+    suma_bar = sum(bar.values(), Fraction(0))
+    balanceada = all(x == mu_bar for x in coberturas) and suma_bar == 1
+    obj_bar = mu_bar * g(clases) - sum(
+        (w * g(s) for s, w in bar.items()), Fraction(0))
+    soporte_max = (all(w > 0 for w in bar.values())
+                   and {s for s, w in bar.items() if w > 0}
+                   == set(soporte_union))
+    capa_u = _nk_capa_sensibilidad(
+        g, clases, _nk_direccion_uniforme(clases), eps, optimas)
+    capa_c = _nk_capa_sensibilidad(
+        g, clases, _nk_direccion_por_clase(clases), eps, optimas)
+    return {
+        "metodo": "danskin-camara-v1",
+        "criterio": CRITERIO_SENSIBILIDAD,
+        "clases": list(clases),
+        "epsilon_least_core": _nk_rat(eps),
+        "numero_colecciones_optimas": m,
+        "dim_politopo_dual": dim_dual,
+        "dim_dual_cota": dim_dual <= m - 1,
+        "coleccion_baricentrica": {
+            "cobertura": _nk_rat(mu_bar),
+            "pesos": [{"coalicion": list(s), "peso": _nk_rat(bar[s])}
+                      for s in soporte_union],
+            "soporte": [list(s) for s in soporte_union],
+            "suma_pesos": _nk_rat(suma_bar),
+            "balanceada": balanceada,
+            "optima": obj_bar == eps,
+            "soporte_maximo": soporte_max,
+        },
+        "derivada_direccional_uniforme": _nk_rat(capa_u["derivada"]),
+        "radio_camara_uniforme": _nk_umbral(capa_u["umbral"]),
+        "direccion_por_clase": {
+            "pesos_clase": {c: str(i + 1) for i, c in enumerate(clases)},
+            "derivada": _nk_rat(capa_c["derivada"]),
+            "radio_camara": _nk_umbral(capa_c["umbral"]),
+        },
+        "camara_uniforme_global": capa_u["umbral"] is None,
+    }
+
+
 def _nk_bloque_intervalos(vertices, clases, x_nu):
     filas = []
     for i, c in enumerate(clases):
@@ -1609,7 +1746,8 @@ def nucleolo_k(ak, g, clases, phi, e):
     nombres = ("nucleolo", "epsilon_least_core", "kohlberg",
                "divergencia_shapley_nucleolo", "nucleo_vertices",
                "intervalos_nucleo", "valor_tau", "metricas_nucleo",
-               "dividendos_harsanyi", "dualidad_bondareva")
+               "dividendos_harsanyi", "dualidad_bondareva",
+               "sensibilidad_dual")
     if n > 5:
         chk(e, all(ak.get(k) is None
                    for k in nombres + ("proyeccion_nucleo",)),
@@ -1646,6 +1784,8 @@ def nucleolo_k(ak, g, clases, phi, e):
         e.append("dividendos_harsanyi: no coincide")
     if ak.get("dualidad_bondareva") != _nk_dualidad(g, clases):
         e.append("dualidad_bondareva: no coincide")
+    if ak.get("sensibilidad_dual") != _nk_sensibilidad(g, clases):
+        e.append("sensibilidad_dual: no coincide")
     if n <= 4:
         beta_ef = {f["clase"]: Fraction(f["valor"]["num"],
                                        f["valor"]["den"])
@@ -1681,7 +1821,8 @@ def acop_k(c, e):
     extra = {"nucleolo", "epsilon_least_core", "kohlberg",
              "divergencia_shapley_nucleolo", "nucleo_vertices",
              "intervalos_nucleo", "valor_tau", "metricas_nucleo",
-             "dividendos_harsanyi", "dualidad_bondareva"}
+             "dividendos_harsanyi", "dualidad_bondareva",
+             "sensibilidad_dual"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),
