@@ -2301,3 +2301,143 @@ Límites medidos:
 - Las leyes del Anillo 21 recomputan aritmética y textos de los commits
   fijados; no ejecutan Lean, Rust, Sage ni el solver externo. Certifican
   coherencia entre artefactos, no el comportamiento de los programas.
+
+## Acto 35 · núcleo restaurado, nucleolo exacto y `K8` Anillo 22
+
+El Acto 34 dejó el juego reparado `c̃ = c + δc†` con una reparación canónica
+única en ℓ2, pero no medía la geometría del núcleo resultante ni situaba el
+reparto de Shapley respecto de él. El Acto 35 cierra esa pieza.
+
+**H35_1 · `x†`, `ν` y distancia ℓ2.** Sobre `c̃` se recalcula `φ(c̃)` y se
+forma el núcleo
+
+```
+C₀(c̃) = { x ∈ R^k : x(N) = c̃(N),  x(S) ≤ c̃(S) para toda S ⊊ N }.
+```
+
+La proyección `x† = π_{C₀(c̃)}(φ(c̃))` es el punto más cercano del convexo y
+su KKT exacto es
+
+```
+x† − φ = −Σ_S μ_S · 1_S − μ_N · 1,
+μ_S ≥ 0,   μ_S · (x†(S) − c̃(S)) = 0.
+```
+
+El nucleolo `ν(c̃)` se rehace por peeling lexicográfico. La distancia no usa
+la igualdad pitagórica clásica: usa la descomposición de la proyección sobre un
+convexo cerrado,
+
+```
+‖φ − ν‖² = ‖φ − x†‖² + ‖x† − ν‖² + h,
+h = −2 ⟨φ − x†, ν − x†⟩ ≥ 0,
+```
+
+donde `h ≥ 0` es la desigualdad variacional de `x†`. La igualdad clásica solo
+se da cuando `h = 0`. `φ(c̃)` está en el núcleo restaurado si y solo si la
+holgura mínima sobre coaliciones propias es `≥ 0`, si y solo si `x† = φ(c̃)`;
+si `dim C₀(c̃) = 0`, el convexo es un punto y `x† = ν`.
+
+La distancia se publica como cuadrado exacto `Fraction` y como forma radical
+`a/b·√r` con `r` libre de cuadrados (`es_racional = (r = 1)`), de modo que
+`2√2` viaja como `2/1*sqrt(2)` y `√(9/4)` como `3/2`, sin `float`.
+
+El barrido de `120` juegos cierra `0` fallos: `dim C₀(c̃) = 0` en `69`,
+`= 1` en `9` y `= 2` en `42`; `φ(c̃) ∈ C₀(c̃)` en `71`; `x† = ν` en `99`;
+la distancia es racional en `60` e irracional en `60`. Cuatro canarios fijan
+la geometría:
+
+- `nucleo_restaurado_dim0`: `φ = (3, −3/2, 7/2)`, `x† = ν = (8/3, −4/3, 11/3)`,
+  `d = 1/6·√6`, holgura mínima `−1/6`, testigo `{a, c}`, `h = 0`.
+- `nucleo_restaurado_fuera_core`: `dim = 2`, `φ ≠ x† ≠ ν`,
+  `‖φ − ν‖² = 11/3` (`1/3·√33`), `‖φ − x†‖² = 1/3`, `‖x† − ν‖² = 2`,
+  `h = 4/3`; la descomposición da `11/3 = 1/3 + 2 + 4/3` sin igualdad.
+- `nucleo_restaurado_en_core`: `φ = x†`, `dim = 2`, `h = 0` y
+  `d(φ, ν) = 1/8·√122` (`61/32`).
+- `nucleo_restaurado_k2`: `x† = ν = φ = (5, 5)`, `d = 0`, formas radicales
+  `3/2` (racional) y `2/1·√2` (radicando `2`).
+
+El kernel añade `CRITERIO_NUCLEO_RESTAURADO`, `_factor_entero`,
+`_forma_radical`, `nucleo_restaurado_canonico` y
+`_proyeccion_least_core(nivel=...)`, y lo cablea en `acoplamiento_k`
+reutilizando los certificados ℓ1 y ℓ2 ya medidos. Su self-test pasa de `64/64`
+a `69/69`.
+
+**H35_2 · plantilla, empaquetador y paquetes.** La plantilla incorpora
+`_nk_nucleo_restaurado`: rehace `φ(c̃)`, comprueba que `x†` es factible en
+`C₀(c̃)`, cierra el KKT de proyección con los multiplicadores publicados y
+contrasta la distancia y la holgura `h`. Un paquete del Acto 34 sin el bloque
+nuevo se rechaza con `RC 3`. El empaquetador renderiza «Núcleo restaurado,
+nucleolo y distancia ℓ2 de Shapley» y añade cinco canarios
+(`cliente_k_nucleo_restaurado_positivo`, `..._proyeccion`, `..._k3`,
+`..._kkt`, `..._holgura`), todos `RC 3` ante un bloque, una proyección, un
+multiplicador o una holgura incoherentes. Su self-test pasa de `118/118` a
+`123/123`.
+
+Los tres paquetes se regeneraron desde los mismos clones fijados
+(`agent-browser 6323df5`, `formalizacion-monotile 8d36465de411`,
+`ace-step-ui a1fdf91`):
+
+| paquete | digesto | veredicto | RC | `dim C₀` | `d(φ, ν)` |
+|---|---|---|---:|---:|---|
+| `agent-browser` | `9fcd6476825cc7ea` | `APTO` | 0 | 0 | `1/3·√6` |
+| `formalizacion-monotile` | `f537ea900a2637e8` | `APTO_CON_FRONTERA` | 0 | 2 | `0` |
+| `ace-step-ui` | `ad739d3748c44920` | `NO_APTO` | 1 | 1 | `0` |
+
+`shasum -a 256 -c` cierra en los tres, no aparece ninguna ruta `/Users/marlene`
+y los tres verificadores son byte a byte iguales a la plantilla (`h16`
+`f220958879d2f7cc`); sus self-tests dan `208165/208165`, `193382/193382` y
+`196907/196907`, todos `RC 0`. En `agent-browser` el núcleo restaurado es un
+punto (`dim = 0`), `x† = ν`, `φ` queda fuera, `h = 0` y `d = 1/3·√6`; en los
+otros dos `φ = x† = ν` y la distancia es `0`.
+
+**H35_3 · `K8` Anillo 22: PC `a1ef317`, ACFP `2804fa6`, PUO `faac8a6`.**
+`protocol-core` sube al Anillo 22, `auditoria-circuitos-fp` a `v1.2.0`
+(`H_ZK_23`–`H_ZK_24`) y `puente-unificado-obstruccion` a `v0.4.0`; los demás
+pines conservan su commit porque sus repos están sucios y no se repinan. El
+corpus externo pasa de `1074` a `1135/1135` leyes (`+61`), con `0`
+divergentes, `0` no medidas y `0` no aplica. El canario externo sube de `52/52`
+a `59/59`: el limpio cierra en `RC 0` y cada mutante de un dígito en `RC 1`.
+
+- **PC Anillo 22**: espectro exacto del Gram de ciclos. Para
+  `G(K4) = ((3,1,1),(1,3,1),(1,1,3))`, Newton da `x³ − 9x² + 24x − 20`, con
+  traza `9`, norma de Frobenius `33` y determinante `20`; Cayley-Hamilton se
+  evalúa en potencias ascendentes `(−e₃, e₂, −e₁, 1)` y da la matriz nula. Los
+  menores principales son `(3, 8, 20)`, los pivotes de congruencia
+  `(3, 8/3, 5/2)` (producto `20`) y los invariantes de Smith `(1, 2, 10)`.
+  Sobre `F₂` el rango cae a `1`, el déficit par es `2` y `v₂(20) = 2`. El
+  triángulo da `(3,)` con déficit `0`; dos triángulos que comparten arista dan
+  `(1, 8)` con déficit `1`; dos disjuntos dan `(3, 3)`, rango `F₂` `2` y
+  déficit `0`. Las banderas `espectro_gram`, `congruencia_gram` y `smith_gram`
+  son opt-in y no rompen los Anillos 5 a 21.
+- **ACFP `H_ZK_23`**: homología de Koszul y fibra de Noether. Con cuatro
+  generadores hay `binom(4,2) = 6` sizigias; la sucesión regular agota `Syz₁`
+  cuando la intersección es completa (`c = codim`), y `⟨xy, xz⟩` no lo es
+  (`codim = 1 ≠ c = 2`). La sizigia no Koszul `z·(xy) − y·(xz) = 0` existe en
+  grado `2`; las cinco fibras BN254 se enumeran y la planitud se define por
+  `plano = independiente and e_fibra == e_global`.
+- **ACFP `H_ZK_24`**: ambigüedad de salida. El `is_zero_vulnerable_bn254`
+  acepta `out = 0` y `out = 1` con entrada `0`; el blindado rechaza `out = 0`
+  y fuerza `out = 1`. La forja fija el sha256
+  `9a69d8e6865e05b43f394cf998acd133ff9805423b7d6fa6bc4e768ca7a6cb54`; el
+  auditor da `RC 0` para `seguro_unico`, `RC 2` para `vulnerable_forjable` y
+  `RC 1` si un artefacto es inválido.
+- **PUO `v0.4.0`**: persistencia exacta de la filtración. El bloque
+  `persistencia_consistencia` publica `H_UNI_13-16` y es aditivo. `C₃` da
+  finitas `[2,0,0]` y esenciales `[1,1,0]` (grado `1`, aridad `2`, orden `3`);
+  `C₄` `[3,3,1,0]`/`[1,0,0,0]`; `P₃` `[2,1,0]`/`[1,0,0]`; el ternario
+  `[3,3,0,0]`/`[1,0,1,0]` (grado `2`, aridad `3`, orden `4`); `S³` no es
+  uniforme y `H_UNI_14/15` no aplican. Declara `283 pruebas` y aritmética
+  `int`/`Fraction` sin `float`.
+
+Límites medidos:
+
+- La norma es ℓ2 euclídea sobre los valores del juego; la proyección depende
+  de esa métrica. Otra norma daría otro `x†` y otra distancia.
+- La igualdad pitagórica clásica no es general: solo cierra cuando la holgura
+  variacional `h` se anula, que es el caso `φ ∈ C₀` o `dim C₀ = 0`.
+- El verificador autónomo valida el certificado publicado, no vuelve a
+  resolver la proyección ni el peeling; comprueba que el testigo cierra, no
+  que sea el único posible.
+- Las leyes del Anillo 22 recomputan aritmética entera y textos de los commits
+  fijados; no ejecutan Lean, Rust, Sage ni el solver externo. Certifican
+  coherencia entre artefactos, no el comportamiento de los programas.

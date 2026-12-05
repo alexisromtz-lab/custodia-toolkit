@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `b3495d3113872e7d` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `19b6911b73b8a726` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `f2def43c4a523783` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `4258919bfd34dd0e` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `d4996bf48d8b914a` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `234a82a086c5dac0` |
 
 - materia medida: 14
 - identidad entre aristas: cierra
@@ -364,6 +364,24 @@ coordenadas nulas, y `α` libre sobre la igualdad de coste.
 - dual cuadrático (0): ∅
 - coordenadas con `ν > 0`: ∅
 - KKT cuadrático: sí · complementariedad: sí · primal factible: sí · dimensión primal = dual: sí
+
+
+### Núcleo restaurado y distancia ℓ2 de Shapley
+
+Sobre `c̃ = c + δc†` se recalcula `φ(c̃)`, se proyecta
+`x† = π_{C₀(c̃)}(φ(c̃))` sobre el núcleo y se mide la distancia
+al nucleolo. La descomposición de proyección
+`‖φ−ν‖² = ‖φ−x†‖² + ‖x†−ν‖² + h` exige `h ≥ 0`; la igualdad
+pitagórica clásica solo se da cuando `h = 0`.
+
+- método: `nucleo-restaurado-canonico-v1` · `ε*` reparado: `0/1` · dimensión de `C₀`: `0`
+- `φ(c̃)`: `cli_ejemplos` -1/3 · `documentacion` -1/3 · `nucleo` 2/3 · `pruebas` 0/1
+- `x† = π_C₀(φ)`: `cli_ejemplos` 0/1 · `documentacion` 0/1 · `nucleo` 0/1 · `pruebas` 0/1
+- `ν(c̃)`: `cli_ejemplos` 0/1 · `documentacion` 0/1 · `nucleo` 0/1 · `pruebas` 0/1
+- `d(φ,ν) = 1/3*sqrt(6)` · cuadrado `2/3` · `d²(φ,x†) = 2/3` · `d²(x†,ν) = 0/1`
+- holgura `h = 0/1` · descompone: sí · `h ≥ 0`: sí · igualdad: sí
+- `φ ∈ C₀`: no · `x† = φ`: no · `x† = ν`: sí · holgura mínima de `φ`: `-1/3`
+- soporte KKT (3): pruebas=4/3 · cli_ejemplos+nucleo=1/1 · documentacion+nucleo=1/1 · `μ_N = -4/3` · primal: sí · dual: sí
 
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;

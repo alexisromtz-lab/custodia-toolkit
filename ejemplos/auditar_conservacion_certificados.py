@@ -2348,7 +2348,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
     },
     "protocol-core": {
-        "commit": "887abe4d06121435c13e839afba256b2187cbea4",
+        "commit": "a1ef31762a232dcb9b8746d9986417a9a9c4c0b4",
         "artefactos": {
             "recibo": "examples/dictamen-red-tipado-b2b/recibo.json",
         },
@@ -2361,12 +2361,13 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "anillos17": "COMPOSICION.md",
             "anillos18": "COMPOSICION.md",
             "anillos19": "COMPOSICION.md",
+            "anillos22": "COMPOSICION.md",
             "composicion": "COMPOSICION.md",
             "tests": "tests/test_composicion.py",
         },
     },
     "auditoria-circuitos-fp": {
-        "commit": "f2a8a8c81dc47332f88df01e0aaeadfceec1067b",
+        "commit": "2804fa65fcdda81b8a3df88e89bdfcbf216d95ed",
         "artefactos": {
             "recibo": "RECIBO_CIRCUITO_FP.json",
         },
@@ -2381,6 +2382,10 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "readme10": "README.md",
             "teoria07": "TEORIA_CIRCUITOS_FP.md",
             "teoria10": "TEORIA_CIRCUITOS_FP.md",
+            "readme23": "README.md",
+            "teoria23": "TEORIA_CIRCUITOS_FP.md",
+            "readme24": "README.md",
+            "teoria24": "TEORIA_CIRCUITOS_FP.md",
         },
     },
     "cohomologia-consistencia-ia": {
@@ -2394,11 +2399,13 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         },
     },
     "puente-unificado-obstruccion": {
-        "commit": "bda526e1dc16897f221d95bb938aa6a0191f5ae5",
+        "commit": "faac8a62931a9d8e074e2a940d431613b843853f",
         "artefactos": {},
         "textos": {
             "readme": "README.md",
             "teoria": "TEORIA_UNIFICADA.md",
+            "readme04": "README.md",
+            "teoria04": "TEORIA_UNIFICADA.md",
         },
     },
 }
@@ -7479,12 +7486,12 @@ def k8_puente_readme(reg: Registro, rel: str, texto: str) -> None:
     plano = re.sub(r"\s+", " ", texto)
     _k8_ley(reg, f"K8.{rel}.titulo", rel, True,
             "# Puente Unificado de Obstrucciones de Frontera" in texto
-            and "**v0.1.0**" in texto,
-            "el README declara el puente unificado v0.1.0")
+            and "**v0.4.0**" in texto,
+            "el README declara el puente unificado v0.4.0")
     _k8_ley(reg, f"K8.{rel}.pruebas", rel, True,
-            "120 pruebas" in plano and "`--self-test` con 53 comprobaciones"
-            in plano and "verificador autónomo con 35" in plano,
-            "el README declara 120 pruebas, 53 y 35 comprobaciones")
+            "283 pruebas" in plano and "`--self-test` con 139 comprobaciones"
+            in plano and "verificador autónomo con 152" in plano,
+            "el README declara 283 pruebas, 139 y 152 comprobaciones")
 
     inc3 = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]
     inc4 = [[1, 1, 0, 0], [0, 1, 1, 0], [0, 0, 1, 1], [1, 0, 0, 1]]
@@ -7608,8 +7615,9 @@ def k8_puente_teoria(reg: Registro, rel: str, texto: str) -> None:
                 "## 2. Lente entera: torsión y el invariante `Δ`",
                 "## 4. Lente de juegos: del ciclo al least core",
                 "## 5. Lente de Bellman: la brecha como residual telescópico",
-                "## 8. Resumen de magnitudes exactas")),
-            "la teoria publica las secciones 1, 2, 4, 5 y 8")
+                "## 9. Persistencia exacta de la consistencia (`v0.4.0`)",
+                "## 11. Resumen de magnitudes exactas")),
+            "la teoria publica las secciones 1, 2, 4, 5, 9 y 11")
     _k8_ley(reg, f"K8.{rel}.c3", rel, True,
             "C_3: det A = 2, SNF (1,1,2), torsión Z/2, Δ = 1,"
             in plano
@@ -7638,6 +7646,394 @@ def k8_puente_teoria(reg: Registro, rel: str, texto: str) -> None:
             "el resumen declara aritmetica exacta sin float")
 
 
+def k8_protocol_anillos22(reg: Registro, rel: str, texto: str) -> None:
+    """Anillo 22: espectro, congruencia y Smith del Gram de ciclos.
+
+    Recalcula con enteros el polinomio caracteristico de `G = ((3,1,1),
+    (1,3,1),(1,1,3))` por Newton y Cayley-Hamilton, sus menores principales,
+    sus pivotes de congruencia y sus invariantes de Smith. La torsion par
+    `rango_F2 < rango_entero` se comprueba en los tres Gram pequenos.
+    """
+    from itertools import combinations
+    from math import gcd
+
+    plano = re.sub(r"\s+", " ", texto)
+
+    def det(m):
+        n = len(m)
+        if n == 1:
+            return m[0][0]
+        total = 0
+        for j in range(n):
+            menor = [[m[i][k] for k in range(n) if k != j]
+                     for i in range(1, n)]
+            total += (1 if j % 2 == 0 else -1) * m[0][j] * det(menor)
+        return total
+
+    def analisis(gram):
+        """Pivotes por menores principales y Smith por divisores determinantes."""
+        n = len(gram)
+        principales = []
+        divisores = []
+        for k in range(1, n + 1):
+            principales.append(det([[gram[i][j] for j in range(k)]
+                                    for i in range(k)]))
+            g = 0
+            for filas in combinations(range(n), k):
+                for cols in combinations(range(n), k):
+                    g = gcd(g, abs(det([[gram[i][j] for j in cols]
+                                        for i in filas])))
+            divisores.append(g)
+        pivotes = [Fraction(principales[0])]
+        smith = [Fraction(divisores[0])]
+        for k in range(1, n):
+            pivotes.append(Fraction(principales[k], principales[k - 1]))
+            smith.append(Fraction(divisores[k], divisores[k - 1]))
+        rango_f2 = sum(1 for d in smith
+                       if d.denominator == 1 and d.numerator % 2)
+        v2 = 0
+        m = divisores[-1]
+        while m % 2 == 0:
+            v2 += 1
+            m //= 2
+        return pivotes, smith, rango_f2, n - rango_f2, v2
+
+    G = ((3, 1, 1), (1, 3, 1), (1, 1, 3))
+    p1 = sum(G[i][i] for i in range(3))
+    p2 = sum(G[i][j] * G[j][i] for i in range(3) for j in range(3))
+    p3 = sum(G[i][j] * G[j][k] * G[k][i]
+             for i in range(3) for j in range(3) for k in range(3))
+    assert (p1 * p1 - p2) % 2 == 0
+    assert (p1 ** 3 - 3 * p1 * p2 + 2 * p3) % 6 == 0
+    e1 = p1
+    e2 = (p1 * p1 - p2) // 2
+    e3 = (p1 ** 3 - 3 * p1 * p2 + 2 * p3) // 6
+
+    def mul(a, b):
+        n = len(a)
+        return [[sum(a[i][k] * b[k][j] for k in range(n)) for j in range(n)]
+                for i in range(n)]
+
+    pot = [[1 if i == j else 0 for j in range(3)] for i in range(3)]
+    cayley = [[0] * 3 for _ in range(3)]
+    for coef in (-e3, e2, -e1, 1):
+        for i in range(3):
+            for j in range(3):
+                cayley[i][j] += coef * pot[i][j]
+        pot = mul(pot, G)
+
+    _k8_ley(reg, f"K8.{rel}.22a.titulo", rel, True,
+            "### Espectro exacto del Gram de ciclos" in texto,
+            "el anillo 22 se enuncia como espectro exacto del Gram")
+    _k8_ley(reg, f"K8.{rel}.22a.polinomio", rel, [1, -9, 24, -20],
+            [1, -e1, e2, -e3],
+            "Newton da x^3 - 9x^2 + 24x - 20 para K4")
+    _k8_ley(reg, f"K8.{rel}.22a.cayley", rel, [[0, 0, 0]] * 3, cayley,
+            "Cayley-Hamilton p(G) = 0 sobre el Gram de K4")
+    _k8_ley(reg, f"K8.{rel}.22a.traza", rel, 9, p1,
+            "traza 9 y norma de Frobenius al cuadrado 33")
+    _k8_ley(reg, f"K8.{rel}.22a.frobenius", rel, 33, p2,
+            "la suma de cuadrados del Gram de K4 es 33")
+    _k8_ley(reg, f"K8.{rel}.22a.det", rel, 20, det(G),
+            "el determinante del Gram de K4 es 20")
+    _k8_ley(reg, f"K8.{rel}.22a.texto", rel, True,
+            "x³ − 9x² + 24x − 20" in plano
+            and "con traza `9`" in plano
+            and "determinante `20`" in plano
+            and "norma de Frobenius `33`" in plano,
+            "el polinomio, la traza, el determinante y la norma se publican")
+
+    pivotes, smith, rango_f2, deficit, v2 = analisis(G)
+    _k8_ley(reg, f"K8.{rel}.22b.menores", rel, [3, 8, 20],
+            [det([[G[i][j] for j in range(k)] for i in range(k)])
+             for k in range(1, 4)],
+            "los menores principales de K4 son (3,8,20)")
+    _k8_ley(reg, f"K8.{rel}.22b.pivotes", rel,
+            [Fraction(3), Fraction(8, 3), Fraction(5, 2)], pivotes,
+            "los pivotes de congruencia de K4 son (3,8/3,5/2)")
+    _k8_ley(reg, f"K8.{rel}.22b.producto", rel, 20,
+            pivotes[0] * pivotes[1] * pivotes[2],
+            "el producto de pivotes reconstruye el determinante 20")
+    _k8_ley(reg, f"K8.{rel}.22b.texto", rel, True,
+            "K4 da menores `(3, 8, 20)` y pivotes `(3, 8/3, 5/2)`" in plano
+            and "cuyo producto es `20`" in plano,
+            "menores y pivotes de K4 coinciden con el texto")
+
+    _k8_ley(reg, f"K8.{rel}.22c.smith", rel,
+            [Fraction(1), Fraction(2), Fraction(10)], smith,
+            "Smith de K4 es (1,2,10)")
+    _k8_ley(reg, f"K8.{rel}.22c.f2", rel, 1, rango_f2,
+            "sobre F2 el rango del Gram de K4 cae a 1")
+    _k8_ley(reg, f"K8.{rel}.22c.deficit", rel, 2, deficit,
+            "el deficit par del retículo de ciclos de K4 es 2")
+    _k8_ley(reg, f"K8.{rel}.22c.v2", rel, 2, v2,
+            "v2(20) = 2 confirma las dos unidades de torsion")
+    _k8_ley(reg, f"K8.{rel}.22c.texto", rel, True,
+            "invariantes son `(1, 2, 10)`" in plano
+            and "el rango sobre `F₂` es `1`" in plano
+            and "el déficit es `2`" in plano
+            and "`v₂(20) = 2`" in plano,
+            "Smith, rango F2, deficit y valuacion se publican")
+
+    tri = analisis(((3,),))
+    par = analisis(((3, 1), (1, 3)))
+    dis = analisis(((3, 0), (0, 3)))
+    _k8_ley(reg, f"K8.{rel}.22c.triangulo", rel,
+            ([Fraction(3)], 0), (tri[1], tri[3]),
+            "el triangulo da Smith (3) con deficit 0")
+    _k8_ley(reg, f"K8.{rel}.22c.arista", rel,
+            ([Fraction(1), Fraction(8)], 1), (par[1], par[3]),
+            "dos triangulos que comparten arista dan (1,8) con deficit 1")
+    _k8_ley(reg, f"K8.{rel}.22c.disjuntos", rel,
+            ([Fraction(3), Fraction(3)], 0, 2),
+            (dis[1], dis[3], dis[2]),
+            "dos triangulos disjuntos dan (3,3), rango F2 2 y deficit 0")
+    _k8_ley(reg, f"K8.{rel}.22c.casos", rel, True,
+            "El triángulo da `(3,)` con déficit `0`" in plano
+            and "comparten arista dan `(1, 8)` con déficit `1`" in plano
+            and "dos triángulos disjuntos dan `(3, 3)` con rango `F₂` `2` "
+                "y déficit `0`" in plano,
+            "los tres Gram pequenos se contrastan en el texto")
+
+    _k8_ley(reg, f"K8.{rel}.22j.compatibilidad", rel, True,
+            "`espectro_gram`, `congruencia_gram`" in plano
+            and "`smith_gram`" in plano
+            and "sin ellas" in plano
+            and "anillos 5 a 21 son idénticos byte a byte" in plano
+            and "P-221f, P-221h, P-221i" in plano,
+            "las tres banderas son opt-in y no rompen los anillos 5 a 21")
+
+
+def _acfp_tabla_koszul(plano: str, extra_testigo: bool) -> bool:
+    """Filas medidas de H_ZK_23 en README y TEORIA."""
+    if extra_testigo:
+        return ("| `num2bits3_podado_bn254` | 4 | 4 | 6 | 0 | 0 | 4 | sí | no |"
+                in plano
+                and "| `no_koszul_bn254` | 3 | 2 | 1 | 1 | 2 | 1 | "
+                    "no | sí, índice 0 |" in plano)
+    return ("| `num2bits3_podado_bn254` | 4 | 4 | 6 | 0 | 0 | 4 | sí |"
+            in plano
+            and "| `no_koszul_bn254` | 3 | 2 | 1 | 1 | 2 | 1 | no |"
+            in plano)
+
+
+def k8_acfp_readme23(reg: Registro, rel: str, texto: str) -> None:
+    """README H_ZK_23: Koszul, fibra de Noether y las seis sizigias."""
+    from itertools import combinations
+
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.23a.titulo", rel, True,
+            "## Homología de Koszul y fibra de Noether `v1.2.0`: H_ZK_23"
+            in texto,
+            "el README publica la seccion H_ZK_23")
+    _k8_ley(reg, f"K8.{rel}.23a.binomio", rel, 6,
+            len(list(combinations(range(4), 2))),
+            "binom(4,2) = 6 sizigias de Koszul para cuatro generadores")
+    _k8_ley(reg, f"K8.{rel}.23a.tabla", rel, True,
+            _acfp_tabla_koszul(plano, False),
+            "las dos filas de Koszul coinciden con el recibo")
+    _k8_ley(reg, f"K8.{rel}.23a.codim", rel, True,
+            "| 4 | 4 | 6 | 0 | 0 | 4 | sí |" in plano
+            and "| 3 | 2 | 1 | 1 | 2 | 1 | no |" in plano,
+            "interseccion completa exige c = codim; el segundo caso no")
+
+    def mulm(a, b):
+        r = {}
+        for ea, ca in a.items():
+            for eb, cb in b.items():
+                e = tuple(ea[i] + eb[i] for i in range(3))
+                r[e] = r.get(e, 0) + ca * cb
+        return {e: c for e, c in r.items() if c}
+
+    x, y, z = {(1, 0, 0): 1}, {(0, 1, 0): 1}, {(0, 0, 1): 1}
+    xy = {e: c for e, c in
+          {(1, 1, 0): 1}.items()}
+    xz = {(1, 0, 1): 1}
+    combinacion = mulm(z, xy)
+    for e, c in mulm(y, xz).items():
+        combinacion[e] = combinacion.get(e, 0) - c
+    combinacion = {e: c for e, c in combinacion.items() if c}
+    _k8_ley(reg, f"K8.{rel}.23a.sizigia", rel, {}, combinacion,
+            "z·(xy) - y·(xz) = 0: la sizigia no Koszul (z,-y) existe")
+    _k8_ley(reg, f"K8.{rel}.23a.grado", rel, True,
+            2 > 1 and r"s\notin R\,(xz,-xy)" in plano,
+            "el testigo de grado 1 no puede ser combinacion de grado 2")
+    _k8_ley(reg, f"K8.{rel}.23a.fibra", rel, True,
+            all(f in plano for f in (
+                "`num2bits3_vulnerable_fibra_bn254`",
+                "`mux1_aritmetico_fibra_bn254`",
+                "`is_zero_blindado_fibra_bn254`",
+                "`mux1_aritmetico_sin_booleano_fibra_bn254`",
+                "`mux1_aritmetico_conjunto_maximal_fibra_bn254`")),
+            "las cinco fibras de Noether se enumeran")
+    _k8_ley(reg, f"K8.{rel}.23a.planas", rel, True,
+            "| 1 | 1 | sí |" in plano and "| 2 | 2 | sí |" in plano
+            and "| 3 | 2 | no |" in plano and "| 3 | 1 | no |" in plano
+            and "| 2 | 1 | no |" in plano,
+            "las dos familias planas conservan e; las tres fronteras no")
+
+
+def k8_acfp_teoria23(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA H_ZK_23: complejo de Koszul y especializacion de Noether."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.23t.titulo", rel, True,
+            "## 28. Homología de Koszul y fibra de Noether (H_ZK_23)"
+            in texto,
+            "la teoria dedica la seccion 28 a H_ZK_23")
+    _k8_ley(reg, f"K8.{rel}.23t.subsecciones", rel, True,
+            all(h in texto for h in (
+                "### 28.1 Complejo de Koszul y anulación de \\(H_1\\)",
+                "### 28.2 Especialización de una fibra de Noether",
+                "### 28.3 Casos BN254 medidos")),
+            "las subsecciones 28.1, 28.2 y 28.3 se publican")
+    _k8_ley(reg, f"K8.{rel}.23t.homologia", rel, True,
+            "\\dim H_1(K_\\bullet(F))=|S_1|-\\operatorname{rango}_{K_2}(S_1)"
+            in plano,
+            "la dimension de H_1 es |S_1| menos el rango modulo K_2")
+    _k8_ley(reg, f"K8.{rel}.23t.tabla", rel, True,
+            _acfp_tabla_koszul(plano, True),
+            "la tabla 28.3 anade el testigo no Koszul")
+    _k8_ley(reg, f"K8.{rel}.23t.regular", rel, True,
+            "las seis sizigias de Koszul agotan" in plano
+            and "\\operatorname{codim}\\langle xy,xz\\rangle=1"
+                "\\neq c=2" in plano,
+            "la sucesion regular agota Syz_1; (xy,xz) no es completa")
+    _k8_ley(reg, f"K8.{rel}.23t.fibra", rel, True,
+            "Se define `plano = independiente and e_fibra == e_global`"
+            in plano
+            and "la coincidencia es una propiedad medida" in plano,
+            "la planitud se define por igualdad de multiplicidades medida")
+    _k8_ley(reg, f"K8.{rel}.23t.cinco", rel, True,
+            plano.count("fibra_bn254") >= 5,
+            "las cinco fibras BN254 aparecen en la tabla")
+
+
+def k8_acfp_readme24(reg: Registro, rel: str, texto: str) -> None:
+    """README H_ZK_24: ambiguedad de salida y la forja controlada."""
+    import hashlib
+    import re as _re
+
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.24a.titulo", rel, True,
+            "## Auditoría binaria de ambigüedad de salida `v1.2.0`: H_ZK_24"
+            in texto,
+            "el README publica la seccion H_ZK_24")
+
+    def satisface(inv: int, out: int, blindado: bool) -> bool:
+        ok = (out * out - out == 0) and (0 * out == 0)
+        if blindado:
+            ok = ok and (0 * inv + out - 1 == 0)
+        return ok
+
+    _k8_ley(reg, f"K8.{rel}.24a.vulnerable", rel, [True, True],
+            [satisface(0, 0, False), satisface(0, 1, False)],
+            "con entrada 0 la salida 0 y la salida 1 satisfacen el vulnerable")
+    _k8_ley(reg, f"K8.{rel}.24a.blindado", rel, [False, True],
+            [satisface(0, 0, True), satisface(1, 1, True)],
+            "el blindado rechaza out=0 y fuerza out=1")
+    _k8_ley(reg, f"K8.{rel}.24a.tabla", rel, True,
+            "| `is_zero_vulnerable_bn254` | 3 | 2 | \\(s(s-1)\\) | "
+            "\\(\\{0,1\\}\\) | 0 | 2 | `vulnerable_forjable` |"
+            in plano
+            and "| `is_zero_blindado_binario_bn254` | 4 | 3 | \\(s-1\\) | "
+                "\\(\\{1\\}\\) | 1 | 1 | `seguro_unico` |" in plano,
+            "las dos filas de H_ZK_24 coinciden con el recibo")
+    forja = "9a69d8e6865e05b43f394cf998acd133ff9805423b7d6fa6bc4e768ca7a6cb54"
+    _k8_ley(reg, f"K8.{rel}.24a.forja", rel, 64, len(forja),
+            "el sha256 de la forja tiene 64 hex")
+    _k8_ley(reg, f"K8.{rel}.24a.forja_texto", rel, True,
+            forja in plano and _re.fullmatch(r"[0-9a-f]{64}", forja) is not None,
+            "el README publica el sha256 literal de la forja")
+    _k8_ley(reg, f"K8.{rel}.24a.rc", rel, True,
+            "Devuelve `RC 0` para `seguro_unico`" in plano
+            and "`RC 2` para `vulnerable_forjable`" in plano
+            and "`RC 1` si un artefacto es inválido" in plano,
+            "los tres codigos de salida del auditor se declaran")
+
+
+def k8_acfp_teoria24(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA H_ZK_24: del artefacto al ideal residual."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.24t.titulo", rel, True,
+            "## 29. Auditoría binaria de ambigüedad de salida (H_ZK_24)"
+            in texto,
+            "la teoria dedica la seccion 29 a H_ZK_24")
+    _k8_ley(reg, f"K8.{rel}.24t.subsecciones", rel, True,
+            all(h in texto for h in (
+                "### 29.1 Del artefacto al ideal residual",
+                "### 29.2 Fixtures y resultados medidos")),
+            "las subsecciones 29.1 y 29.2 se publican")
+    _k8_ley(reg, f"K8.{rel}.24t.eliminador", rel, True,
+            "m_{\\mathrm{out}}=I\\cap\\mathbb F_p[\\text{out}]" in plano,
+            "el eliminador m_out es la interseccion con F_p[out]")
+    _k8_ley(reg, f"K8.{rel}.24t.tabla", rel, True,
+            "| `is_zero_vulnerable_bn254` | 3 | 2 | \\(s(s-1)\\) | "
+            "\\(\\{0,1\\}\\) | 0 | 2 | 1 | `vulnerable_forjable` |"
+            in plano
+            and "| `is_zero_blindado_binario_bn254` | 4 | 3 | \\(s-1\\) | "
+                "\\(\\{1\\}\\) | 1 | 1 | 1 | `seguro_unico` |" in plano,
+            "la tabla 29.2 incluye el rango jacobiano")
+    _k8_ley(reg, f"K8.{rel}.24t.identidad", rel, True,
+            "(Aw')\\circ(Bw')=Cw'\\pmod p" in plano,
+            "la forja se verifica contra el mismo r1cs")
+    _k8_ley(reg, f"K8.{rel}.24t.sin_forja", rel, True,
+            "num_testigos_forjados=0" in plano,
+            "el fixture blindado no emite forja")
+
+
+def k8_puente_readme04(reg: Registro, rel: str, texto: str) -> None:
+    """Puente v0.4.0: persistencia exacta de la filtracion."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.04.titulo", rel, True,
+            "## 5. Persistencia de la consistencia (`v0.4.0`)" in texto,
+            "el README publica la seccion de persistencia v0.4.0")
+    _k8_ley(reg, f"K8.{rel}.04.bloque", rel, True,
+            "`persistencia_consistencia`" in plano
+            and "H_UNI_13-16" in plano,
+            "el bloque persistencia_consistencia publica H_UNI_13-16")
+    _k8_ley(reg, f"K8.{rel}.04.aditivo", rel, True,
+            "ni `torre_obstruccion` ni los bloques anteriores" in plano,
+            "la persistencia es aditiva y no reescribe bloques previos")
+    _k8_ley(reg, f"K8.{rel}.04.pruebas", rel, True,
+            "283 pruebas" in plano,
+            "el README declara 283 pruebas exactas")
+    _k8_ley(reg, f"K8.{rel}.04.leyes", rel, True,
+            "en `persistencia_consistencia[\"leyes\"]`" in plano,
+            "las leyes H_UNI_13-16 viajan dentro del bloque")
+
+
+def k8_puente_teoria04(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA v0.4.0: barras exactas por grado y nacimiento de la obstruccion."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.04t.titulo", rel, True,
+            "## 9. Persistencia exacta de la consistencia (`v0.4.0`)"
+            in texto,
+            "la teoria dedica la seccion 9 a la persistencia")
+    _k8_ley(reg, f"K8.{rel}.04t.c3", rel, True,
+            "C_3: finitas [2,0,0], esenciales [1,1,0], "
+            "obs (grado 1, aridad 2), orden 3." in plano,
+            "C3 publica barras finitas [2,0,0] y esenciales [1,1,0]")
+    _k8_ley(reg, f"K8.{rel}.04t.c4", rel, True,
+            "C_4: finitas [3,3,1,0], esenciales [1,0,0,0], "
+            "sin obstrucción, orden 0." in plano,
+            "C4 publica barras finitas [3,3,1,0] sin obstruccion")
+    _k8_ley(reg, f"K8.{rel}.04t.p3", rel, True,
+            "P_3: finitas [2,1,0], esenciales [1,0,0], "
+            "sin obstrucción, orden 0." in plano,
+            "P3 publica barras finitas [2,1,0] sin obstruccion")
+    _k8_ley(reg, f"K8.{rel}.04t.tern", rel, True,
+            "tern: finitas [3,3,0,0], esenciales [1,0,1,0], "
+            "obs (grado 2, aridad 3), orden 4." in plano,
+            "el ternario publica la obstruccion de grado 2 y aridad 3")
+    _k8_ley(reg, f"K8.{rel}.04t.no_uniforme", rel, True,
+            "no uniforme: H_UNI_14/15 no aplican." in plano,
+            "S3 marca que H_UNI_14/15 no aplican")
+    _k8_ley(reg, f"K8.{rel}.04t.pureza", rel, True,
+            "Todas las cantidades son `int` o `Fraction`; ninguna es `float`."
+            in plano,
+            "la persistencia declara aritmetica exacta")
+
+
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
     ("protocol-core", "anillos10_12"): k8_protocol_anillos,
@@ -7648,6 +8044,7 @@ K8_TEXTOS = {
     ("protocol-core", "anillos17"): k8_protocol_anillos17,
     ("protocol-core", "anillos18"): k8_protocol_anillos18,
     ("protocol-core", "anillos19"): k8_protocol_anillos19,
+    ("protocol-core", "anillos22"): k8_protocol_anillos22,
     ("protocol-core", "tests"): k8_protocol_tests,
     ("formalizacion-monotile", "readme16"): k8_fm_h16_texto,
     ("formalizacion-monotile", "readme17"): k8_fm_h17_texto,
@@ -7673,10 +8070,16 @@ K8_TEXTOS = {
     ("auditoria-circuitos-fp", "readme10"): k8_acfp_readme10,
     ("auditoria-circuitos-fp", "teoria07"): k8_acfp_teoria07,
     ("auditoria-circuitos-fp", "teoria10"): k8_acfp_teoria10,
+    ("auditoria-circuitos-fp", "readme23"): k8_acfp_readme23,
+    ("auditoria-circuitos-fp", "teoria23"): k8_acfp_teoria23,
+    ("auditoria-circuitos-fp", "readme24"): k8_acfp_readme24,
+    ("auditoria-circuitos-fp", "teoria24"): k8_acfp_teoria24,
     ("cohomologia-consistencia-ia", "readme"): k8_coh_readme,
     ("cohomologia-consistencia-ia", "teoria"): k8_coh_teoria,
     ("puente-unificado-obstruccion", "readme"): k8_puente_readme,
     ("puente-unificado-obstruccion", "teoria"): k8_puente_teoria,
+    ("puente-unificado-obstruccion", "readme04"): k8_puente_readme04,
+    ("puente-unificado-obstruccion", "teoria04"): k8_puente_teoria04,
 }
 
 
@@ -9450,13 +9853,27 @@ _MUTACIONES_EXTERNAS_TEXTO = (
     ("auditoria-circuitos-fp", "readme09",
      r"\(\tfrac12s^3+2s^2+\tfrac52s+1\)"),
     ("exact-lattice-quantiles", "readme18", "`210` consecutive pairs"),
-    ("protocol-core", "anillos19", "LIMITE_RANGO2 = 20000"),
+    ("protocol-core", "anillos19", "`pasos_cg = 2`"),
     ("exact-lattice-quantiles", "readme19",
      "positive at exactly `20` points"),
     ("auditoria-circuitos-fp", "readme10",
      "el índice eliminado es\nel \\(4\\)"),
     ("auditoria-circuitos-fp", "teoria10",
      "La búsqueda se acota por\n`LIMITE_EXPONENTE_RADICAL = 64`"),
+    ("protocol-core", "anillos22", "`(1, 2, 10)`"),
+    ("auditoria-circuitos-fp", "readme23",
+     "| `no_koszul_bn254` | 3 | 2 | 1 | 1 | 2 | 1 | no |"),
+    ("auditoria-circuitos-fp", "teoria23",
+     "| `num2bits3_podado_bn254` | 4 | 4 | 6 | 0 | 0 | 4 | sí | no |"),
+    ("auditoria-circuitos-fp", "readme24",
+     "9a69d8e6865e05b43f394cf998acd133ff9805423b7d6fa6bc4e768ca7a6cb54"),
+    ("auditoria-circuitos-fp", "teoria24",
+     "| `is_zero_vulnerable_bn254` | 3 | 2 | \\(s(s-1)\\) | "
+     "\\(\\{0,1\\}\\) | 0 | 2 | 1 | `vulnerable_forjable` |"),
+    ("puente-unificado-obstruccion", "readme04",
+     "## 5. Persistencia de la consistencia (`v0.4.0`)"),
+    ("puente-unificado-obstruccion", "teoria04",
+     "C_3:   finitas [2,0,0],   esenciales [1,1,0],"),
 )
 
 

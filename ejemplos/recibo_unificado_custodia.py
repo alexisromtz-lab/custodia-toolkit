@@ -1827,6 +1827,23 @@ CRITERIO_REPARACION_L2 = (
     "unica_en_l1 = (dim=0) y la reduccion E2(dc*)-E2(dc+) es >=0, estricta "
     "si y solo si dc+ != dc*. Todo es Fraction: no hay float ni red."
 )
+CRITERIO_NUCLEO_RESTAURADO = (
+    "sobre el juego reparado c~ = c + dc+ (reparacion canonica L2) se "
+    "recalcula phi(c~), se proyecta x+ = pi_{C0(c~)}(phi(c~)) sobre el nucleo "
+    "C0(c~) = {x : x(N)=c~(N), x(S)<=c~(S)} por KKT exacto (x+ - phi = "
+    "-sum_S mu_S 1_S - mu_N 1, mu_S>=0, multiplicadores de las facetas "
+    "activas), se rehace el nucleolo nu(c~) por peeling lexicografico y se "
+    "mide la distancia l2 ||phi(c~)-nu(c~)||. Descomposicion de proyeccion "
+    "sobre un convexo cerrado: ||phi-nu||^2 = ||phi-x+||^2 + ||x+-nu||^2 + h "
+    "con holgura h = -2<phi-x+, nu-x+> >= 0 por la desigualdad variacional "
+    "(x+ es el punto mas cercano del convexo). La igualdad pitagorica "
+    "clasica solo se da cuando h=0, que no es el caso general. "
+    "Si dim C0(c~)=0 entonces C0 es un punto y x+ = nu. phi(c~) esta en el "
+    "nucleo restaurado si y solo si la holgura "
+    "minima sobre coaliciones propias es >=0, si y solo si x+ = phi(c~). La "
+    "distancia se publica en forma radical exacta a/b*sqrt(r) con r libre de "
+    "cuadrados: no hay float, solo enteros y Fraction."
+)
 
 
 def _datos_reparacion_l2(deltas: dict[tuple[str, ...], int],
@@ -2297,6 +2314,169 @@ def reparacion_canonica_l2(deltas: dict[tuple[str, ...], int],
         "holgura_complementaria": complementaria,
         "primal_factible": factible,
         "reduccion_no_negativa": reduccion >= 0,
+        "verificado": verificado,
+    }
+
+
+def _factor_entero(m: int) -> dict[int, int]:
+    """Descomposición en primos por división de prueba de un entero `>= 1`."""
+    if m < 1:
+        raise ValueError("factorizacion requiere un entero positivo")
+    factores: dict[int, int] = {}
+    p = 2
+    while p * p <= m:
+        while m % p == 0:
+            factores[p] = factores.get(p, 0) + 1
+            m //= p
+        p += 1 if p == 2 else 2
+    if m > 1:
+        factores[m] = factores.get(m, 0) + 1
+    return factores
+
+
+def _forma_radical(q: Fraction) -> dict:
+    """Forma exacta `a/b * sqrt(r)` de `sqrt(q)`, con `r` libre de cuadrados.
+
+    Se factorizan numerador y denominador de `q` y se separan las potencias
+    pares. Ni raíces aproximadas ni `float`: si `r = 1` la distancia es
+    racional y se publica como tal.
+    """
+    if q < 0:
+        raise ValueError("la raiz exacta requiere un racional no negativo")
+    if q == 0:
+        return {"coeficiente": _racional(Fraction(0)), "radicando": 1,
+                "es_racional": True, "texto": "0"}
+    fa = _factor_entero(q.numerator)
+    fb = _factor_entero(q.denominator)
+    coef = Fraction(1)
+    rad = 1
+    for p in sorted(set(fa) | set(fb)):
+        e = fa.get(p, 0) - fb.get(p, 0)
+        mitad, resto = divmod(e, 2)
+        if mitad:
+            coef *= Fraction(p) ** mitad
+        if resto:
+            rad *= p
+    texto = (_racional(coef)["texto"] if rad == 1
+             else f"{_racional(coef)['texto']}*sqrt({rad})")
+    return {"coeficiente": _racional(coef), "radicando": rad,
+            "es_racional": rad == 1, "texto": texto}
+
+
+def nucleo_restaurado_canonico(deltas: dict[tuple[str, ...], int],
+                               clases: tuple[str, ...] = CLASES_K,
+                               reparacion: dict | None = None,
+                               canonica: dict | None = None) -> dict:
+    """Núcleo restaurado del juego reparado y distancia ℓ2 de Shapley.
+
+    Con `c̃ = c + δc†` (reparación canónica L2 de H34) se mide el punto de
+    Shapley `φ(c̃)`, su proyección euclídea exacta `x† = π_{C₀(c̃)}(φ(c̃))`
+    sobre el núcleo `C₀(c̃)` (no sobre el least core relajado), el nucleolo
+    `ν(c̃)` y la distancia `‖φ(c̃) − ν(c̃)‖`. El certificado KKT de la
+    proyección se contrasta con `μ_S ≥ 0`; la descomposición de proyección
+    `‖φ−ν‖² = ‖φ−x†‖² + ‖x†−ν‖² + h` exige una holgura `h = −2⟨φ−x†, ν−x†⟩`
+    no negativa (desigualdad variacional del punto más cercano). La igualdad
+    pitagórica clásica (`h = 0`) no es el caso general y se publica aparte.
+    Si `dim C₀ = 0`, el núcleo es un punto y debe coincidir con el nucleolo.
+    La distancia ℓ2 se publica en forma radical exacta: nunca se evalúa una
+    raíz como `float`.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("nucleo restaurado requiere entre dos y cinco clases")
+    if reparacion is None:
+        reparacion = reparacion_minima_nucleo(deltas, clases)
+    if canonica is None:
+        canonica = reparacion_canonica_l2(deltas, clases,
+                                          reparacion=reparacion)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    delta = {tuple(v["coalicion"]): _de_racional(v["valor"])
+             for v in canonica["delta_canonico"]}
+    if set(delta) != set(propias):
+        raise ValueError("nucleo restaurado: delta canonico incompleto")
+    g = _g(deltas)
+    c_rep = {s: Fraction(g(s)) + delta[s] for s in propias}
+    c_rep[clases] = Fraction(g(clases))
+    eps_rep = epsilon_least_core(c_rep, clases)
+    # La dimension de C_0(c~) y su doble contraste ya quedaron certificados
+    # por el bloque canonico L2 sobre el mismo juego reparado.
+    dim = canonica["dim_nucleo_tras_reparacion"]
+    dim_cierra = bool(canonica["verificado"])
+    phi = _shapley_diferencias(c_rep, clases)
+    y = [phi[c] for c in clases]
+    pr = _proyeccion_least_core(c_rep, clases, y, nivel=Fraction(0))
+    x = pr["x"]
+    nu, _niveles = _peeling_nucleolo(c_rep, clases)
+    indices = _indices_clases(clases)
+    excesos = {s: sum((y[i] for i in indices[s]), Fraction(0)) - c_rep[s]
+               for s in propias}
+    holgura_min = min((c_rep[s]
+                       - sum((y[i] for i in indices[s]), Fraction(0))
+                       for s in propias), default=Fraction(0))
+    testigo = max(propias, key=lambda s: (excesos[s], -len(s), s))
+    d2_phi_nu = _d2(y, nu)
+    d2_phi_x = _d2(y, x)
+    d2_x_nu = _d2(x, nu)
+    # Descomposicion exacta de la proyeccion: la holgura es
+    # h = -2<phi-x+, nu-x+> y la desigualdad variacional garantiza h >= 0.
+    producto = sum(((y[i] - x[i]) * (nu[i] - x[i])
+                    for i in range(k)), Fraction(0))
+    holgura_pit = -2 * producto
+    descompone = d2_phi_nu == d2_phi_x + d2_x_nu + holgura_pit
+    phi_en_nucleo = holgura_min >= 0
+    x_es_phi = x == y
+    x_es_nu = x == nu
+    verificado = (
+        eps_rep <= 0
+        and dim_cierra
+        and pr["primal_factible"] and pr["dual_factible"]
+        and pr["eficiente"]
+        and descompone and holgura_pit >= 0
+        and phi_en_nucleo == x_es_phi
+        and (dim != 0 or x_es_nu)
+    )
+    return {
+        "metodo": "nucleo-restaurado-canonico-v1",
+        "criterio": CRITERIO_NUCLEO_RESTAURADO,
+        "clases": list(clases),
+        "regla_pesos": canonica.get("regla_pesos"),
+        "epsilon_reparado": _racional(eps_rep),
+        "nucleo_restaurado": eps_rep <= 0,
+        "dim_core_restaurado": dim,
+        "dimension_cierra": dim_cierra,
+        "delta_canonico": [{"coalicion": list(propias[i]),
+                            "valor": _racional(delta[propias[i]])}
+                           for i in range(len(propias))],
+        "shapley_restaurado": [{"clase": c, **_racional(phi[c])}
+                               for c in clases],
+        "proyeccion_canonica": [{"clase": c, **_racional(x[i])}
+                                for i, c in enumerate(clases)],
+        "nucleolo_restaurado": [{"clase": c, **_racional(nu[i])}
+                                for i, c in enumerate(clases)],
+        "distancia_l2_shapley_nucleo": _forma_radical(d2_phi_nu),
+        "distancia_l2_shapley_nucleo_cuadrada": _racional(d2_phi_nu),
+        "distancia_l2_shapley_proyeccion_cuadrada": _racional(d2_phi_x),
+        "distancia_l2_proyeccion_nucleolo_cuadrada": _racional(d2_x_nu),
+        "pitagoras_descompone": descompone,
+        "pitagoras_desigualdad": holgura_pit >= 0,
+        "pitagoras_igualdad": holgura_pit == 0,
+        "holgura_pitagoras": _racional(holgura_pit),
+        "producto_phi_x_nu": _racional(producto),
+        "shapley_en_nucleo_restaurado": phi_en_nucleo,
+        "holgura_minima_coalicion": _racional(holgura_min),
+        "testigo_shapley": list(testigo),
+        "exceso_maximo_shapley": _racional(excesos[testigo]),
+        "proyeccion_igual_shapley": x_es_phi,
+        "proyeccion_igual_nucleolo": x_es_nu,
+        "dimension_cero_implica_nucleolo": dim != 0 or x_es_nu,
+        "soporte_kkt": pr["soporte"],
+        "multiplicadores": pr["multiplicadores"],
+        "multiplicador_eficiencia": pr["multiplicador_eficiencia"],
+        "facetas_activas": pr["facetas_activas"],
+        "holgura_proyeccion_minima": pr["holgura_minima"],
+        "primal_factible": pr["primal_factible"],
+        "dual_factible": pr["dual_factible"],
         "verificado": verificado,
     }
 
@@ -2943,8 +3123,8 @@ CRITERIO_BANZHAF = (
 
 CRITERIO_PROYECCION = (
     "proyeccion euclidea exacta pi_C(y) = argmin_{x en C} ||x-y||^2 sobre el "
-    "least core C = {x eficiente : x(S) >= c(S)+eps* para toda S propia}; "
-    "KKT: x = y + sum_{S en A} mu_S 1_S + mu_N 1, mu_S >= 0, con A un "
+    "least core C = {x eficiente : x(S) <= c(S)+eps* para toda S propia}; "
+    "KKT: x - y = -sum_{S en A} mu_S 1_S - mu_N 1, mu_S >= 0, con A un "
     "soporte de facetas activas x(S)=c(S)+eps* y factibilidad primal exacta; "
     "se enumeran los soportes A de tamano <= k-1 con filas independientes y "
     "se toma el primer candidato factible en orden canonico; "
@@ -3269,16 +3449,21 @@ def _bhat_eficiente(deltas: dict[tuple[str, ...], int],
 
 def _proyeccion_least_core(deltas: dict[tuple[str, ...], int],
                            clases: tuple[str, ...],
-                           y: list) -> dict:
+                           y: list,
+                           nivel: Fraction | None = None) -> dict:
     """Proyeccion euclidea exacta `pi_C(y)` por conjunto activo y KKT.
 
-    El least core se escribe `C = {x : 1·x = c(N), 1_S·x >= c(S)+eps*}`. La
-    condicion KKT de la proyeccion es `x - y = sum_{S en A} mu_S 1_S + mu_N 1`
+    El least core se escribe `C = {x : 1·x = c(N), 1_S·x <= c(S)+eps*}`. La
+    condicion KKT de la proyeccion es `x - y = -sum_{S en A} mu_S 1_S - mu_N 1`
     con `mu_S >= 0`. Para cada soporte `A` de a lo sumo `k-1` facetas propias
     con filas independientes se resuelve la proyeccion afin exacta sobre
     `{x(S)=c(S)+eps* (S en A), 1·x=c(N)}`; si los multiplicadores propios son
     no negativos y el punto es primalmente factible, el candidato es optimo
     (KKT suficiente por convexidad). El primero en orden canonico se publica.
+
+    Con `nivel` explicito se proyecta sobre `{x(S) <= c(S)+nivel}`. El valor
+    por defecto `None` conserva el least core (`nivel = eps*`); `nivel = 0`
+    proyecta sobre el nucleo `C_0`, que exige un juego de nucleo no vacio.
     """
     from itertools import combinations
 
@@ -3286,7 +3471,10 @@ def _proyeccion_least_core(deltas: dict[tuple[str, ...], int],
     n = len(clases)
     if not (2 <= n <= 5):
         raise ValueError("proyeccion requiere entre dos y cinco clases")
-    eps = epsilon_least_core(deltas, clases)
+    if nivel is None:
+        eps = epsilon_least_core(deltas, clases)
+    else:
+        eps = Fraction(nivel)
     g = _g(deltas)
     total = g(clases)
     propias = [s for s in _subconjuntos(clases) if s != clases]
@@ -3542,6 +3730,11 @@ def acoplamiento_k(raiz: Path, union: dict,
         # cara optima, con certificado KKT cuadratico y dimension exacta.
         bloque["reparacion_canonica_l2"] = reparacion_canonica_l2(
             deltas, clases, reparacion=bloque["reparacion_nucleo"])
+        # H35_1 · nucleo restaurado del juego reparado: Shapley, proyeccion
+        # canonica exacta sobre C_0, nucleolo y distancia l2 en forma radical.
+        bloque["nucleo_restaurado_canonico"] = nucleo_restaurado_canonico(
+            deltas, clases, reparacion=bloque["reparacion_nucleo"],
+            canonica=bloque["reparacion_canonica_l2"])
         # H26_1 · la geometría afín y Weber viajan con el recibo.
         bloque["metricas_nucleo"] = _bloque_metricas(
             eps25, verts25, clases, x_nu, delta_union, deltas)
@@ -4502,6 +4695,17 @@ def _self_test() -> int:
         unica34 = 0
         dimnul34 = {}
         contraste34 = 0
+        # H35_1 · nucleo restaurado: Shapley, proyeccion x† sobre C_0,
+        # nucleolo y distancia l2 en forma radical exacta.
+        fallos35 = []
+        contraste35 = 0
+        shap_en_nucleo35 = 0
+        dim_cero35 = 0
+        proy_nu35 = 0
+        pit35 = 0
+        rad35 = 0
+        rad_rac35 = 0
+        dims35 = {}
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -4951,6 +5155,38 @@ def _self_test() -> int:
                 if d34 == 0 and delta_c34 != delta33:
                     fallos34.append((familia, "unica_difiere"))
                 contraste34 += 1
+                # H35_1 · nucleo restaurado del juego reparado: se reutilizan
+                # el certificado L1 (r33) y el canonico L2 (l34) ya medidos.
+                n35 = nucleo_restaurado_canonico(
+                    juego, clases24, reparacion=r33, canonica=l34)
+                if not (n35["verificado"] and n35["nucleo_restaurado"]
+                        and n35["pitagoras_descompone"]
+                        and n35["pitagoras_desigualdad"]
+                        and n35["dimension_cierra"]):
+                    fallos35.append((familia, "certificado"))
+                contraste35 += 1
+                if n35["shapley_en_nucleo_restaurado"]:
+                    shap_en_nucleo35 += 1
+                if n35["dim_core_restaurado"] == 0:
+                    dim_cero35 += 1
+                    if not n35["proyeccion_igual_nucleolo"]:
+                        fallos35.append((familia, "dim0"))
+                if n35["proyeccion_igual_nucleolo"]:
+                    proy_nu35 += 1
+                if n35["pitagoras_igualdad"]:
+                    pit35 += 1
+                forma35 = n35["distancia_l2_shapley_nucleo"]
+                if forma35["es_racional"]:
+                    rad_rac35 += 1
+                else:
+                    rad35 += 1
+                dims35[n35["dim_core_restaurado"]] = (
+                    dims35.get(n35["dim_core_restaurado"], 0) + 1)
+        casos.append(("nucleo_restaurado_barrido", not fallos35,
+                      f"juegos={contraste35} fallos={len(fallos35)} "
+                      f"dims={dims35} shapecore={shap_en_nucleo35} "
+                      f"dim0={dim_cero35} x=nu={proy_nu35} "
+                      f"rad={rad35} rac={rad_rac35}", None))
         casos.append(("reparacion_l2_barrido", not fallos34,
                       f"juegos={contraste34} fallos={len(fallos34)} "
                       f"dims={dims34} unica_l1={unica34} "
@@ -5377,6 +5613,140 @@ def _self_test() -> int:
         casos.append(("reparacion_l2_tres", ok_l34t3,
                       f"dim=2 E=2->2/3 delta_pares=1/3 "
                       f"dim_dual={l34t3['dimension_contraste_dual']}", None))
+
+        # H35_1 · canario de dimension cero: el nucleo restaurado es un punto,
+        # Shapley queda fuera, la proyeccion x+ coincide con el nucleolo y la
+        # igualdad pitagorica se da con holgura nula.
+        _j35d0 = {("a",): 5, ("b",): 0, ("c",): 5,
+                  ("a", "b"): 1, ("a", "c"): 6, ("b", "c"): 2,
+                  ("a", "b", "c"): 5}
+        n35d0 = nucleo_restaurado_canonico(_j35d0, ("a", "b", "c"))
+        ok_n35d0 = (
+            n35d0["verificado"] and n35d0["nucleo_restaurado"]
+            and n35d0["dim_core_restaurado"] == 0
+            and [v["texto"] for v in n35d0["shapley_restaurado"]]
+            == ["3/1", "-3/2", "7/2"]
+            and [v["texto"] for v in n35d0["proyeccion_canonica"]]
+            == ["8/3", "-4/3", "11/3"]
+            and [v["texto"] for v in n35d0["nucleolo_restaurado"]]
+            == ["8/3", "-4/3", "11/3"]
+            and n35d0["proyeccion_igual_nucleolo"]
+            and not n35d0["proyeccion_igual_shapley"]
+            and not n35d0["shapley_en_nucleo_restaurado"]
+            and n35d0["holgura_minima_coalicion"]["texto"] == "-1/6"
+            and n35d0["testigo_shapley"] == ["a", "c"]
+            and n35d0["distancia_l2_shapley_nucleo_cuadrada"]["texto"] == "1/6"
+            and n35d0["distancia_l2_shapley_nucleo"]["texto"] == "1/6*sqrt(6)"
+            and n35d0["distancia_l2_shapley_proyeccion_cuadrada"]["texto"]
+            == "1/6"
+            and n35d0["distancia_l2_proyeccion_nucleolo_cuadrada"]["texto"]
+            == "0/1"
+            and n35d0["holgura_pitagoras"]["texto"] == "0/1"
+            and n35d0["pitagoras_descompone"] and n35d0["pitagoras_igualdad"]
+            and n35d0["soporte_kkt"] == [["a", "b"], ["a", "c"]]
+            and [m["valor"]["texto"] for m in n35d0["multiplicadores"]]
+            == ["1/2", "1/2"]
+            and n35d0["multiplicador_eficiencia"]["texto"] == "-2/3"
+            and n35d0["testigo_shapley"] == ["a", "c"])
+        casos.append(("nucleo_restaurado_dim0", ok_n35d0,
+                      f"dim=0 phi=3,-3/2,7/2 x=nu=8/3,-4/3,11/3 "
+                      f"d=1/6*sqrt(6)", None))
+
+        # H35_1 · Shapley fuera del nucleo con dim C0 = 2: la proyeccion no es
+        # el nucleolo y la descomposicion exige holgura positiva (no igualdad).
+        _j35fc = {("a",): 8, ("b",): 3, ("c",): 0, ("d",): 6,
+                  ("a", "b"): 8, ("a", "c"): 3, ("a", "d"): 7,
+                  ("b", "c"): 1, ("b", "d"): 5, ("c", "d"): 1,
+                  ("a", "b", "c"): 6, ("a", "b", "d"): 3,
+                  ("a", "c", "d"): 2, ("b", "c", "d"): 0,
+                  ("a", "b", "c", "d"): 1}
+        n35fc = nucleo_restaurado_canonico(_j35fc, ("a", "b", "c", "d"))
+        ok_n35fc = (
+            n35fc["verificado"] and n35fc["nucleo_restaurado"]
+            and n35fc["dim_core_restaurado"] == 2
+            and n35fc["epsilon_reparado"]["texto"] == "-1/1"
+            and [v["texto"] for v in n35fc["shapley_restaurado"]]
+            == ["10/3", "1/3", "-5/2", "-1/6"]
+            and [v["texto"] for v in n35fc["proyeccion_canonica"]]
+            == ["19/6", "1/6", "-2/1", "-1/3"]
+            and [v["texto"] for v in n35fc["nucleolo_restaurado"]]
+            == ["5/2", "1/2", "-1/1", "-1/1"]
+            and not n35fc["shapley_en_nucleo_restaurado"]
+            and not n35fc["proyeccion_igual_shapley"]
+            and not n35fc["proyeccion_igual_nucleolo"]
+            and n35fc["holgura_minima_coalicion"]["texto"] == "-1/2"
+            and n35fc["testigo_shapley"] == ["a", "b", "d"]
+            and n35fc["exceso_maximo_shapley"]["texto"] == "1/2"
+            and n35fc["distancia_l2_shapley_nucleo_cuadrada"]["texto"] == "11/3"
+            and n35fc["distancia_l2_shapley_nucleo"]["texto"]
+            == "1/3*sqrt(33)"
+            and n35fc["distancia_l2_shapley_proyeccion_cuadrada"]["texto"]
+            == "1/3"
+            and n35fc["distancia_l2_proyeccion_nucleolo_cuadrada"]["texto"]
+            == "2/1"
+            and n35fc["holgura_pitagoras"]["texto"] == "4/3"
+            and n35fc["pitagoras_descompone"]
+            and n35fc["pitagoras_desigualdad"]
+            and not n35fc["pitagoras_igualdad"]
+            and n35fc["soporte_kkt"] == [["a", "b", "d"]]
+            and [m["valor"]["texto"] for m in n35fc["multiplicadores"]]
+            == ["2/3"]
+            and n35fc["multiplicador_eficiencia"]["texto"] == "-1/2")
+        casos.append(("nucleo_restaurado_fuera_core", ok_n35fc,
+                      f"dim=2 phi!=x!=nu h=4/3 pitagoras=11/3="
+                      f"1/3+2+4/3", None))
+
+        # H35_1 · Shapley dentro del nucleo con dim C0 = 2: x+ = phi, holgura
+        # nula y el nucleolo queda a distancia 1/8*sqrt(122).
+        _j35ec = {("a",): 0, ("b",): 8, ("c",): 7, ("d",): 4,
+                  ("a", "b"): 1, ("a", "c"): 0, ("a", "d"): 3,
+                  ("b", "c"): 5, ("b", "d"): 1, ("c", "d"): 4,
+                  ("a", "b", "c"): 8, ("a", "b", "d"): 7,
+                  ("a", "c", "d"): 6, ("b", "c", "d"): 5,
+                  ("a", "b", "c", "d"): 0}
+        n35ec = nucleo_restaurado_canonico(_j35ec, ("a", "b", "c", "d"))
+        ok_n35ec = (
+            n35ec["verificado"] and n35ec["nucleo_restaurado"]
+            and n35ec["dim_core_restaurado"] == 2
+            and n35ec["shapley_en_nucleo_restaurado"]
+            and n35ec["proyeccion_igual_shapley"]
+            and not n35ec["proyeccion_igual_nucleolo"]
+            and n35ec["holgura_minima_coalicion"]["texto"] == "1/3"
+            and n35ec["distancia_l2_shapley_proyeccion_cuadrada"]["texto"]
+            == "0/1"
+            and n35ec["distancia_l2_shapley_nucleo_cuadrada"]["texto"]
+            == "61/32"
+            and n35ec["distancia_l2_proyeccion_nucleolo_cuadrada"]["texto"]
+            == "61/32"
+            and n35ec["distancia_l2_shapley_nucleo"]["texto"]
+            == "1/8*sqrt(122)"
+            and n35ec["holgura_pitagoras"]["texto"] == "0/1"
+            and n35ec["pitagoras_igualdad"]
+            and n35ec["soporte_kkt"] == []
+            and n35ec["multiplicadores"] == []
+            and n35ec["multiplicador_eficiencia"]["texto"] == "0/1")
+        casos.append(("nucleo_restaurado_en_core", ok_n35ec,
+                      f"phi=x dim=2 d(phi,nu)=1/8*sqrt(122)", None))
+
+        # H35_1 · dos clases con nucleo reducido a un punto entero: distancia
+        # cero y forma radical racional explicita.
+        n35k2 = nucleo_restaurado_canonico(
+            {("a",): 0, ("b",): 0, ("a", "b"): 10}, ("a", "b"))
+        f35r = _forma_radical(Fraction(9, 4))
+        f35s = _forma_radical(Fraction(8))
+        ok_n35k2 = (
+            n35k2["verificado"] and n35k2["dim_core_restaurado"] == 0
+            and [v["texto"] for v in n35k2["proyeccion_canonica"]]
+            == ["5/1", "5/1"]
+            and n35k2["proyeccion_igual_nucleolo"]
+            and n35k2["proyeccion_igual_shapley"]
+            and n35k2["distancia_l2_shapley_nucleo"]["texto"] == "0"
+            and n35k2["distancia_l2_shapley_nucleo"]["es_racional"]
+            and f35r["texto"] == "3/2" and f35r["es_racional"]
+            and f35s["texto"] == "2/1*sqrt(2)" and not f35s["es_racional"]
+            and f35s["radicando"] == 2)
+        casos.append(("nucleo_restaurado_k2", ok_n35k2,
+                      f"k=2 x=nu=5/5 forma=3/2,2*sqrt(2)", None))
 
         # H32_1 · canario real de `agent-browser`: dos camaras, muro en 3/5
         # con salto D+ - D- = 5/6 y margen -5/6. eps* ya es 0 en t=0, de

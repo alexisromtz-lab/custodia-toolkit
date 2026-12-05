@@ -1015,6 +1015,63 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             "",
         ]
 
+    nr = ak.get("nucleo_restaurado_canonico") or {}
+    if nr:
+        def _txt4(x):
+            return x.get("texto") if isinstance(x, dict) else "—"
+
+        phi4 = " · ".join("`%s` %s" % (v.get("clase"), _txt4(v))
+                          for v in nr.get("shapley_restaurado") or [])
+        proy4 = " · ".join("`%s` %s" % (v.get("clase"), _txt4(v))
+                           for v in nr.get("proyeccion_canonica") or [])
+        nu4 = " · ".join("`%s` %s" % (v.get("clase"), _txt4(v))
+                         for v in nr.get("nucleolo_restaurado") or [])
+        soporte4 = " · ".join(
+            "+".join(m.get("clases") or []) + "=" + _txt4(m.get("valor"))
+            for m in nr.get("multiplicadores") or []) or "∅"
+        lineas += [
+            "",
+            "### Núcleo restaurado y distancia ℓ2 de Shapley",
+            "",
+            "Sobre `c̃ = c + δc†` se recalcula `φ(c̃)`, se proyecta",
+            "`x† = π_{C₀(c̃)}(φ(c̃))` sobre el núcleo y se mide la distancia",
+            "al nucleolo. La descomposición de proyección",
+            "`‖φ−ν‖² = ‖φ−x†‖² + ‖x†−ν‖² + h` exige `h ≥ 0`; la igualdad",
+            "pitagórica clásica solo se da cuando `h = 0`.",
+            "",
+            f"- método: `{nr.get('metodo')}` · `ε*` reparado: "
+            f"`{_txt4(nr.get('epsilon_reparado'))}` · dimensión de `C₀`: "
+            f"`{nr.get('dim_core_restaurado')}`",
+            f"- `φ(c̃)`: {phi4}",
+            f"- `x† = π_C₀(φ)`: {proy4}",
+            f"- `ν(c̃)`: {nu4}",
+            f"- `d(φ,ν) = {_txt4(nr.get('distancia_l2_shapley_nucleo'))}` · "
+            f"cuadrado `{_txt4(nr.get('distancia_l2_shapley_nucleo_cuadrada'))}`"
+            f" · `d²(φ,x†) = "
+            f"{_txt4(nr.get('distancia_l2_shapley_proyeccion_cuadrada'))}` · "
+            f"`d²(x†,ν) = "
+            f"{_txt4(nr.get('distancia_l2_proyeccion_nucleolo_cuadrada'))}`",
+            f"- holgura `h = {_txt4(nr.get('holgura_pitagoras'))}` · "
+            f"descompone: {'sí' if nr.get('pitagoras_descompone') else 'no'}"
+            f" · `h ≥ 0`: "
+            f"{'sí' if nr.get('pitagoras_desigualdad') else 'NO'} · "
+            f"igualdad: {'sí' if nr.get('pitagoras_igualdad') else 'no'}",
+            f"- `φ ∈ C₀`: "
+            f"{'sí' if nr.get('shapley_en_nucleo_restaurado') else 'no'} · "
+            f"`x† = φ`: "
+            f"{'sí' if nr.get('proyeccion_igual_shapley') else 'no'} · "
+            f"`x† = ν`: "
+            f"{'sí' if nr.get('proyeccion_igual_nucleolo') else 'no'} · "
+            f"holgura mínima de `φ`: "
+            f"`{_txt4(nr.get('holgura_minima_coalicion'))}`",
+            f"- soporte KKT ({len(nr.get('multiplicadores') or [])}): "
+            f"{soporte4} · `μ_N = "
+            f"{_txt4(nr.get('multiplicador_eficiencia'))}` · primal: "
+            f"{'sí' if nr.get('primal_factible') else 'no'} · dual: "
+            f"{'sí' if nr.get('dual_factible') else 'no'}",
+            "",
+        ]
+
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -2115,7 +2172,8 @@ def _self_test() -> int:
         juego_rep = {("a",): 1, ("b",): 1, ("a", "b"): 3}
 
         def g_rep(s, _j=juego_rep):
-            return _Fr(_j[s])
+            s = tuple(sorted(s))
+            return _Fr(0) if not s else _Fr(_j[s])
 
         tr_rep = unificado.transicion_camara(juego_rep, ("a", "b"))
         bl_rep = unificado.reparacion_minima_nucleo(
@@ -2178,6 +2236,63 @@ def _self_test() -> int:
         vk._nk_reparacion_l2(g_rep, ("a", "b"), bl_l2k, bl_rep, err_l2k)
         casos.append(("cliente_k_reparacion_l2_kkt", bool(err_l2k),
                       f"{quebrada} incoherente -> {len(err_l2k)} errores"))
+
+        # --- H35_2 · nucleo restaurado: el verificador autonomo acepta el
+        # certificado positivo (caso k=2 sin soporte y caso k=3 con soporte
+        # KKT) y refuta proyeccion, multiplicador y holgura manipulados.
+        n35k2 = unificado.nucleo_restaurado_canonico(
+            juego_rep, ("a", "b"), reparacion=bl_rep, canonica=bl_l2)
+        err_n35: list[str] = []
+        vk._nk_nucleo_restaurado(g_rep, ("a", "b"), n35k2, bl_l2, err_n35)
+        casos.append(("cliente_k_nucleo_restaurado_positivo", not err_n35,
+                      f"dim={n35k2['dim_core_restaurado']} "
+                      f"d={n35k2['distancia_l2_shapley_nucleo']['texto']} "
+                      f"errores={len(err_n35)}"))
+        n35x = _copy.deepcopy(n35k2)
+        fila = n35x["proyeccion_canonica"][0]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        err_n35x: list[str] = []
+        vk._nk_nucleo_restaurado(g_rep, ("a", "b"), n35x, bl_l2, err_n35x)
+        casos.append(("cliente_k_nucleo_restaurado_proyeccion",
+                      bool(err_n35x),
+                      f"proyeccion incoherente -> {len(err_n35x)} errores"))
+        juego_k3 = {("a",): 5, ("b",): 0, ("c",): 5,
+                    ("a", "b"): 1, ("a", "c"): 6, ("b", "c"): 2,
+                    ("a", "b", "c"): 5}
+        clases_k3 = ("a", "b", "c")
+
+        def _g_k3(s, _j=juego_k3):
+            s = tuple(sorted(s))
+            return _Fr(0) if not s else _Fr(_j[s])
+
+        rep_k3 = unificado.reparacion_minima_nucleo(juego_k3, clases_k3)
+        l2_k3 = unificado.reparacion_canonica_l2(
+            juego_k3, clases_k3, reparacion=rep_k3)
+        n35k3 = unificado.nucleo_restaurado_canonico(
+            juego_k3, clases_k3, reparacion=rep_k3, canonica=l2_k3)
+        err_k3: list[str] = []
+        vk._nk_nucleo_restaurado(_g_k3, clases_k3, n35k3, l2_k3, err_k3)
+        casos.append(("cliente_k_nucleo_restaurado_k3", not err_k3,
+                      f"dim={n35k3['dim_core_restaurado']} "
+                      f"soporte={len(n35k3['multiplicadores'])} "
+                      f"errores={len(err_k3)}"))
+        n35k3m = _copy.deepcopy(n35k3)
+        fila = n35k3m["multiplicadores"][0]["valor"]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        err_k3m: list[str] = []
+        vk._nk_nucleo_restaurado(_g_k3, clases_k3, n35k3m, l2_k3, err_k3m)
+        casos.append(("cliente_k_nucleo_restaurado_kkt", bool(err_k3m),
+                      f"multiplicador incoherente -> {len(err_k3m)} errores"))
+        n35k3h = _copy.deepcopy(n35k3)
+        fila = n35k3h["holgura_pitagoras"]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        err_k3h: list[str] = []
+        vk._nk_nucleo_restaurado(_g_k3, clases_k3, n35k3h, l2_k3, err_k3h)
+        casos.append(("cliente_k_nucleo_restaurado_holgura", bool(err_k3h),
+                      f"holgura incoherente -> {len(err_k3h)} errores"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

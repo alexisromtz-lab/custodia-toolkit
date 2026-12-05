@@ -1553,6 +1553,311 @@ def _nk_reparacion_l2(g, clases, bloque, rep, e):
         "reparacion_canonica_l2: verificado")
 
 
+CRITERIO_NUCLEO_RESTAURADO = (
+    "sobre el juego reparado c~ = c + dc+ (reparacion canonica L2) se "
+    "recalcula phi(c~), se proyecta x+ = pi_{C0(c~)}(phi(c~)) sobre el nucleo "
+    "C0(c~) = {x : x(N)=c~(N), x(S)<=c~(S)} por KKT exacto (x+ - phi = "
+    "-sum_S mu_S 1_S - mu_N 1, mu_S>=0, multiplicadores de las facetas "
+    "activas), se rehace el nucleolo nu(c~) por peeling lexicografico y se "
+    "mide la distancia l2 ||phi(c~)-nu(c~)||. Descomposicion de proyeccion "
+    "sobre un convexo cerrado: ||phi-nu||^2 = ||phi-x+||^2 + ||x+-nu||^2 + h "
+    "con holgura h = -2<phi-x+, nu-x+> >= 0 por la desigualdad variacional "
+    "(x+ es el punto mas cercano del convexo). La igualdad pitagorica "
+    "clasica solo se da cuando h=0, que no es el caso general. "
+    "Si dim C0(c~)=0 entonces C0 es un punto y x+ = nu. phi(c~) esta en el "
+    "nucleo restaurado si y solo si la holgura "
+    "minima sobre coaliciones propias es >=0, si y solo si x+ = phi(c~). La "
+    "distancia se publica en forma radical exacta a/b*sqrt(r) con r libre de "
+    "cuadrados: no hay float, solo enteros y Fraction."
+)
+
+
+def _nk_forma_radical(q):
+    """Forma exacta `a/b*sqrt(r)` de `sqrt(q)`, con `r` libre de cuadrados."""
+    if q < 0:
+        raise ValueError("raiz de un racional negativo")
+    if q == 0:
+        return {"coeficiente": _nk_rat(Fraction(0)), "radicando": 1,
+                "es_racional": True, "texto": "0"}
+
+    def factores(m):
+        f = {}
+        p = 2
+        while p * p <= m:
+            while m % p == 0:
+                f[p] = f.get(p, 0) + 1
+                m //= p
+            p += 1 if p == 2 else 2
+        if m > 1:
+            f[m] = f.get(m, 0) + 1
+        return f
+
+    fa = factores(q.numerator)
+    fb = factores(q.denominator)
+    coef, rad = Fraction(1), 1
+    for p in sorted(set(fa) | set(fb)):
+        e = fa.get(p, 0) - fb.get(p, 0)
+        mitad, resto = divmod(e, 2)
+        if mitad:
+            coef *= Fraction(p) ** mitad
+        if resto:
+            rad *= p
+    texto = (_nk_rat(coef)["texto"] if rad == 1
+             else "%s*sqrt(%d)" % (_nk_rat(coef)["texto"], rad))
+    return {"coeficiente": _nk_rat(coef), "radicando": rad,
+            "es_racional": rad == 1, "texto": texto}
+
+
+def _nk_vector_clase(lista, clases, et, e):
+    """Valida `[{clase, num, den, texto}]` y devuelve el vector en orden."""
+    if not isinstance(lista, list) or len(lista) != len(clases):
+        e.append(et + ": vector")
+        return None
+    salida = {}
+    for fila in lista:
+        if (not isinstance(fila, dict)
+                or set(fila) != {"clase", "num", "den", "texto"}
+                or not isinstance(fila.get("clase"), str)
+                or fila["clase"] not in clases
+                or fila["clase"] in salida):
+            e.append(et + ": fila")
+            return None
+        v = _rat({k: fila[k] for k in ("num", "den", "texto")}, e, et)
+        if v is None:
+            return None
+        salida[fila["clase"]] = v
+    if set(salida) != set(clases):
+        e.append(et + ": cobertura")
+        return None
+    return [salida[c] for c in clases]
+
+
+def _nk_mults(lista, et, e):
+    """Valida `[{clases, valor}]` de los multiplicadores KKT."""
+    if not isinstance(lista, list):
+        e.append(et + ": lista")
+        return None
+    salida = []
+    for i, fila in enumerate(lista):
+        if (not isinstance(fila, dict) or set(fila) != {"clases", "valor"}
+                or not isinstance(fila.get("clases"), list)
+                or not all(isinstance(x, str) for x in fila["clases"])):
+            e.append(et + ": fila %d" % i)
+            return None
+        v = _rat(fila.get("valor"), e, "%s: valor %d" % (et, i))
+        if v is None:
+            return None
+        salida.append((tuple(fila["clases"]), v))
+    return salida
+
+
+def _nk_nucleo_restaurado(g, clases, bloque, rep_l2, e):
+    """Verifica el nucleo restaurado y la distancia l2 sin replicar el QP.
+
+    Reconstruye `c~` desde el delta canonico L2 y recomputa `phi(c~)` por
+    marginales. El certificado KKT publicado de `x+` se contrasta sin buscar
+    soportes: factibilidad primal, `mu_S >= 0`, estacionariedad
+    `x+ - phi = -sum_S mu_S 1_S - mu_N 1` y facetas tensas. Después se exige
+    que el nucleolo recomputado, las tres distancias, la descomposicion con
+    holgura no negativa, el testigo y todas las banderas coincidan.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    claves = {"metodo", "criterio", "clases", "regla_pesos",
+              "epsilon_reparado", "nucleo_restaurado",
+              "dim_core_restaurado", "dimension_cierra", "delta_canonico",
+              "shapley_restaurado", "proyeccion_canonica",
+              "nucleolo_restaurado", "distancia_l2_shapley_nucleo",
+              "distancia_l2_shapley_nucleo_cuadrada",
+              "distancia_l2_shapley_proyeccion_cuadrada",
+              "distancia_l2_proyeccion_nucleolo_cuadrada",
+              "pitagoras_descompone", "pitagoras_desigualdad",
+              "pitagoras_igualdad", "holgura_pitagoras",
+              "producto_phi_x_nu", "shapley_en_nucleo_restaurado",
+              "holgura_minima_coalicion", "testigo_shapley",
+              "exceso_maximo_shapley", "proyeccion_igual_shapley",
+              "proyeccion_igual_nucleolo", "dimension_cero_implica_nucleolo",
+              "soporte_kkt", "multiplicadores", "multiplicador_eficiencia",
+              "facetas_activas", "holgura_proyeccion_minima",
+              "primal_factible", "dual_factible", "verificado"}
+    if not isinstance(bloque, dict) or set(bloque) != claves:
+        e.append("nucleo_restaurado: claves")
+        return
+    chk(e, bloque.get("metodo") == "nucleo-restaurado-canonico-v1",
+        "nucleo_restaurado: metodo")
+    chk(e, bloque.get("criterio") == CRITERIO_NUCLEO_RESTAURADO,
+        "nucleo_restaurado: criterio")
+    chk(e, bloque.get("clases") == list(clases),
+        "nucleo_restaurado: clases")
+    if not isinstance(rep_l2, dict):
+        e.append("nucleo_restaurado: reparacion L2 ausente")
+        return
+    delta = _nk_mapa_coal(rep_l2.get("delta_canonico"), "valor",
+                          "nucleo_restaurado: delta L2", e)
+    delta_n = _nk_mapa_coal(bloque.get("delta_canonico"), "valor",
+                            "nucleo_restaurado: delta", e)
+    if delta is None or delta_n is None:
+        return
+    if set(delta_n) != set(propias) or set(delta) != set(propias):
+        e.append("nucleo_restaurado: cobertura delta")
+        return
+    chk(e, delta_n == delta, "nucleo_restaurado: delta no canonico")
+    chk(e, bloque.get("regla_pesos") == rep_l2.get("regla_pesos"),
+        "nucleo_restaurado: regla de pesos")
+
+    reparado = {s: g(s) + delta[s] for s in propias}
+    reparado[clases] = g(clases)
+
+    def _g_rep(s, _r=reparado):
+        t = tuple(sorted(s))
+        return Fraction(0) if not t else _r[t]
+
+    eps_rep = _nk_eps(_g_rep, clases)
+    chk(e, _rat(bloque.get("epsilon_reparado"), e,
+                "nucleo_restaurado: epsilon") == eps_rep,
+        "nucleo_restaurado: epsilon reparado")
+    chk(e, bloque.get("nucleo_restaurado") is (eps_rep <= 0),
+        "nucleo_restaurado: bandera nucleo")
+
+    # phi(c~) por marginales; x+ y nu publicados como vectores exactos.
+    marginales = _nk_marginales(_g_rep, clases)
+    phi = [sum((v[i] for v in marginales), Fraction(0)) / len(marginales)
+           for i in range(k)]
+    phi_pub = _nk_vector_clase(bloque.get("shapley_restaurado"), clases,
+                               "nucleo_restaurado: shapley", e)
+    x = _nk_vector_clase(bloque.get("proyeccion_canonica"), clases,
+                         "nucleo_restaurado: proyeccion", e)
+    nu = _nk_vector_clase(bloque.get("nucleolo_restaurado"), clases,
+                          "nucleo_restaurado: nucleolo", e)
+    if phi_pub is None or x is None or nu is None:
+        return
+    chk(e, phi_pub == phi, "nucleo_restaurado: Shapley no coincide")
+
+    indices = _nk_indices(clases)
+    total = _g_rep(clases)
+    holguras = [_g_rep(s) - sum((x[i] for i in indices[s]), Fraction(0))
+                for s in propias]
+    primal = all(h >= 0 for h in holguras)
+    chk(e, sum(x, Fraction(0)) == total,
+        "nucleo_restaurado: proyeccion no eficiente")
+    chk(e, bloque.get("primal_factible") is primal,
+        "nucleo_restaurado: bandera primal")
+    chk(e, _rat(bloque.get("holgura_proyeccion_minima"), e,
+                "nucleo_restaurado: holgura proyeccion") == min(holguras),
+        "nucleo_restaurado: holgura de proyeccion")
+
+    soporte = bloque.get("soporte_kkt")
+    if (not isinstance(soporte, list)
+            or not all(isinstance(s, list)
+                       and 1 <= len(s) < k
+                       and all(isinstance(xi, str) and xi in clases for xi in s)
+                       for s in soporte)):
+        e.append("nucleo_restaurado: soporte KKT")
+        return
+    soporte = [tuple(s) for s in soporte]
+    chk(e, len(set(soporte)) == len(soporte),
+        "nucleo_restaurado: soporte duplicado")
+    chk(e, all(s in propias for s in soporte),
+        "nucleo_restaurado: soporte impropio")
+    mult = _nk_mults(bloque.get("multiplicadores"),
+                     "nucleo_restaurado: multiplicadores", e)
+    mu_n = _rat(bloque.get("multiplicador_eficiencia"), e,
+                "nucleo_restaurado: multiplicador eficiencia")
+    if mult is None or mu_n is None:
+        return
+    chk(e, [s for s, _ in mult] == soporte,
+        "nucleo_restaurado: multiplicadores fuera del soporte")
+    dual = all(v >= 0 for _, v in mult)
+    chk(e, bloque.get("dual_factible") is dual,
+        "nucleo_restaurado: bandera dual")
+    estacionaria = True
+    for q in range(k):
+        izquierda = x[q] - phi[q]
+        derecha = -mu_n
+        for s, v in mult:
+            if q in indices[s]:
+                derecha -= v
+        if izquierda != derecha:
+            estacionaria = False
+    chk(e, estacionaria, "nucleo_restaurado: estacionariedad KKT")
+    for s, _v in mult:
+        chk(e, sum((x[i] for i in indices[s]), Fraction(0)) == _g_rep(s),
+            "nucleo_restaurado: faceta no tensa")
+    activas = [s for s in propias
+               if sum((x[i] for i in indices[s]), Fraction(0)) == _g_rep(s)]
+    chk(e, bloque.get("facetas_activas") == [list(s) for s in activas],
+        "nucleo_restaurado: facetas activas")
+
+    nu_calc, _niveles = _nk_peeling(_g_rep, clases)
+    chk(e, nu == nu_calc, "nucleo_restaurado: nucleolo no coincide")
+
+    d2_phi_nu = _nk_d2(phi, nu)
+    d2_phi_x = _nk_d2(phi, x)
+    d2_x_nu = _nk_d2(x, nu)
+    chk(e, _rat(bloque.get("distancia_l2_shapley_nucleo_cuadrada"), e,
+                "nucleo_restaurado: d2 phi nu") == d2_phi_nu,
+        "nucleo_restaurado: distancia phi-nu")
+    chk(e, _rat(bloque.get("distancia_l2_shapley_proyeccion_cuadrada"), e,
+                "nucleo_restaurado: d2 phi x") == d2_phi_x,
+        "nucleo_restaurado: distancia phi-x")
+    chk(e, _rat(bloque.get("distancia_l2_proyeccion_nucleolo_cuadrada"), e,
+                "nucleo_restaurado: d2 x nu") == d2_x_nu,
+        "nucleo_restaurado: distancia x-nu")
+    chk(e, bloque.get("distancia_l2_shapley_nucleo")
+        == _nk_forma_radical(d2_phi_nu),
+        "nucleo_restaurado: forma radical")
+    producto = sum(((phi[i] - x[i]) * (nu[i] - x[i]) for i in range(k)),
+                   Fraction(0))
+    holgura = -2 * producto
+    chk(e, _rat(bloque.get("producto_phi_x_nu"), e,
+                "nucleo_restaurado: producto") == producto,
+        "nucleo_restaurado: producto interno")
+    chk(e, _rat(bloque.get("holgura_pitagoras"), e,
+                "nucleo_restaurado: holgura") == holgura,
+        "nucleo_restaurado: holgura pitagorica")
+    chk(e, bloque.get("pitagoras_descompone")
+        is (d2_phi_nu == d2_phi_x + d2_x_nu + holgura),
+        "nucleo_restaurado: descomposicion")
+    chk(e, bloque.get("pitagoras_desigualdad") is (holgura >= 0),
+        "nucleo_restaurado: holgura negativa")
+    chk(e, bloque.get("pitagoras_igualdad") is (holgura == 0),
+        "nucleo_restaurado: bandera igualdad")
+
+    excesos = {s: sum((phi[i] for i in indices[s]), Fraction(0)) - _g_rep(s)
+               for s in propias}
+    holgura_min = min((_g_rep(s)
+                       - sum((phi[i] for i in indices[s]), Fraction(0))
+                       for s in propias), default=Fraction(0))
+    testigo = max(propias, key=lambda s: (excesos[s], -len(s), s))
+    chk(e, _rat(bloque.get("holgura_minima_coalicion"), e,
+                "nucleo_restaurado: holgura shapley") == holgura_min,
+        "nucleo_restaurado: holgura de Shapley")
+    chk(e, _rat(bloque.get("exceso_maximo_shapley"), e,
+                "nucleo_restaurado: exceso") == excesos[testigo],
+        "nucleo_restaurado: exceso maximo")
+    chk(e, bloque.get("testigo_shapley") == list(testigo),
+        "nucleo_restaurado: testigo")
+    chk(e, bloque.get("shapley_en_nucleo_restaurado") is (holgura_min >= 0),
+        "nucleo_restaurado: bandera Shapley en nucleo")
+    chk(e, bloque.get("proyeccion_igual_shapley") is (x == phi),
+        "nucleo_restaurado: bandera x=phi")
+    chk(e, bloque.get("proyeccion_igual_nucleolo") is (x == nu),
+        "nucleo_restaurado: bandera x=nu")
+
+    bond = _nk_dualidad(_g_rep, clases)
+    dim = bond["dimension_verificada"]
+    chk(e, bloque.get("dim_core_restaurado") == dim,
+        "nucleo_restaurado: dimension del nucleo")
+    chk(e, bloque.get("dimension_cierra") is bond["dimension_cierra"],
+        "nucleo_restaurado: dimension no cierra")
+    chk(e, bloque.get("dimension_cero_implica_nucleolo") is (dim != 0
+                                                             or x == nu),
+        "nucleo_restaurado: dimension cero")
+    chk(e, bloque.get("verificado") is True,
+        "nucleo_restaurado: verificado")
+
+
 def _nk_bloque_intervalos(vertices, clases, x_nu):
     filas = []
     for i, c in enumerate(clases):
@@ -2326,8 +2631,8 @@ def _nk_bloque_banzhaf(g, clases, phi):
 
 CRITERIO_PROYECCION = (
     "proyeccion euclidea exacta pi_C(y) = argmin_{x en C} ||x-y||^2 sobre el "
-    "least core C = {x eficiente : x(S) >= c(S)+eps* para toda S propia}; "
-    "KKT: x = y + sum_{S en A} mu_S 1_S + mu_N 1, mu_S >= 0, con A un "
+    "least core C = {x eficiente : x(S) <= c(S)+eps* para toda S propia}; "
+    "KKT: x - y = -sum_{S en A} mu_S 1_S - mu_N 1, mu_S >= 0, con A un "
     "soporte de facetas activas x(S)=c(S)+eps* y factibilidad primal exacta; "
     "se enumeran los soportes A de tamano <= k-1 con filas independientes y "
     "se toma el primer candidato factible en orden canonico; "
@@ -2465,7 +2770,8 @@ def nucleolo_k(ak, g, clases, phi, e):
                "intervalos_nucleo", "valor_tau", "metricas_nucleo",
                "dividendos_harsanyi", "dualidad_bondareva",
                "sensibilidad_dual", "transicion_camara",
-               "reparacion_nucleo", "reparacion_canonica_l2")
+               "reparacion_nucleo", "reparacion_canonica_l2",
+               "nucleo_restaurado_canonico")
     if n > 5:
         chk(e, all(ak.get(k) is None
                    for k in nombres + ("proyeccion_nucleo",)),
@@ -2510,6 +2816,8 @@ def nucleolo_k(ak, g, clases, phi, e):
                    ak.get("transicion_camara") or {}, e)
     _nk_reparacion_l2(g, clases, ak.get("reparacion_canonica_l2"),
                       ak.get("reparacion_nucleo"), e)
+    _nk_nucleo_restaurado(g, clases, ak.get("nucleo_restaurado_canonico"),
+                          ak.get("reparacion_canonica_l2"), e)
     if n <= 4:
         beta_ef = {f["clase"]: Fraction(f["valor"]["num"],
                                        f["valor"]["den"])
@@ -2547,7 +2855,8 @@ def acop_k(c, e):
              "intervalos_nucleo", "valor_tau", "metricas_nucleo",
              "dividendos_harsanyi", "dualidad_bondareva",
              "sensibilidad_dual", "transicion_camara",
-             "reparacion_nucleo", "reparacion_canonica_l2"}
+             "reparacion_nucleo", "reparacion_canonica_l2",
+             "nucleo_restaurado_canonico"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),
