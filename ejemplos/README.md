@@ -2023,3 +2023,147 @@ Límites medidos:
   declarados en los commits fijados; no ejecutan Lean, Rust ni la LP externa.
   Certifican que los textos y los artefactos no se contradicen, no que los
   programas se comporten como declaran.
+
+## Acto 33 · reparación mínima del núcleo y `K8` Anillo 20
+
+El Acto 32 midió cuándo `ε*` cruza el cero. El Acto 33 responde a la pregunta
+que faltaba: si el juego no está en el núcleo, **cuál es la corrección mínima
+que lo devuelve al núcleo y cuánto cuesta**. El problema es un LP exacto sobre
+las coaliciones propias; su dual reparte peso sobre las colecciones
+balanceadas minimales con exceso positivo. Primal y dual se resuelven con
+símplex racional (Bland, base de holguras, recuperación de precios) y el
+certificado KKT se publica completo, sin que el verificador del cliente tenga
+que replicar el símplex.
+
+**H33_1 · `δc*`, dualidad exacta y ahorro frente al rayo.** Sea `c` el juego de
+coste y `N` la gran coalición. La reparación busca
+
+```
+min  Σ_{S⊊N} w_S · δc(S)
+s.a. Σ_{i∈S} w_{S,i} · δc(S) ≥ e_b   para cada colección balanceada minimal b,
+     δc(S) ≥ 0,   δc(N) = 0,
+```
+
+donde `e_b = Σ_{S∈b} w_{S,b}·c(S) − c(N)` es el exceso de la colección. El
+dual es `max Σ e_b θ_b` con `Σ_b w_{b,i} θ_b ≤ w_i` y `θ_b ≥ 0`. La dualidad
+fuerte es exacta: si `δ` y `θ` son óptimos, `Σ w_S δc(S) = Σ e_b θ_b`. El
+certificado comprueba factibilidad primal, factibilidad dual, igualdad de
+objetivos y holgura complementaria en las dos direcciones (primal tensa donde
+`θ_b > 0`, dual tensa donde `δc(S) > 0`). El juego reparado es
+`c' = c + δc`, con `δc(N) = 0`; por construcción `ε*(c') ≤ 0`, y si `ε*(c) > 0`
+se exige la frontera exacta `ε*(c') = 0`. El peso por defecto es `w_S = |S|`;
+el kernel acepta cualquier peso positivo y el self-test repite el barrido con
+`w_S = 1`.
+
+La comparación con el rayo por clase usa la dirección aditiva
+`δc(S) = Σ_{i∈S} (i+1)`, cuyo coste hasta el umbral es
+`coste_rayo = W_clase · t_núcleo` con
+`W_clase = Σ_S w_S · Σ_{i∈S}(i+1)`. El ahorro publicado es
+`coste_rayo − coste_minimo` y nunca es negativo: el LP elige la corrección más
+barata, el rayo solo es una dirección factible.
+
+El kernel añade `_simplex_max`, `_precios_duales` y
+`reparacion_minima_nucleo`, con `CRITERIO_REPARACION`, y lo cablea en
+`acoplamiento_k`. Tres canarios llevan el self-test de `57/57` a `60/60`:
+
+- `reparacion_k2`: `c(a) = c(b) = 1`, `c(ab) = 3`; `ε* = 1/2`. El LP compra
+  `δc(a) = 1` con coste `1`, deja `ε* = 0` y dual activo `θ = 2`; el rayo por
+  clase cuesta `3 · 1/3 = 1`, luego el ahorro es `0`.
+- `reparacion_k4`: el juego real de cuatro clases ya tiene `ε* = 0`; el
+  certificado es trivial (`δ = 0`, coste `0`) y no inventa reparación.
+- `reparacion_barrido`: `120` juegos, `0` fallos, `44` con `ε* > 0`, `29`
+  costes distintos, coste máximo `107/2`, soporte máximo `7`, dual activo
+  máximo `8` y `27` colecciones activas como máximo. Los `44` juegos
+  reparados tienen ahorro estrictamente positivo frente al rayo, con máximo
+  `82`. Para cada juego se reconstruye `c' = c + δc`, se vuelve a medir
+  `ε*(c') = 0` y se repite el certificado con `w_S = 1`.
+
+**H33_2 · plantilla, empaquetador y paquetes.** La plantilla incorpora
+`_nk_reparacion`: valida el certificado sin símplex (entradas de `δ`,
+`δc(N) = 0`, factibilidad primal y dual, igualdad de objetivos, KKT,
+`ε*(c') ≤ 0`, frontera exacta y ahorro no negativo) y reconstruye la
+comparación con el rayo por clase. Los `120` juegos del barrido coinciden dict
+a dict. El empaquetador renderiza la sección «Reparación mínima del núcleo
+(Bondareva–Shapley)» y añade cinco canarios (`cliente_k_reparacion`,
+`cliente_k_reparacion_kkt`, `cliente_k_reparacion_rayo`,
+`cliente_k_reparacion_delta` y `cliente_k_reparacion_frontera`), que devuelven
+`RC 3` ante un certificado, un precio, un ahorro o un `δ` incoherentes; su
+self-test pasa de `108/108` a `113/113`.
+
+Los tres paquetes se regeneraron desde los mismos clones fijados
+(`agent-browser 6323df5`, `formalizacion-monotile 8d36465de411`,
+`ace-step-ui a1fdf91`):
+
+| paquete | digesto | veredicto | RC | `ε*` original | coste | ahorro |
+|---|---|---|---:|---:|---:|---:|
+| `agent-browser` | `5ac4b467ca1ef983` | `APTO` | 0 | `0/1` | `0/1` | `0/1` |
+| `formalizacion-monotile` | `4458bf3603385fc7` | `APTO_CON_FRONTERA` | 0 | `0/1` | `0/1` | `0/1` |
+| `ace-step-ui` | `9c2bc77c8d723374` | `NO_APTO` | 1 | `0/1` | `0/1` | `0/1` |
+
+`shasum -a 256 -c` cierra en los tres y no aparece ninguna ruta `/Users/marlene`.
+Los tres verificadores son byte a byte iguales a la plantilla (`h16`
+`20836e9a14d656a4`) y sus self-tests dan `171269/171269`, `157134/157134` y
+`160587/160587`, todos `RC 0`. En los tres paquetes `ε* = 0`: la rama de
+reparación positiva solo la ejercitan los `44` juegos del barrido y el canario
+`reparacion_k2`.
+
+**H33_3 · `K8` Anillo 20: FM `d4dd25d`, ELQ `72da65c`, PC `6163989`, ACFP `150ffb4`, puente `bda526e`.**
+Los pines externos se mueven a `formalizacion-monotile d4dd25d` (H20),
+`exact-lattice-quantiles 72da65c` (`H_ELQ_18`), `protocol-core 6163989`
+(Anillo 18) y `auditoria-circuitos-fp 150ffb4` (`v0.9.0`); el puente conserva
+`bda526e`, `cohomologia-consistencia-ia` conserva `77163ec`, y
+`investigacion-espectral-fibracion`/`sintesis-corpus-b2b` conservan sus pins.
+El corpus externo pasa de `879` a `961/961` leyes (`+82`: FM `29`, PC `16`,
+ACFP `19`, ELQ `18`), `0` divergentes, `0` no medidas y `0` no aplica.
+
+- **FM H20**: `Gal(ℚ(ζ₁₂)/ℚ) ≅ C₂ × C₂` de orden `4`, intersección con `D₁₂`
+  de orden `2` y extensión de orden `48` (**no `96`**: el README lo refuta
+  con la intersección de orden `2`). Los cuatro layouts cierran
+  `comprobaciones = vértices + aristas + caras`, con totales `f = 331`,
+  vértices `17212`, aristas `17212`, caras `1324` y comprobaciones `35748`;
+  el cierre declara `25` módulos, `122` teoremas y `60` artefactos, y la
+  isometría exacta vive en `ℤ[√3]`.
+- **PC Anillo 18**: la pareja `(0,1)` con multiplicadores `(2,−1)` certifica
+  distancia `3` frente a la cota escalar `2`; la celda `(2,0)` tiene brecha
+  entera-racional `1`; la Möbius cableada da `μ({2,3}) = Δ({2,3}) = 1`,
+  `Δ({1,2,3}) = −1`, soporte `5` e inversa; la compatibilidad con los anillos
+  `5` a `17` se exige byte a byte.
+- **ACFP v0.9.0**: H_ZK_17 satura con la variable de Rabinowitsch,
+  regularidad `(t > x₁ > … > x_k)` y cofactores explícitos
+  `f^r g = Σ h_i f_i (mod p)`; las dos ramas de la fibra
+  (`fibra_anade_puntos`, `fibra_anade_y_excluye_puntos`) publican su estado.
+  H_ZK_18 publica la función y el polinomio de Hilbert afines: siete casos con
+  dimensiones `0,0,0,1,2,2,3`, multiplicidades `1,2,2,3,1,2,3`,
+  estabilización `s0 = 0,1,1,0,0,1,0` y la identidad
+  `e = dim! · lc(HP) ∈ ℤ≥1` recalculada con `Fraction`; `grlex` y `lex`
+  conservan el número de monomios estándar.
+- **ELQ `H_ELQ_18`**: escalera paramétrica con tres caídas que telescopian
+  `97/510 + 23/210 + 40/357 = 7/17 = V*(0) − V*(1)`; los `211` candidatos
+  dejan `210` pares consecutivos sin violaciones de anidamiento, `33` clases y
+  rango `64 = 118 − 54`; el cociente no es monótono y el README publica sus
+  dos contraejemplos. El certificado de escalera es opt-in
+  (`--certificado-escalera`), exige `--desde-json` y `--paquete-diagnostico`,
+  implica Bellman y solo añade ficheros.
+
+El canario externo sube de `44/44` a `48/48`: el limpio cierra en `RC 0` con
+`961` leyes y cada mutante en `RC 1`. Las cuatro agujas nuevas son
+``**no 96**`` en FM, ``la pareja `(0,1)` con multiplicadores `(2,-1)`
+certifica `3` `` en PC, `\(\tfrac12s^3+2s^2+\tfrac52s+1\)` en ACFP y
+`` `210` consecutive pairs `` en ELQ. La función `k8_acfp_readme09` se
+registró también en el pin (`readme09 → README.md`): sin esa clave no se
+ejecutaba y su mutación quedaba filtrada en silencio.
+
+Límites medidos:
+
+- El LP minimiza el coste declarado `Σ w_S δc(S)`, no el número de coaliciones
+  tocadas ni el daño económico real. Cambiar `w_S` cambia el óptimo; por eso el
+  barrido publica las dos reglas y el ahorro se mide contra el mismo `w_S`.
+- La reparación garantiza `ε* ≤ 0` y, si había déficit, `ε* = 0`; no garantiza
+  que el reparto sea único ni que el núcleo reparado contenga al reparto de
+  Shapley.
+- En los tres paquetes el juego ya está en el núcleo (`ε* = 0`), de modo que la
+  rama positiva solo se ejercita en el barrido y en `reparacion_k2`.
+- Las leyes del Anillo 20 recomputan la aritmética de tablas y recibos
+  declarados en los commits fijados; no ejecutan Lean, Rust, Sage ni la LP
+  externa. Certifican que los textos y los artefactos no se contradicen, no
+  que los programas se comporten como declaran.

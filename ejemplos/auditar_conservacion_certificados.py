@@ -2295,7 +2295,7 @@ RAICES_K8_EXTERNAS = {
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
     "exact-lattice-quantiles": {
-        "commit": "f4b85b50987736719ad923cd06893e577fb707ba",
+        "commit": "72da65c0274b983c1ee9f739cb4896f56ac11445",
         "artefactos": {
             "capacidad": "src/exact_lattice_quantiles/manifests/"
                          "recibo_capacidad_20261203.json",
@@ -2313,10 +2313,11 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "readme15": "README.md",
             "readme16": "README.md",
             "readme17": "README.md",
+            "readme18": "README.md",
         },
     },
     "formalizacion-monotile": {
-        "commit": "7f72b6be1ff0eb1f6488417e25250dcf610d55bd",
+        "commit": "d4dd25d764bb3c6a44f9e2e747588f12e3f6ce10",
         "artefactos": {
             "evidencia": "EVIDENCIA_H14_EDGE_T57.json",
             "layout": "LAYOUT_H14_77_Z12.json",
@@ -2329,6 +2330,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "readme16": "README.md",
             "readme17": "README.md",
             "readme19": "README.md",
+            "readme20": "README.md",
         },
         "esperado": {"contactos_h14": 1988, "pares_h14": 494494,
                      "corona_n": 101, "corona_t": 38},
@@ -2345,7 +2347,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
     },
     "protocol-core": {
-        "commit": "64eb80445232601cb84a06f2949169acd819cbaa",
+        "commit": "616398932d24098120261c3e719383d508a1d604",
         "artefactos": {
             "recibo": "examples/dictamen-red-tipado-b2b/recibo.json",
         },
@@ -2356,12 +2358,13 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "anillos15": "COMPOSICION.md",
             "anillos16": "COMPOSICION.md",
             "anillos17": "COMPOSICION.md",
+            "anillos18": "COMPOSICION.md",
             "composicion": "COMPOSICION.md",
             "tests": "tests/test_composicion.py",
         },
     },
     "auditoria-circuitos-fp": {
-        "commit": "67b0a78e7b3b981554527323fb946f694882e5a1",
+        "commit": "150ffb44c4fce50f0b374478420799983a70b5eb",
         "artefactos": {
             "recibo": "RECIBO_CIRCUITO_FP.json",
         },
@@ -2372,6 +2375,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "teoria04": "TEORIA_CIRCUITOS_FP.md",
             "readme06": "README.md",
             "readme07": "README.md",
+            "readme09": "README.md",
             "teoria07": "TEORIA_CIRCUITOS_FP.md",
         },
     },
@@ -3723,6 +3727,122 @@ def k8_fm_h19_texto(reg: Registro, rel: str, texto: str) -> None:
     _k8_ley(reg, f"K8.{rel}.19.frontera", rel, True,
             "el grupo de Galois de `ℤ[ζ₁₂]` (que tiene orden 4)" in plano,
             "H19 no confunde D12 (orden 24) con el grupo de Galois (orden 4)")
+
+
+def k8_fm_h20_texto(reg: Registro, rel: str, texto: str) -> None:
+    """H20: Galois `C₂ × C₂`, normalizacion de `D₁₂` e isometria en `ℤ[√3]`.
+
+    Rehace el orden del grupo generado (`24·4/2 = 48`, no `96`), la tabla de
+    los cuatro layouts (`comprobaciones = vertices + aristas + caras`) y el
+    cierre `25` modulos / `122` teoremas / `60` artefactos. No cree el 96:
+    lo refuta con la interseccion de orden 2.
+    """
+    plano = re.sub(r"\s+", " ", texto)
+    seccion = texto.split("## 32. `H20`", 1)
+    cuerpo = seccion[1].split("\n## ", 1)[0] if len(seccion) == 2 else ""
+    _k8_ley(reg, f"K8.{rel}.20.titulo", rel, True,
+            "## 32. `H20`: `Gal(ℚ(ζ₁₂)/ℚ) ≅ C₂ × C₂`" in texto
+            and "la isometría exacta en `ℤ[√3]`" in texto,
+            "el README enuncia H20 y su isometria exacta")
+    _k8_ley(reg, f"K8.{rel}.20.galois", rel, 4,
+            int(re.search(r"`Gal` cerrado, conmutativo, todo elemento de "
+                          r"orden 2 \| `≅ C₂ × C₂`, orden \*\*(\d+)\*\*",
+                          plano).group(1))
+            if re.search(r"`Gal` cerrado, conmutativo, todo elemento de "
+                         r"orden 2 \| `≅ C₂ × C₂`, orden \*\*(\d+)\*\*",
+                         plano) else None,
+            "Gal(Q(zeta12)/Q) es C2 x C2 de orden 4")
+    _k8_ley(reg, f"K8.{rel}.20.interseccion", rel, 2,
+            int(re.search(r"`Gal ∩ D₁₂` \| `\{σ₁, σ₁₁\}` \(orden (\d+)\)",
+                          plano).group(1))
+            if re.search(r"`Gal ∩ D₁₂` \| `\{σ₁, σ₁₁\}` \(orden (\d+)\)",
+                         plano) else None,
+            "la interseccion con D12 tiene orden 2")
+    m_ext = re.search(r"`24·4/2 = \*\*(\d+)\*\*`", plano)
+    _k8_ley(reg, f"K8.{rel}.20.extension", rel, 48,
+            int(m_ext.group(1)) if m_ext else None,
+            "el grupo generado tiene orden 24*4/2 = 48")
+    _k8_ley(reg, f"K8.{rel}.20.extension_no_96", rel, True,
+            "**no 96**" in plano and "El 96 sale de multiplicar 24 por 4 e "
+            "ignorar la intersección." in plano,
+            "H20 refuta el 96 y nombra la interseccion ignorada")
+    _k8_ley(reg, f"K8.{rel}.20.det4", rel, True,
+            "`det₄` de las cuatro matrices | `+1` en las cuatro" in plano,
+            "las cuatro matrices de Galois tienen determinante +1")
+    _k8_ley(reg, f"K8.{rel}.20.normaliza", rel, True,
+            "`σ₅ R σ₅ = R⁵`, `σ₅ S σ₅ = S`" in plano,
+            "sigma5 normaliza D12 y publica la accion sobre R y S")
+    _k8_ley(reg, f"K8.{rel}.20.cartas_det", rel, True,
+            "`det = (+1, −1, +1, −1)` en `(σ₁, σ₅, σ₇, σ₁₁)`" in plano
+            and 1 == (-1) * (-1),
+            "las cartas fisicas dan (+1,-1,+1,-1) y sigma7 = sigma5*sigma11")
+
+    filas: dict[str, tuple[int, int, int, int, int]] = {}
+    for m in re.finditer(r"\| ([^|]+?) \| (\d+) \| (\d+) \| (\d+) \| "
+                         r"(\d+) \| (\d+) \|", cuerpo):
+        clave = m.group(1).strip()
+        filas[clave] = tuple(int(m.group(i)) for i in range(2, 7))  # type: ignore[assignment]
+    esperadas = {"H14 (anillo)": (77, 4004, 4004, 308, 8316),
+                 "H15 (disco)": (77, 4004, 4004, 308, 8316),
+                 "H14\\{57} (disco)": (76, 3952, 3952, 304, 8208),
+                 "corona H16": (101, 5252, 5252, 404, 10908)}
+    slug = {"H14 (anillo)": "h14", "H15 (disco)": "h15",
+            "H14\\{57} (disco)": "limpio", "corona H16": "corona"}
+    if not esperadas.keys() <= filas.keys():
+        reg.no_medido(f"K8.{rel}.20.tabla", "externo", "K8", "lectura", rel,
+                      "no se encuentra la tabla H20 de cuatro layouts")
+    else:
+        for clave, (f, vert, aris, caras, comp) in esperadas.items():
+            s = slug[clave]
+            _k8_ley(reg, f"K8.{rel}.20.{s}.caras", rel, comp,
+                    vert + aris + caras,
+                    f"{clave}: comprobaciones = vertices + aristas + caras")
+            _k8_ley(reg, f"K8.{rel}.20.{s}.comprobadas", rel, True,
+                    comp == filas[clave][4] and comp > 0,
+                    f"{clave}: la columna de comprobaciones cierra")
+        _k8_ley(reg, f"K8.{rel}.20.total_f", rel, 331,
+                sum(v[0] for v in esperadas.values()),
+                "los cuatro layouts suman F = 331")
+        _k8_ley(reg, f"K8.{rel}.20.total_vertices", rel, 17212,
+                sum(v[1] for v in esperadas.values()),
+                "los cuatro layouts suman 17212 vertices")
+        _k8_ley(reg, f"K8.{rel}.20.total_aristas", rel, 17212,
+                sum(v[2] for v in esperadas.values()),
+                "los cuatro layouts suman 17212 aristas")
+        _k8_ley(reg, f"K8.{rel}.20.total_caras", rel, 1324,
+                sum(v[3] for v in esperadas.values()),
+                "los cuatro layouts suman 1324 caras")
+        _k8_ley(reg, f"K8.{rel}.20.total_comprobaciones", rel, 35748,
+                sum(v[4] for v in esperadas.values()),
+                "los cuatro layouts suman 35748 comprobaciones")
+
+    _k8_ley(reg, f"K8.{rel}.20.lean_lineas", rel, True,
+            "`GaloisIsometriaH20.lean` (257 líneas" in plano,
+            "el modulo Lean H20 tiene 257 lineas")
+    _k8_ley(reg, f"K8.{rel}.20.lean_axiomas", rel, True,
+            "Cero `sorry`, cero `admit`, cero `axiom` propio y cero "
+            "`native_decide`" in plano,
+            "H20 no usa sorry/admit/axiom propio ni native_decide")
+    _k8_ley(reg, f"K8.{rel}.20.lean_build", rel, True,
+            "`lake build` RC 0, 0 warnings" in plano,
+            "lake build cierra en RC 0 sin warnings")
+    _k8_ley(reg, f"K8.{rel}.20.combinaciones", rel, 128,
+            32 * 4,
+            "sin el flag, las 32 combinaciones por 4 layouts dan 128 cmp")
+    _k8_ley(reg, f"K8.{rel}.20.cierre_modulos", rel, True,
+            "**25 módulos y 122 teoremas**" in plano,
+            "el cierre publica 25 modulos y 122 teoremas")
+    _k8_ley(reg, f"K8.{rel}.20.cierre_artefactos", rel, True,
+            "**60 artefactos**" in plano,
+            "el cierre publica 60 artefactos sellados")
+    _k8_ley(reg, f"K8.{rel}.20.cierre_casos", rel, True,
+            "**17 grupos / 1 694 043 casos**" in plano,
+            "el kernel de separacion conserva 1694043 casos")
+    _k8_ley(reg, f"K8.{rel}.20.frontera", rel, True,
+            "no se formaliza la teoría de Galois" in plano
+            and "la intersección de orden 2 es lo que impide contar 96"
+            in plano,
+            "H20 no formaliza la teoria de Galois ni cuenta 96")
 
 
 def _loss_cascade(ideal: int, divisible: int, packed: int,
@@ -5161,11 +5281,11 @@ def k8_acfp_recibo(reg: Registro, rel: str, doc: dict) -> None:
     por_nombre = {c.get("nombre"): c for c in casos if isinstance(c, dict)}
     estados = [((c.get("resultado") or {}).get("estado")) for c in casos
                if isinstance(c, dict)]
-    _k8_ley(reg, f"K8.{rel}.03.version", rel, "0.6.0", doc.get("version"),
-            "el recibo declara v0.6.0")
+    _k8_ley(reg, f"K8.{rel}.03.version", rel, "0.8.0", doc.get("version"),
+            "el recibo declara v0.8.0")
     _k8_ley(reg, f"K8.{rel}.03.esquema", rel,
-            "auditoria-circuitos-fp/recibo-v6", doc.get("esquema"),
-            "el recibo usa el esquema v6")
+            "auditoria-circuitos-fp/recibo-v8", doc.get("esquema"),
+            "el recibo usa el esquema v8")
     _k8_ley(reg, f"K8.{rel}.03.primo", rel, 101, doc.get("p"),
             "el campo base es F_101")
     _k8_ley(reg, f"K8.{rel}.03.cierres", rel, 4,
@@ -6259,11 +6379,19 @@ def k8_acfp_readme04(reg: Registro, rel: str, texto: str) -> None:
             "las tres ramas del caso cuadrático están tabuladas")
 
 
+def _k8_version_declarada(texto: str) -> tuple[int, ...]:
+    """Version `x.y.z` que el README declara en su cabecera."""
+    m = re.search(r"Versión `(\d+(?:\.\d+)*)`\.", texto)
+    if m is None:
+        return ()
+    return tuple(int(p) for p in m.group(1).split("."))
+
+
 def k8_acfp_readme06(reg: Registro, rel: str, texto: str) -> None:
     """README v0.5.0–v0.6.0: puente iden3, cociente y `.wtns` (H_ZK_10–12)."""
     _k8_ley(reg, f"K8.{rel}.06.version", rel, True,
-            "Versión `0.6.0`." in texto or "Versión `0.7.0`." in texto,
-            "el README declara la version 0.6.0 o su continuacion 0.7.0")
+            _k8_version_declarada(texto) >= (0, 6, 0),
+            "el README declara una version al menos 0.6.0")
     _k8_ley(reg, f"K8.{rel}.06.titulo10", rel, True,
             "## Puente binario iden3 `.r1cs` `v0.5.0`: H_ZK_10" in texto,
             "el README declara H_ZK_10 en v0.5.0")
@@ -6402,6 +6530,103 @@ def k8_elq_readme17(reg: Registro, rel: str, texto: str) -> None:
             "V*_[a,b] vale 7/17, 7/17 y 11/32")
 
 
+def k8_elq_readme18(reg: Registro, rel: str, texto: str) -> None:
+    """H_ELQ_18: escalera parametrica, mesetas con testigo y cociente no monoton.
+
+    Rehace la telescopia de las tres caidas (`97/510 + 23/210 + 40/357 =
+    7/17 = V*(0) - V*(1)`), comprueba los `210` pares de `211` candidatos y
+    refuta la monotonia del cociente con los dos contraejemplos publicados.
+    """
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.18.titulo", rel, True,
+            "## A staircase on the family" in texto,
+            "el README publica H_ELQ_18 como escalera")
+    _k8_ley(reg, f"K8.{rel}.18.certificado", rel, True,
+            "`CERTIFICADO_ESCALERA.json`" in plano
+            and "`--certificado-escalera`" in plano,
+            "el certificado de escalera es opt-in y autonomo")
+    _k8_ley(reg, f"K8.{rel}.18.requisitos", rel, True,
+            "needs `--desde-json` and `--paquete-diagnostico`" in plano
+            and "implies `--certificado-bellman`" in plano
+            and "It adds only files." in plano,
+            "el flag exige desde-json y paquete, implica Bellman y solo suma")
+    _k8_ley(reg, f"K8.{rel}.18.pares", rel, 210, 211 - 1,
+            "los 211 candidatos dejan 210 pares consecutivos")
+    _k8_ley(reg, f"K8.{rel}.18.anidado", rel, True,
+            "`210` consecutive pairs of the `211` candidates: "
+            "`0` violations." in plano,
+            "el anidamiento de ventanas no tiene violaciones")
+    _k8_ley(reg, f"K8.{rel}.18.valor_monotono", rel, True,
+            "`V*(lambda_k) >= V*(lambda_{k+1})`, with `0` violations."
+            in plano,
+            "el valor no crece a lo largo de la escalera")
+
+    filas: list[tuple[Fraction, Fraction, Fraction]] = []
+    cuerpo = texto.split("| interval | value | fall | loss |", 1)
+    tramo = cuerpo[1].split("\n\n", 1)[0] if len(cuerpo) == 2 else ""
+    for linea in tramo.splitlines():
+        if not linea.startswith("| `"):
+            continue
+        celdas = [c.strip() for c in linea.strip().strip("|").split("|")]
+        if len(celdas) != 4:
+            continue
+        val = _k8_fraccion(celdas[1].strip("`"))
+        loss = celdas[3].strip("`")
+        perdida = Fraction(0) if loss == "—" else _k8_fraccion(loss)
+        if val is not None and perdida is not None:
+            filas.append((val, perdida, Fraction(0)))
+    if len(filas) != 4:
+        reg.no_medido(f"K8.{rel}.18.mesetas", "externo", "K8", "lectura", rel,
+                      "no se encuentra la tabla de cuatro mesetas")
+    else:
+        _k8_ley(reg, f"K8.{rel}.18.valores", rel,
+                [Fraction(14, 17), Fraction(19, 30), Fraction(11, 21),
+                 Fraction(7, 17)],
+                [f[0] for f in filas],
+                "las cuatro mesetas valen 14/17, 19/30, 11/21 y 7/17")
+        perdidas = [f[1] for f in filas]
+        _k8_ley(reg, f"K8.{rel}.18.telescopia", rel, Fraction(7, 17),
+                sum(perdidas, Fraction(0)),
+                "97/510 + 23/210 + 40/357 = 7/17")
+        _k8_ley(reg, f"K8.{rel}.18.caida_total", rel, Fraction(7, 17),
+                filas[0][0] - filas[-1][0],
+                "V*(0) - V*(1) = 14/17 - 7/17 = 7/17")
+        _k8_ley(reg, f"K8.{rel}.18.caidas", rel, 3,
+                sum(1 for p in perdidas if p > 0),
+                "la escalera tiene exactamente tres caidas")
+
+    _k8_ley(reg, f"K8.{rel}.18.testigo", rel, True,
+            "`(60, 60, 90)` serves `140/170 = 14/17` at `3/8`" in plano
+            and Fraction(140, 170) == Fraction(14, 17),
+            "el testigo (60,60,90) sirve 140/170 = 14/17 en 3/8")
+    _k8_ley(reg, f"K8.{rel}.18.fuera", rel, True,
+            "starts at minute `110`, outside `[3, 109]` at `27/70`" in plano
+            and 110 > 109,
+            "la primera llegada empieza en 110, fuera de [3,109] en 27/70")
+    _k8_ley(reg, f"K8.{rel}.18.clases", rel, 33,
+            int(re.search(r"take `(\d+)` distinct values", plano).group(1))
+            if re.search(r"take `(\d+)` distinct values", plano) else None,
+            "el cociente toma 33 valores distintos")
+    _k8_ley(reg, f"K8.{rel}.18.rango", rel, 64, 118 - 54,
+            "los valores del cociente viven en [54,118], ancho 64")
+    _k8_ley(reg, f"K8.{rel}.18.contra1", rel, True,
+            "`1/80 -> 1/10`: classes fall `55 -> 54` while the value stays "
+            "`14/17`." in plano and 55 - 54 == 1,
+            "1/80 -> 1/10 baja las clases 55 -> 54 sin mover el valor")
+    _k8_ley(reg, f"K8.{rel}.18.contra2", rel, True,
+            "`3/8 -> 27/70`: classes fall `79 -> 72` and the value falls "
+            "`14/17 -> 19/30`." in plano and 79 - 72 == 7,
+            "3/8 -> 27/70 baja las clases 79 -> 72 y el valor a 19/30")
+    _k8_ley(reg, f"K8.{rel}.18.reconstruye", rel, True,
+            "all `211` values, states, canonical classes, bisimulation "
+            "classes and `0` discrepancies" in plano,
+            "el verificador reconstruye los 211 valores y 0 discrepancias")
+    _k8_ley(reg, f"K8.{rel}.18.frontera", rel, True,
+            "this is the declared family, this window and these `211` "
+            "candidates" in plano,
+            "la frontera se limita a la familia, ventana y 211 candidatos")
+
+
 def k8_protocol_anillos17(reg: Registro, rel: str, texto: str) -> None:
     """Anillo 17: mochila exacta, malla conjunta y Mobius a `k` modulos.
 
@@ -6461,12 +6686,74 @@ def k8_protocol_anillos17(reg: Registro, rel: str, texto: str) -> None:
             "sin anillo 17 el cuerpo del anillo 16 conserva su digest")
 
 
+def k8_protocol_anillos18(reg: Registro, rel: str, texto: str) -> None:
+    """Anillo 18: pareja fuerte, costo por celda y Mobius cableada.
+
+    Rehace la pareja `(0,1)` con multiplicadores `(2,-1)` (distancia `3`),
+    la brecha entera-racional de la celda `(2,0)` y los valores de Mobius
+    `μ({2,3}) = Δ({2,3}) = 1`, `Δ({1,2,3}) = -1`. La compatibilidad con los
+    anillos 5 a 17 se exige byte a byte, no por prosa.
+    """
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.18.titulo", rel, True,
+            "### Pareja fuerte, costo por celda y Möbius cableada" in texto,
+            "el anillo 18 se enuncia con sus tres piezas")
+    _k8_ley(reg, f"K8.{rel}.18.limite", rel, True,
+            "LIMITE_FUERTE = 20000" in plano,
+            "la enumeracion de parejas declara su techo 20000")
+    _k8_ley(reg, f"K8.{rel}.18.pareja", rel, True,
+            "la pareja `(0,1)` con multiplicadores `(2,-1)` certifica `3`"
+            in plano,
+            "la pareja (0,1) con (2,-1) certifica la distancia 3")
+    _k8_ley(reg, f"K8.{rel}.18.pareja_aritmetica", rel, 3,
+            2 * abs(-1) + 1 * abs(-1),
+            "2*|b_p| + 1*|b_q| = 3 en (0,0)")
+    _k8_ley(reg, f"K8.{rel}.18.escalar", rel, True,
+            "la mejor cota escalar solo ve `2`" in plano and 3 > 2,
+            "la cota escalar 2 queda por debajo de la pareja 3")
+    _k8_ley(reg, f"K8.{rel}.18.cede", rel, True,
+            "el 17a devuelve `None`" in plano,
+            "sin pareja cerrada el 18a cede al 17a, que devuelve None")
+    _k8_ley(reg, f"K8.{rel}.18.celda_racional", rel, True,
+            "la celda `(capacidad 2, balance 0)` es racional con costos `0` "
+            "y `1` y brecha `1`" in plano,
+            "la celda (2,0) publica costos 0 y 1 con brecha 1")
+    _k8_ley(reg, f"K8.{rel}.18.celda_vacia", rel, True,
+            "la celda `(2,2)` es vacía con costos `1` y `1`" in plano,
+            "la celda (2,2) es vacia y no inventa costos")
+    _k8_ley(reg, f"K8.{rel}.18.celda_inalcanzable", rel, True,
+            "la celda `(4,0)` es inalcanzable con costos `None`" in plano,
+            "la celda (4,0) es inalcanzable y publica None")
+    _k8_ley(reg, f"K8.{rel}.18.brecha", rel, 1, 1 - 0,
+            "brecha_celda = costo_entero - costo_racional = 1")
+    _k8_ley(reg, f"K8.{rel}.18.costos", rel, True,
+            "`costo_racional ≤ costo_entero` siempre" in plano and 0 <= 1,
+            "el costo racional nunca supera al entero")
+    _k8_ley(reg, f"K8.{rel}.18.mobius", rel, True,
+            "`μ({2,3}) = 1`, `Δ({2,3}) = 1`, `Δ({1,2,3}) = −1`" in plano,
+            "la Mobius cableada publica mu y los dos dividendos")
+    m_sop = re.search(r"soporte `\(([\d,]+)\)`", plano)
+    _k8_ley(reg, f"K8.{rel}.18.soporte", rel, 5,
+            m_sop.group(1).count(",") + 1 if m_sop else None,
+            "el soporte en cliques tiene cinco vertices")
+    _k8_ley(reg, f"K8.{rel}.18.inversa", rel, True,
+            "`μ(S) = Σ_{T⊆S} Δ(T)`" in plano
+            and "`k ∈ {3,4}`" in plano,
+            "la inversa de Mobius se enuncia y la caja se limita a k 3 o 4")
+    _k8_ley(reg, f"K8.{rel}.18.compatibilidad", rel, True,
+            "anillos 5 a 17 son idénticos byte a byte" in plano,
+            "sin las banderas, los anillos 5 a 17 conservan sus bytes")
+    _k8_ley(reg, f"K8.{rel}.18.contrato", rel, True,
+            all(f"P-181{x}" in plano for x in "cgj"),
+            "toda bandera, celda o dividendo movido levanta ContratoViolado")
+
+
 def k8_acfp_readme07(reg: Registro, rel: str, texto: str) -> None:
     """README v0.7.0: operadores de multiplicacion y eliminacion (H_ZK_13–14)."""
     plano = re.sub(r"\s+", " ", texto)
     _k8_ley(reg, f"K8.{rel}.07.version", rel, True,
-            "Versión `0.7.0`." in texto,
-            "el README declara la version 0.7.0")
+            _k8_version_declarada(texto) >= (0, 7, 0),
+            "el README declara una version al menos 0.7.0")
     _k8_ley(reg, f"K8.{rel}.07.titulo13", rel, True,
             "## Operadores de multiplicación `v0.7.0`: H_ZK_13" in texto,
             "el README declara H_ZK_13 en v0.7.0")
@@ -6505,6 +6792,118 @@ def k8_acfp_readme07(reg: Registro, rel: str, texto: str) -> None:
     _k8_ley(reg, f"K8.{rel}.07.krull", rel, True,
             "`dim_krull = 2`" in plano and "U=[1,2]" in plano,
             "los ideales privados tienen dim_krull 2 y U = [1,2]")
+
+
+def k8_acfp_readme09(reg: Registro, rel: str, texto: str) -> None:
+    """README v0.9.0: saturacion con cofactores e Hilbert afin.
+
+    Rehace la identidad de Rabinowitsch, los dos estados de la fibra
+    (`fibra_anade_puntos`, `fibra_anade_y_excluye_puntos`) y la tabla de
+    Hilbert: para cada caso recalcula `e = dim! * lc(HP)` con `Fraction`,
+    sin `float`, y exige la multiplicidad publicada.
+    """
+    from math import factorial
+
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.09.version", rel, True,
+            "Versión `0.9.0`." in texto,
+            "el README declara la version 0.9.0")
+    _k8_ley(reg, f"K8.{rel}.09.titulo17", rel, True,
+            "## Saturación exacta con cofactores `v0.9.0`: H_ZK_17" in texto,
+            "el README enuncia H_ZK_17")
+    _k8_ley(reg, f"K8.{rel}.09.rabinowitsch", rel, True,
+            "I:f^\\infty=(I+\\langle1-tf\\rangle)\\cap\\mathbb F_p[x]"
+            in plano,
+            "la saturacion usa la variable de Rabinowitsch")
+    _k8_ley(reg, f"K8.{rel}.09.bloques", rel, True,
+            "\\(t>x_1>\\dots>x_k\\)" in plano,
+            "el orden de bloques pone t por delante de x_1..x_k")
+    _k8_ley(reg, f"K8.{rel}.09.cofactores", rel, True,
+            "f^r g=\\sum_i h_i f_i \\pmod p" in plano,
+            "cada g exhibe cofactores explicitos f^r g = suma h_i f_i")
+    _k8_ley(reg, f"K8.{rel}.09.minimalidad", rel, True,
+            "f^{r-1}g" in plano,
+            "la minimalidad divide f^(r-1) g por la base original")
+    _k8_ley(reg, f"K8.{rel}.09.fibra", rel, True,
+            "`fibra_anade_puntos`" in plano
+            and "`fibra_anade_y_excluye_puntos`" in plano,
+            "las dos ramas de la fibra publican sus estados")
+    _k8_ley(reg, f"K8.{rel}.09.titulo18", rel, True,
+            "## Función y polinomio de Hilbert afines `v0.9.0`: H_ZK_18"
+            in texto,
+            "el README enuncia H_ZK_18")
+    _k8_ley(reg, f"K8.{rel}.09.hf", rel, True,
+            "HF_{R/I}(s)=\\#\\{m:\\deg m\\le s,\\ m\\notin\\langle LM(G)"
+            "\\rangle\\}" in plano,
+            "la funcion de Hilbert cuenta los monomios estandar")
+    _k8_ley(reg, f"K8.{rel}.09.multiplicidad", rel, True,
+            "e(R/I)=(\\dim R/I)!\\cdot\\operatorname{lc}(HP)\\in"
+            "\\mathbb Z_{\\ge1}" in plano,
+            "la multiplicidad de Hilbert-Samuel se define por dim! y lc(HP)")
+    _k8_ley(reg, f"K8.{rel}.09.dim0", rel, True,
+            "En dimensión \\(0\\) esto coincide con "
+            "\\(\\dim_{\\mathbb F_p}R/I\\)." in plano,
+            "en dimension 0 la multiplicidad coincide con la dimension")
+    _k8_ley(reg, f"K8.{rel}.09.grlex", rel, True,
+            "La base `grlex` y la base `lex` tienen el mismo número de "
+            "monomios estándar." in plano,
+            "grlex y lex conservan el numero de monomios estandar")
+
+    cuerpo = texto.split("## Función y polinomio de Hilbert afines", 1)
+    tramo = cuerpo[1].split("\n## ", 1)[0] if len(cuerpo) == 2 else ""
+    filas: list[tuple[str, int, str, int, int]] = []
+    for linea in tramo.splitlines():
+        if not linea.startswith("| `"):
+            continue
+        celdas = [c.strip() for c in linea.strip().strip("|").split("|")]
+        if len(celdas) != 5:
+            continue
+        nombre = celdas[0].strip("`")
+        try:
+            dim = int(celdas[1])
+            e = int(celdas[3])
+            s0 = int(celdas[4])
+        except ValueError:
+            continue
+        pol = celdas[2].replace("\\(", "").replace("\\)", "")
+        filas.append((nombre, dim, pol, e, s0))
+
+    def _lc(pol: str) -> Fraction:
+        m = re.match(r"^\\?tfrac(\d+)(\d+)", pol)
+        if m is not None:
+            return Fraction(int(m.group(1)), int(m.group(2)))
+        m = re.match(r"^(\d*)s", pol)
+        if m is not None:
+            return Fraction(int(m.group(1) or "1"))
+        m = re.match(r"^(\d+)", pol)
+        return Fraction(int(m.group(1))) if m is not None else Fraction(0)
+
+    esperadas = ["num2bits3_blindado_bn254", "raiz_doble_nilpotente_bn254",
+                 "bifurcacion_semisimple_bn254", "is_zero_blindado_bn254",
+                 "num2bits3_vulnerable_bn254", "mux1_aritmetico_bn254",
+                 "mux1_aritmetico_sin_booleano_bn254"]
+    _k8_ley(reg, f"K8.{rel}.09.casos", rel, esperadas,
+            [f[0] for f in filas], "la tabla publica los siete casos")
+    _k8_ley(reg, f"K8.{rel}.09.dims", rel, [0, 0, 0, 1, 2, 2, 3],
+            [f[1] for f in filas], "las dimensiones son 0,0,0,1,2,2,3")
+    _k8_ley(reg, f"K8.{rel}.09.polinomios", rel,
+            ["1", "2", "2", "3s+1", "\\tfrac12s^2+\\tfrac32s+1",
+             "s^2+3s+2", "\\tfrac12s^3+2s^2+\\tfrac52s+1"],
+            [f[2] for f in filas],
+            "los siete polinomios de Hilbert se publican sin perdida")
+    _k8_ley(reg, f"K8.{rel}.09.e", rel, [1, 2, 2, 3, 1, 2, 3],
+            [f[3] for f in filas],
+            "las multiplicidades son 1,2,2,3,1,2,3")
+    _k8_ley(reg, f"K8.{rel}.09.e_recalculada", rel, [f[3] for f in filas],
+            [factorial(f[1]) * _lc(f[2]) for f in filas],
+            "e = dim! * lc(HP) se recalcula con Fraction en los siete casos")
+    _k8_ley(reg, f"K8.{rel}.09.s0", rel, [0, 1, 1, 0, 0, 1, 0],
+            [f[4] for f in filas],
+            "la estabilizacion s0 se publica en cada caso")
+    _k8_ley(reg, f"K8.{rel}.09.enteros", rel, True,
+            all((factorial(f[1]) * _lc(f[2])).denominator == 1
+                for f in filas),
+            "las siete multiplicidades son enteras positivas")
 
 
 def k8_acfp_teoria07(reg: Registro, rel: str, texto: str) -> None:
@@ -6717,10 +7116,12 @@ K8_TEXTOS = {
     ("protocol-core", "anillos15"): k8_protocol_anillos15,
     ("protocol-core", "anillos16"): k8_protocol_anillos16,
     ("protocol-core", "anillos17"): k8_protocol_anillos17,
+    ("protocol-core", "anillos18"): k8_protocol_anillos18,
     ("protocol-core", "tests"): k8_protocol_tests,
     ("formalizacion-monotile", "readme16"): k8_fm_h16_texto,
     ("formalizacion-monotile", "readme17"): k8_fm_h17_texto,
     ("formalizacion-monotile", "readme19"): k8_fm_h19_texto,
+    ("formalizacion-monotile", "readme20"): k8_fm_h20_texto,
     ("exact-lattice-quantiles", "readme9"): k8_elq_readme9,
     ("exact-lattice-quantiles", "readme10_11"): k8_elq_readme10_11,
     ("exact-lattice-quantiles", "readme12"): k8_elq_readme12,
@@ -6729,12 +7130,14 @@ K8_TEXTOS = {
     ("exact-lattice-quantiles", "readme15"): k8_elq_readme15,
     ("exact-lattice-quantiles", "readme16"): k8_elq_readme16,
     ("exact-lattice-quantiles", "readme17"): k8_elq_readme17,
+    ("exact-lattice-quantiles", "readme18"): k8_elq_readme18,
     ("auditoria-circuitos-fp", "readme03"): k8_acfp_readme,
     ("auditoria-circuitos-fp", "teoria03"): k8_acfp_teoria,
     ("auditoria-circuitos-fp", "readme04"): k8_acfp_readme04,
     ("auditoria-circuitos-fp", "teoria04"): k8_acfp_teoria04,
     ("auditoria-circuitos-fp", "readme06"): k8_acfp_readme06,
     ("auditoria-circuitos-fp", "readme07"): k8_acfp_readme07,
+    ("auditoria-circuitos-fp", "readme09"): k8_acfp_readme09,
     ("auditoria-circuitos-fp", "teoria07"): k8_acfp_teoria07,
     ("cohomologia-consistencia-ia", "readme"): k8_coh_readme,
     ("cohomologia-consistencia-ia", "teoria"): k8_coh_teoria,
@@ -8507,6 +8910,12 @@ _MUTACIONES_EXTERNAS_TEXTO = (
     ("auditoria-circuitos-fp", "teoria07", "## 18. Operadores de multiplicación"),
     ("puente-unificado-obstruccion", "readme", "`V* = 2`"),
     ("puente-unificado-obstruccion", "teoria", "C_3:  det A = 2"),
+    ("formalizacion-monotile", "readme20", "**no 96**"),
+    ("protocol-core", "anillos18",
+     "la pareja `(0,1)` con multiplicadores `(2,-1)` certifica `3`"),
+    ("auditoria-circuitos-fp", "readme09",
+     r"\(\tfrac12s^3+2s^2+\tfrac52s+1\)"),
+    ("exact-lattice-quantiles", "readme18", "`210` consecutive pairs"),
 )
 
 

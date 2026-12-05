@@ -1,6 +1,6 @@
 # Dictamen B2B · Cliente único
 
-**Fecha de emisión:** 2026-12-04
+**Fecha de emisión:** 2026-12-03
 
 **Veredicto: `NO_APTO`** (rc 1).
 
@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 1 | 5 | 0 | `ee376e85a0b0e619` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `0c75c1369b94b25c` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `e22a8664ca08d1c6` |
+| `D` | deriva declarativa | sí | 1 | 5 | 0 | `c735205bcda61630` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `622bdfaf052e9682` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `741be37e3114d511` |
 
 - materia medida: 17
 - identidad entre aristas: cierra
@@ -348,6 +348,23 @@ exacta del núcleo, que puede ocurrir antes del primer muro.
 - trayectoria: `t=0/1` → `ε*=0/1` · `D⁺=-10/3` · `t=6/5` → `ε*=-4/1` · `D⁺=-5/2`
 - primer muro: `t = 6/5` · `D⁻ = -10/3` · `D⁺ = -5/2` · `D⁺−D⁻ = 5/6` · salto del margen `-5/6`
 - umbral del núcleo: `t_núcleo = 0/1` · cámaras hasta el núcleo: 1 · ε* en el umbral: 0/1 · lado previo positivo: sí
+
+
+### Reparación mínima del núcleo (Bondareva–Shapley)
+
+El primal encarece coaliciones propias con `δc(S) ≥ 0` y
+`δc(N) = 0` para que `ε*(c+δc) ≤ 0`; el dual reparte peso `θ`
+sobre las colecciones balanceadas minimales propias con exceso
+positivo. La dualidad fuerte es exacta y la holgura
+complementaria KKT cierra en las dos direcciones.
+
+- método: `reparacion-minima-nucleo-v1` · pesos `w_S=|S|` · colecciones activas: 0
+- `ε*` original: `0/1` · necesita reparación: no · `ε*` reparado: `0/1`
+- coste mínimo: `0/1` · valor dual: `0/1` · identidad: cierra
+- soporte (0): ∅
+- dual activo (0): ∅
+- KKT primal: sí · KKT dual: sí
+- rayo por clase: `t_núcleo = 0/1` · `W_clase = 160/1` · coste del rayo `0/1` · ahorro `0/1` (no negativo)
 
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;

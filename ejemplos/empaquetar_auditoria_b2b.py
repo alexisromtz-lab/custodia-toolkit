@@ -894,6 +894,65 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             "",
         ]
 
+    rp = ak.get("reparacion_nucleo") or {}
+    if rp:
+        cr = rp.get("comparacion_rayo_clase") or {}
+
+        def _txt2(x):
+            return x.get("texto") if isinstance(x, dict) else "—"
+
+        soporte = rp.get("soporte_reparacion") or []
+        deltas = []
+        for d in rp.get("delta") or []:
+            if d.get("valor", {}).get("num", 0) > 0:
+                deltas.append("`%s = %s`" % (
+                    "+".join(d.get("coalicion") or []),
+                    _txt2(d.get("valor"))))
+        thetas = []
+        for d in rp.get("dual_activo") or []:
+            sop = " + ".join("+".join(p.get("coalicion") or [])
+                             for p in (d.get("pesos") or []))
+            thetas.append("`θ = %s` sobre %s" % (
+                _txt2(d.get("theta")), sop))
+        lineas += [
+            "",
+            "### Reparación mínima del núcleo (Bondareva–Shapley)",
+            "",
+            "El primal encarece coaliciones propias con `δc(S) ≥ 0` y",
+            "`δc(N) = 0` para que `ε*(c+δc) ≤ 0`; el dual reparte peso `θ`",
+            "sobre las colecciones balanceadas minimales propias con exceso",
+            "positivo. La dualidad fuerte es exacta y la holgura",
+            "complementaria KKT cierra en las dos direcciones.",
+            "",
+            f"- método: `{rp.get('metodo')}` · pesos "
+            f"`{rp.get('regla_pesos')}` · colecciones activas: "
+            f"{rp.get('colecciones_activas')}",
+            f"- `ε*` original: `{_txt2(rp.get('epsilon_original'))}` · "
+            f"necesita reparación: "
+            f"{'sí' if rp.get('necesita_reparacion') else 'no'} · "
+            f"`ε*` reparado: `{_txt2(rp.get('epsilon_reparado'))}`",
+            f"- coste mínimo: `{_txt2(rp.get('coste_minimo_l1'))}` · "
+            f"valor dual: `{_txt2(rp.get('valor_dual'))}` · "
+            f"identidad: {'cierra' if rp.get('identidad_cierra') else 'NO'}",
+            f"- soporte ({len(soporte)}): {' · '.join(deltas) or '∅'}",
+            f"- dual activo ({rp.get('numero_dual_activo')}): "
+            f"{' · '.join(thetas) or '∅'}",
+            f"- KKT primal: "
+            f"{'sí' if rp.get('kkt_primal') else 'no'} · KKT dual: "
+            f"{'sí' if rp.get('kkt_dual') else 'no'}",
+        ]
+        if cr.get("aplica"):
+            lineas.append(
+                f"- rayo por clase: `t_núcleo = "
+                f"{_txt2(cr.get('t_nucleo'))}` · "
+                f"`W_clase = {_txt2(cr.get('W_clase'))}` · "
+                f"coste del rayo `{_txt2(cr.get('coste_rayo'))}` · "
+                f"ahorro `{_txt2(cr.get('ahorro_vs_clase'))}` "
+                f"({'no negativo' if cr.get('ahorro_no_negativo') else 'NEGATIVO'})")
+        else:
+            lineas.append("- rayo por clase: no aplica (sin umbral finito)")
+        lineas.append("")
+
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -1949,6 +2008,63 @@ def _self_test() -> int:
         casos.append(("cliente_k_trans_umbral",
                       _resellar(doc_tu, raiz / "cliente-k-trans-umbral") == 3,
                       "umbral del nucleo incoherente -> rc 3"))
+        # --- H33_2 · reparacion minima del nucleo: un canario por el delta,
+        # por el precio dual y por el ahorro frente al rayo por clase.
+        doc_rd = _copy.deepcopy(res_k["rec"])
+        fila = doc_rd["acoplamiento_k"]["reparacion_nucleo"]["delta"][0][
+            "valor"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_reparacion_delta",
+                      _resellar(doc_rd, raiz / "cliente-k-rep-delta") == 3,
+                      "delta de reparacion incoherente -> rc 3"))
+        doc_rp = _copy.deepcopy(res_k["rec"])
+        fila = doc_rp["acoplamiento_k"]["reparacion_nucleo"]["valor_dual"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_reparacion_dual",
+                      _resellar(doc_rp, raiz / "cliente-k-rep-dual") == 3,
+                      "valor dual incoherente -> rc 3"))
+        doc_rh = _copy.deepcopy(res_k["rec"])
+        fila = doc_rh["acoplamiento_k"]["reparacion_nucleo"][
+            "comparacion_rayo_clase"]["ahorro_vs_clase"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_reparacion_ahorro",
+                      _resellar(doc_rh, raiz / "cliente-k-rep-ahorro") == 3,
+                      "ahorro vs rayo incoherente -> rc 3"))
+        # --- H33_2 · el verificador autonomo acepta el certificado positivo
+        # de un juego que si necesita reparacion (k=2, eps*=1/2) y refuta un
+        # delta manipulado. Se carga la plantilla entregada por ruta.
+        import importlib.util
+        from fractions import Fraction as _Fr
+        ruta_v = Path(__file__).with_name(
+            "plantilla_verificar_recibo_cliente.py")
+        spec_v = importlib.util.spec_from_file_location("_vk_rep", ruta_v)
+        vk = importlib.util.module_from_spec(spec_v)
+        spec_v.loader.exec_module(vk)
+        juego_rep = {("a",): 1, ("b",): 1, ("a", "b"): 3}
+
+        def g_rep(s, _j=juego_rep):
+            return _Fr(_j[s])
+
+        tr_rep = unificado.transicion_camara(juego_rep, ("a", "b"))
+        bl_rep = unificado.reparacion_minima_nucleo(
+            juego_rep, ("a", "b"), transicion=tr_rep)
+        err_rep: list[str] = []
+        vk._nk_reparacion(g_rep, ("a", "b"), bl_rep, tr_rep, err_rep)
+        casos.append(("cliente_k_reparacion_positiva", not err_rep,
+                      f"coste={bl_rep['coste_minimo_l1']['texto']} "
+                      f"soporte={bl_rep['soporte_reparacion']} "
+                      f"errores={len(err_rep)}"))
+        bl_mal = _copy.deepcopy(bl_rep)
+        fila = bl_mal["delta"][0]["valor"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        err_mal: list[str] = []
+        vk._nk_reparacion(g_rep, ("a", "b"), bl_mal, tr_rep, err_mal)
+        casos.append(("cliente_k_reparacion_refuta", bool(err_mal),
+                      f"errores={len(err_mal)}"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

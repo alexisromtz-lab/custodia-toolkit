@@ -1549,6 +1549,271 @@ def transicion_camara(deltas: dict[tuple[str, ...], int],
     }
 
 
+CRITERIO_REPARACION = (
+    "reparacion minima del juego de deficit por dualidad de "
+    "Bondareva-Shapley: se busca dc(S)>=0 en toda coalicion propia con "
+    "dc(N)=0 que minimice sum_S w_S dc(S) sujeto a "
+    "sum_S lam_S dc(S) >= mu c(N) - sum_S lam_S c(S) para toda coleccion "
+    "balanceada minimal propia lam (eps*(c+dc)<=0). El dual es "
+    "max sum_lam theta_lam [mu c(N)-sum_S lam_S c(S)] con theta_lam>=0 y "
+    "sum_lam theta_lam lam_S <= w_S; en el optimo la dualidad fuerte es "
+    "exacta (coste primal = valor dual) y la holgura complementaria KKT "
+    "cierra en las dos direcciones. Con w_S=|S| se compara el coste minimo "
+    "con el rayo por clase: coste_rayo = W_clase*t_nucleo y el ahorro "
+    "W_clase*t_nucleo - coste_minimo es no negativo por minimalidad. Todo "
+    "es Fraction: no hay float ni red."
+)
+
+
+def _simplex_max(A: list[list], b: list, c: list):
+    """Maximo exacto de `c·x` sujeto a `A x <= b`, `x >= 0`, con `b >= 0`.
+
+    Símplex primal con la regla de Bland (entra el menor índice con coste
+    reducido positivo, sale el menor índice básico entre los empates de razón
+    mínima), que garantiza terminación sin ciclar. Como `b >= 0`, la base de
+    holguras es factible y no hace falta fase I. Devuelve
+    `(optimo, x, base)` o `None` si el problema es no acotado.
+    """
+    p = len(A)
+    q = len(c)
+    if p == 0:
+        return (Fraction(0), [], ()) if all(v <= 0 for v in c) else None
+    columnas = q + p
+    tabla = []
+    for i in range(p):
+        fila = [Fraction(A[i][j]) for j in range(q)]
+        fila += [Fraction(1 if j == i else 0) for j in range(p)]
+        fila += [Fraction(b[i])]
+        tabla.append(fila)
+    base = [q + i for i in range(p)]
+    coste = [Fraction(v) for v in c] + [Fraction(0)] * p
+    for _paso in range(100000):
+        entra = None
+        for j in range(columnas):
+            reducido = coste[j]
+            for i in range(p):
+                if coste[base[i]] != 0:
+                    reducido -= coste[base[i]] * tabla[i][j]
+            if reducido > 0:
+                entra = j
+                break
+        if entra is None:
+            x = [Fraction(0)] * columnas
+            for i in range(p):
+                x[base[i]] = tabla[i][-1]
+            optimo = sum((coste[base[i]] * tabla[i][-1]
+                          for i in range(p)), Fraction(0))
+            return optimo, x[:q], tuple(base)
+        sale = None
+        mejor = None
+        for i in range(p):
+            pivote = tabla[i][entra]
+            if pivote > 0:
+                razon = tabla[i][-1] / pivote
+                if (mejor is None or razon < mejor
+                        or (razon == mejor and base[i] < base[sale])):
+                    mejor, sale = razon, i
+        if sale is None:
+            return None
+        pivote = tabla[sale][entra]
+        tabla[sale] = [v / pivote for v in tabla[sale]]
+        for i in range(p):
+            if i != sale and tabla[i][entra] != 0:
+                factor = tabla[i][entra]
+                tabla[i] = [x - factor * y
+                            for x, y in zip(tabla[i], tabla[sale])]
+        base[sale] = entra
+    raise ValueError("simplex: limite de iteraciones")
+
+
+def _precios_duales(A: list[list], b: list, c: list, base: tuple) -> list:
+    """Precios `y = c_B^T B^{-1}` de la base optima, en `Fraction`.
+
+    `B` son las columnas de `[A | I]` indexadas por `base`; se resuelve
+    `B^T y = c_B`, que evita invertir y da el certificado dual del problema
+    `min b·y` sujeto a `A^T y >= c`, `y >= 0`.
+    """
+    p = len(A)
+    q = len(c)
+    B = []
+    for i in range(p):
+        fila = []
+        for j in base:
+            if j < q:
+                fila.append(Fraction(A[i][j]))
+            else:
+                fila.append(Fraction(1 if j - q == i else 0))
+        B.append(fila)
+    cB = [Fraction(c[j]) if j < q else Fraction(0) for j in base]
+    BT = [[B[j][i] for j in range(p)] for i in range(p)]
+    y = _sistema_unico(BT, cB)
+    if y is None:
+        raise ValueError("reparacion: base optima singular")
+    return y
+
+
+def reparacion_minima_nucleo(deltas: dict[tuple[str, ...], int],
+                             clases: tuple[str, ...] = CLASES_K,
+                             pesos: dict | None = None,
+                             transicion: dict | None = None) -> dict:
+    """Reparación de coste mínimo del núcleo por dualidad exacta.
+
+    Añade `dc(S) >= 0` a las coaliciones propias (`dc(N)=0`) para que el
+    juego reparado tenga `eps* <= 0`. El primal minimiza `sum_S w_S dc(S)`
+    con las restricciones de Bondareva-Shapley; el dual reparte peso `theta`
+    sobre las colecciones balanceadas minimales con exceso positivo. Se
+    resuelven ambos con símplex racional y se publica el certificado KKT
+    completo, además de la comparación con el rayo por clase.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("reparacion requiere entre dos y cinco clases")
+    g = _g(deltas)
+    eps = epsilon_least_core(deltas, clases)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    if pesos is None:
+        pesos = {s: Fraction(len(s)) for s in propias}
+        regla = "w_S=|S|"
+    else:
+        if set(pesos) != set(propias):
+            raise ValueError("reparacion: pesos incompletos")
+        pesos = {s: Fraction(pesos[s]) for s in propias}
+        if any(w <= 0 for w in pesos.values()):
+            raise ValueError("reparacion: pesos no positivos")
+        regla = "w_S=declarado"
+    colecciones = [b for b in _colecciones_minimas(clases)
+                   if frozenset(s for s, _ in b) != frozenset({clases})]
+    excesos = [(b, _objetivo_dual(b, g, clases)) for b in colecciones]
+    activas = [(b, e) for b, e in excesos if e > 0]
+    if not activas:
+        delta = {s: Fraction(0) for s in propias}
+        theta = []
+        coste = Fraction(0)
+        valor_dual = Fraction(0)
+        primal_factible = True
+        dual_factible = True
+        kkt_primal = True
+        kkt_dual = True
+    else:
+        A = [[next((w for s, w in b if s == coal), Fraction(0))
+              for b, _e in activas] for coal in propias]
+        bvec = [pesos[coal] for coal in propias]
+        cvec = [e for _b, e in activas]
+        resuelto = _simplex_max(A, bvec, cvec)
+        if resuelto is None:
+            raise ValueError("reparacion: primal dual no acotado")
+        valor_dual, theta, base = resuelto
+        delta = dict(zip(propias, _precios_duales(A, bvec, cvec, base)))
+        coste = sum((pesos[s] * delta[s] for s in propias), Fraction(0))
+        primal_factible = True
+        for b, e in excesos:
+            lhs = sum((w * delta[s] for s, w in b), Fraction(0))
+            if lhs < e:
+                primal_factible = False
+                break
+        dual_factible = all(
+            sum((theta[j] * next((w for s, w in b if s == coal),
+                                 Fraction(0))
+                 for j, (b, _e) in enumerate(activas)), Fraction(0))
+            <= pesos[coal]
+            for coal in propias)
+        kkt_primal = all(
+            sum((w * delta[s] for s, w in b), Fraction(0)) == e
+            for j, (b, e) in enumerate(activas) if theta[j] > 0)
+        kkt_dual = all(
+            sum((theta[j] * next((w for s, w in b if s == coal),
+                                 Fraction(0))
+                 for j, (b, _e) in enumerate(activas)), Fraction(0))
+            == pesos[coal]
+            for coal in propias if delta[coal] > 0)
+        if not (primal_factible and dual_factible
+                and coste == valor_dual):
+            raise ValueError("reparacion: certificado primal-dual incoherente")
+    reparado = {s: Fraction(g(s)) + delta[s] for s in propias}
+    reparado[clases] = Fraction(g(clases))
+    eps_rep = epsilon_least_core(reparado, clases)
+    soporte = [s for s in propias if delta[s] > 0]
+    dual_activo = [
+        {
+            "pesos": [{"coalicion": list(s), "peso": _racional(w)}
+                      for s, w in b],
+            "theta": _racional(theta[j]),
+            "exceso": _racional(e),
+            "aporte": _racional(theta[j] * e),
+        }
+        for j, (b, e) in enumerate(activas) if theta[j] > 0]
+    if transicion is None:
+        transicion = transicion_camara(deltas, clases, eps=eps)
+    umbral = transicion["umbral_nucleo"]
+    direccion = _direccion_por_clase(clases)
+    if umbral["finito"]:
+        t_nucleo = Fraction(umbral["valor"]["num"],
+                            umbral["valor"]["den"])
+        W_clase = sum((pesos[s] * direccion[s] for s in propias),
+                      Fraction(0))
+        coste_rayo = W_clase * t_nucleo
+        ahorro = coste_rayo - coste
+        comparacion = {
+            "aplica": True,
+            "t_nucleo": _racional(t_nucleo),
+            "pesos_clase": {c: str(i + 1) for i, c in enumerate(clases)},
+            "W_clase": _racional(W_clase),
+            "coste_rayo": _racional(coste_rayo),
+            "ahorro_vs_clase": _racional(ahorro),
+            "ahorro_no_negativo": ahorro >= 0,
+        }
+    else:
+        comparacion = {
+            "aplica": False,
+            "t_nucleo": None,
+            "pesos_clase": {c: str(i + 1) for i, c in enumerate(clases)},
+            "W_clase": None,
+            "coste_rayo": None,
+            "ahorro_vs_clase": None,
+            "ahorro_no_negativo": True,
+        }
+    verificado = (primal_factible and dual_factible
+                  and coste == valor_dual
+                  and kkt_primal and kkt_dual
+                  and eps_rep <= 0
+                  and (eps <= 0 or eps_rep == 0)
+                  and comparacion["ahorro_no_negativo"])
+    return {
+        "metodo": "reparacion-minima-nucleo-v1",
+        "criterio": CRITERIO_REPARACION,
+        "clases": list(clases),
+        "regla_pesos": regla,
+        "pesos": [{"coalicion": list(s), "peso": _racional(pesos[s])}
+                  for s in propias],
+        "epsilon_original": _racional(eps),
+        "nucleo_original": eps <= 0,
+        "necesita_reparacion": eps > 0,
+        "colecciones_activas": len(activas),
+        "delta": [{"coalicion": list(s), "valor": _racional(delta[s])}
+                  for s in propias],
+        "delta_n": _racional(Fraction(0)),
+        "delta_total": _racional(sum(delta.values(), Fraction(0))),
+        "soporte_reparacion": [list(s) for s in soporte],
+        "numero_soporte": len(soporte),
+        "coste_minimo_l1": _racional(coste),
+        "dual_activo": dual_activo,
+        "numero_dual_activo": len(dual_activo),
+        "valor_dual": _racional(valor_dual),
+        "identidad_cierra": coste == valor_dual,
+        "primal_factible": primal_factible,
+        "dual_factible": dual_factible,
+        "kkt_primal": kkt_primal,
+        "kkt_dual": kkt_dual,
+        "kkt_cierra": kkt_primal and kkt_dual,
+        "epsilon_reparado": _racional(eps_rep),
+        "nucleo_restaurado": eps_rep <= 0,
+        "frontera_exacta": eps_rep == 0,
+        "comparacion_rayo_clase": comparacion,
+        "verificado": verificado,
+    }
+
+
 def sensibilidad_dual(deltas: dict[tuple[str, ...], int],
                       clases: tuple[str, ...] = CLASES_K) -> dict:
     """Politopo dual `Lambda*(c)`, derivada de Danskin y camara parametrica.
@@ -2782,6 +3047,10 @@ def acoplamiento_k(raiz: Path, union: dict,
         # umbral exacto de restauracion del nucleo bajo la direccion por clase.
         bloque["transicion_camara"] = transicion_camara(deltas, clases,
                                                        eps=eps25)
+        # H33_1 · reparacion minima del nucleo por dualidad de
+        # Bondareva-Shapley, con certificado KKT y ahorro frente al rayo.
+        bloque["reparacion_nucleo"] = reparacion_minima_nucleo(
+            deltas, clases, transicion=bloque["transicion_camara"])
         # H26_1 · la geometría afín y Weber viajan con el recibo.
         bloque["metricas_nucleo"] = _bloque_metricas(
             eps25, verts25, clases, x_nu, delta_union, deltas)
@@ -3724,6 +3993,16 @@ def _self_test() -> int:
         fin32 = 0
         fin_pos32 = 0
         tmax32 = None
+        # H33_1 · reparacion minima del nucleo y ahorro frente al rayo.
+        fallos33 = []
+        costes33 = set()
+        coste_max33 = Fraction(0)
+        sop_max33 = 0
+        theta_max33 = 0
+        act_max33 = 0
+        rep_pos33 = 0
+        ahorro_pos33 = 0
+        ahorro_max33 = Fraction(0)
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -4094,6 +4373,59 @@ def _self_test() -> int:
                                      cam32["epsilon"]["den"])
                     if not (d_f32 >= 0 and v_f32 > 0):
                         fallos32.append((familia, "infinito"))
+                # H33_1 · reparacion minima: certificado primal-dual exacto,
+                # KKT bidireccional, nucleo restaurado y ahorro no negativo
+                # frente al rayo por clase. Se reconstruye el juego reparado
+                # desde el delta publicado y se vuelve a medir eps*.
+                r33 = reparacion_minima_nucleo(juego, clases24,
+                                               transicion=t32)
+                if not (r33["verificado"] and r33["identidad_cierra"]
+                        and r33["primal_factible"] and r33["dual_factible"]
+                        and r33["kkt_cierra"]
+                        and r33["nucleo_restaurado"]):
+                    fallos33.append((familia, "certificado"))
+                coste33 = _de_racional(r33["coste_minimo_l1"])
+                if r33["epsilon_original"]["num"] > 0:
+                    rep_pos33 += 1
+                    if not (r33["frontera_exacta"] and coste33 > 0):
+                        fallos33.append((familia, "frontera"))
+                elif coste33 != 0:
+                    fallos33.append((familia, "coste_trivial"))
+                costes33.add(r33["coste_minimo_l1"]["texto"])
+                coste_max33 = max(coste_max33, coste33)
+                sop_max33 = max(sop_max33, r33["numero_soporte"])
+                theta_max33 = max(theta_max33, r33["numero_dual_activo"])
+                act_max33 = max(act_max33, r33["colecciones_activas"])
+                delta33 = {tuple(v["coalicion"]): _de_racional(v["valor"])
+                           for v in r33["delta"]}
+                rep33 = {s: Fraction(juego.get(s, 0)) + delta33[s]
+                         for s in delta33}
+                rep33[clases24] = Fraction(juego[clases24])
+                if epsilon_least_core(rep33, clases24) > 0:
+                    fallos33.append((familia, "reparado_positivo"))
+                cmp33 = r33["comparacion_rayo_clase"]
+                if cmp33["aplica"]:
+                    if not cmp33["ahorro_no_negativo"]:
+                        fallos33.append((familia, "ahorro_negativo"))
+                    ah33 = _de_racional(cmp33["ahorro_vs_clase"])
+                    if ah33 > 0:
+                        ahorro_pos33 += 1
+                    ahorro_max33 = max(ahorro_max33, ah33)
+                # Segundo certificado con w_S = 1 sobre el mismo juego.
+                pesos33 = {s: Fraction(1) for s in juego if s != clases24}
+                u33 = reparacion_minima_nucleo(juego, clases24,
+                                               pesos=pesos33,
+                                               transicion=t32)
+                if not (u33["verificado"] and u33["kkt_cierra"]
+                        and u33["nucleo_restaurado"]):
+                    fallos33.append((familia, "unidad"))
+                deltas33 = {tuple(v["coalicion"]): _de_racional(v["valor"])
+                            for v in u33["delta"]}
+                repu33 = {s: Fraction(juego.get(s, 0)) + deltas33[s]
+                          for s in deltas33}
+                repu33[clases24] = Fraction(juego[clases24])
+                if epsilon_least_core(repu33, clases24) > 0:
+                    fallos33.append((familia, "unidad_reparado"))
         casos.append(("nucleolo_barrido", not fallos24,
                       f"juegos=120 fallos={len(fallos24)} "
                       f"rondas_max={rondas24}", None))
@@ -4407,6 +4739,36 @@ def _self_test() -> int:
                       f"eps_prev={u32k2['epsilon_previo']['texto']} "
                       f"t*=infinito", None))
 
+        # H33_1 · reparacion minima de dos clases: c(a)=c(b)=1, c(ab)=3.
+        # eps*=1/2; el LP compra delta(a)=1 con coste 1, deja eps*=0 y el
+        # dual activo theta=2 con KKT en las dos direcciones. El rayo por
+        # clase cuesta W_clase*t_nucleo = 3*(1/3) = 1: aqui el ahorro es 0.
+        r33k2 = reparacion_minima_nucleo(par_proy, ("a", "b"),
+                                         transicion=t32k2)
+        _c33k2 = r33k2["comparacion_rayo_clase"]
+        ok_r33k2 = (
+            r33k2["epsilon_original"]["texto"] == "1/2"
+            and r33k2["necesita_reparacion"]
+            and r33k2["coste_minimo_l1"]["texto"] == "1/1"
+            and r33k2["valor_dual"]["texto"] == "1/1"
+            and r33k2["identidad_cierra"]
+            and r33k2["primal_factible"] and r33k2["dual_factible"]
+            and r33k2["kkt_primal"] and r33k2["kkt_dual"]
+            and r33k2["soporte_reparacion"] == [["a"]]
+            and r33k2["epsilon_reparado"]["texto"] == "0/1"
+            and r33k2["nucleo_restaurado"] and r33k2["frontera_exacta"]
+            and r33k2["numero_dual_activo"] == 1
+            and r33k2["dual_activo"][0]["theta"]["texto"] == "2/1"
+            and _c33k2["W_clase"]["texto"] == "3/1"
+            and _c33k2["coste_rayo"]["texto"] == "1/1"
+            and _c33k2["ahorro_vs_clase"]["texto"] == "0/1"
+            and r33k2["verificado"])
+        casos.append(("reparacion_k2", ok_r33k2,
+                      f"coste={r33k2['coste_minimo_l1']['texto']} "
+                      f"soporte={r33k2['soporte_reparacion']} "
+                      f"theta={r33k2['dual_activo'][0]['theta']['texto']} "
+                      f"ahorro={_c33k2['ahorro_vs_clase']['texto']}", None))
+
         # H32_1 · canario real de `agent-browser`: dos camaras, muro en 3/5
         # con salto D+ - D- = 5/6 y margen -5/6. eps* ya es 0 en t=0, de
         # modo que el nucleo esta restaurado desde el principio.
@@ -4484,6 +4846,14 @@ def _self_test() -> int:
                       f"muros={muros32} muros_pos={muros_pos32} "
                       f"t_nucleo_finitos={fin32} t_nucleo_pos={fin_pos32} "
                       f"t_nucleo_max={tmax32}", None))
+
+        casos.append(("reparacion_barrido", not fallos33,
+                      f"juegos=120 fallos={len(fallos33)} "
+                      f"eps>0={rep_pos33} costes={len(costes33)} "
+                      f"coste_max={coste_max33} sop_max={sop_max33} "
+                      f"theta_max={theta_max33} act_max={act_max33} "
+                      f"ahorro_pos={ahorro_pos33} "
+                      f"ahorro_max={ahorro_max33}", None))
 
         # H25_1 · barrido simetrico: c(S) solo depende de |S|. Cuando τ esta
         # definido y el nucleo no es vacio (ε* <= 0), τ debe coincidir con ν.
@@ -4625,6 +4995,26 @@ def _self_test() -> int:
                       f"col={db_k.get('numero_colecciones')} "
                       f"tensas={db_k.get('numero_tensas')} "
                       f"dim={db_k.get('dimension_verificada')}", None))
+        rk = kk.get("reparacion_nucleo") or {}
+        ok_r_k = (rk.get("metodo") == "reparacion-minima-nucleo-v1"
+                  and rk.get("regla_pesos") == "w_S=|S|"
+                  and rk.get("verificado") is True
+                  and rk.get("identidad_cierra") is True
+                  and rk.get("primal_factible") is True
+                  and rk.get("dual_factible") is True
+                  and rk.get("kkt_cierra") is True
+                  and rk.get("nucleo_restaurado") is True
+                  and (rk.get("epsilon_reparado") or {}).get("num", 1) <= 0
+                  and len(rk.get("delta") or []) == 14
+                  and len(rk.get("pesos") or []) == 14
+                  and rk.get("delta_n", {}).get("texto") == "0/1")
+        casos.append(("reparacion_k4", ok_r_k,
+                      f"eps={rk.get('epsilon_original', {}).get('texto')} "
+                      f"coste={rk.get('coste_minimo_l1', {}).get('texto')} "
+                      f"soporte={rk.get('numero_soporte')} "
+                      f"theta={rk.get('numero_dual_activo')} "
+                      f"ahorro={rk.get('comparacion_rayo_clase', {}).get('ahorro_vs_clase', {}).get('texto')}",
+                      None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
