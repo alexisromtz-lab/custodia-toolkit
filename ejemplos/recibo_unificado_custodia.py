@@ -1814,6 +1814,493 @@ def reparacion_minima_nucleo(deltas: dict[tuple[str, ...], int],
     }
 
 
+CRITERIO_REPARACION_L2 = (
+    "reparacion canonica de energia minima sobre la cara optima de la "
+    "reparacion: F*={dc>=0: A^T dc>=e, sum_S w_S dc(S)=coste*} con "
+    "E2(dc)=sum_S w_S dc(S)^2 estrictamente convexa, luego el minimizador "
+    "dc+ es unico. Certificado KKT cuadratico: 2 w_S dc+(S) = alpha w_S + "
+    "sum_lam theta_lam lam_S + nu_S, theta_lam>=0, nu_S>=0, con holgura "
+    "complementaria theta_lam (A^T dc+ - e)_lam = 0 y nu_S dc+(S)=0; alpha "
+    "libre. La cara tiene dimension n - rango{1_i: dc_i=0 en todo F*} union "
+    "{A_{.,lam}: A^T dc = e_lam en todo F*} union {w}, n=2^k-2, y se "
+    "contrasta por dos vias exactas (espacio primal y espacio dual). "
+    "unica_en_l1 = (dim=0) y la reduccion E2(dc*)-E2(dc+) es >=0, estricta "
+    "si y solo si dc+ != dc*. Todo es Fraction: no hay float ni red."
+)
+
+
+def _datos_reparacion_l2(deltas: dict[tuple[str, ...], int],
+                         clases: tuple[str, ...],
+                         pesos: dict | None) -> tuple:
+    """Datos del LP de reparacion: coaliciones, colecciones activas y matriz."""
+    clases = tuple(sorted(clases))
+    g = _g(deltas)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    if pesos is None:
+        pesos = {s: Fraction(len(s)) for s in propias}
+        regla = "w_S=|S|"
+    else:
+        if set(pesos) != set(propias):
+            raise ValueError("reparacion L2: pesos incompletos")
+        pesos = {s: Fraction(pesos[s]) for s in propias}
+        if any(w <= 0 for w in pesos.values()):
+            raise ValueError("reparacion L2: pesos no positivos")
+        regla = "w_S=declarado"
+    colecciones = [b for b in _colecciones_minimas(clases)
+                   if frozenset(s for s, _ in b) != frozenset({clases})]
+    excesos = [(b, _objetivo_dual(b, g, clases)) for b in colecciones]
+    activas = [(b, e) for b, e in excesos if e > 0]
+    A = [[next((w for s, w in b if s == coal), Fraction(0))
+          for b, _e in activas] for coal in propias]
+    bvec = [pesos[coal] for coal in propias]
+    cvec = [e for _b, e in activas]
+    return g, propias, pesos, regla, excesos, activas, A, bvec, cvec
+
+
+def _lp_reparacion_primal(A: list, bvec: list, cvec: list,
+                          delta0: list, objetivo: list) -> list:
+    """Maximiza `objetivo.(delta-delta0)` sobre `F*` en el espacio primal.
+
+    Se traslada la base factible `delta0` (`eta=delta-delta0=u-v`, `u,v>=0`)
+    para que todos los terminos independientes sean no negativos; el simplex
+    exige `b>=0`.
+    """
+    n = len(bvec)
+    m = len(cvec)
+    filas = []
+    rhs = []
+    for i in range(n):
+        fila = [Fraction(0)] * (2 * n)
+        fila[i] = -1
+        fila[n + i] = 1
+        filas.append(fila)
+        rhs.append(Fraction(delta0[i]))
+    holguras = [sum((A[i][j] * delta0[i] for i in range(n)),
+                    Fraction(0)) - cvec[j] for j in range(m)]
+    for j in range(m):
+        fila = [Fraction(0)] * (2 * n)
+        for i in range(n):
+            fila[i] -= A[i][j]
+            fila[n + i] += A[i][j]
+        filas.append(fila)
+        rhs.append(holguras[j])
+    for signo in (1, -1):
+        fila = [Fraction(0)] * (2 * n)
+        for i in range(n):
+            fila[i] = signo * bvec[i]
+            fila[n + i] = -signo * bvec[i]
+        filas.append(fila)
+        rhs.append(Fraction(0))
+    resuelto = _simplex_max(filas, rhs, list(objetivo)
+                            + [-v for v in objetivo])
+    if resuelto is None:
+        raise ValueError("reparacion L2: LP primal no acotado")
+    x = resuelto[1]
+    return [delta0[i] + x[i] - x[n + i] for i in range(n)]
+
+
+def _dim_cara_optima_primal(A: list, bvec: list, cvec: list,
+                            delta0: list) -> tuple:
+    """`dim F*` por LPs en el espacio primal y rango de las igualdades implicitas.
+
+    `Z` son las coordenadas nulas en todo `F*`; `J` las colecciones cuya
+    restriccion es tensa en todo `F*`. La dimension es
+    `n - rango({e_i:i in Z} U {A_{.,j}:j in J} U {w})`.
+    """
+    n = len(bvec)
+    m = len(cvec)
+    pend = [i for i in range(n) if delta0[i] == 0]
+    while pend:
+        objetivo = [Fraction(0)] * n
+        for i in pend:
+            objetivo[i] = Fraction(1)
+        punto = _lp_reparacion_primal(A, bvec, cvec, delta0, objetivo)
+        nuevos = [i for i in pend if punto[i] > 0]
+        if not nuevos:
+            break
+        pend = [i for i in pend if i not in nuevos]
+    ceros = pend
+    holguras = [sum((A[i][j] * delta0[i] for i in range(n)),
+                    Fraction(0)) - cvec[j] for j in range(m)]
+    cand = [j for j in range(m) if holguras[j] == 0]
+    while cand:
+        objetivo = [Fraction(0)] * n
+        for j in cand:
+            for i in range(n):
+                objetivo[i] += A[i][j]
+        punto = _lp_reparacion_primal(A, bvec, cvec, delta0, objetivo)
+        nuevas = [sum((A[i][j] * punto[i] for i in range(n)),
+                      Fraction(0)) - cvec[j] for j in range(m)]
+        nuevos = [j for j in cand if nuevas[j] > 0]
+        if not nuevos:
+            break
+        cand = [j for j in cand if j not in nuevos]
+    tensas = cand
+    filas = []
+    for i in ceros:
+        fila = [Fraction(0)] * n
+        fila[i] = 1
+        filas.append(fila)
+    for j in tensas:
+        filas.append([Fraction(A[i][j]) for i in range(n)])
+    filas.append([Fraction(bvec[i]) for i in range(n)])
+    return n - _rango_entero(filas), ceros, tensas
+
+
+def _lp_reparacion_dual(A: list, bvec: list, cvec: list,
+                        theta0: list, objetivo: list) -> list:
+    """Maximiza `objetivo.(theta-theta0)` sobre el dual `{A theta<=w, theta>=0}`
+    con `sum_lam e_lam theta_lam = coste*` fijado (base `theta0` factible)."""
+    n = len(bvec)
+    m = len(cvec)
+    filas = []
+    rhs = []
+    for j in range(m):
+        fila = [Fraction(0)] * (2 * m)
+        fila[j] = -1
+        fila[m + j] = 1
+        filas.append(fila)
+        rhs.append(Fraction(theta0[j]))
+    cubierto = [sum((A[i][j] * theta0[j] for j in range(m)),
+                    Fraction(0)) for i in range(n)]
+    for i in range(n):
+        fila = [Fraction(0)] * (2 * m)
+        for j in range(m):
+            fila[j] += A[i][j]
+            fila[m + j] -= A[i][j]
+        filas.append(fila)
+        rhs.append(bvec[i] - cubierto[i])
+    for signo in (1, -1):
+        fila = [Fraction(0)] * (2 * m)
+        for j in range(m):
+            fila[j] = signo * cvec[j]
+            fila[m + j] = -signo * cvec[j]
+        filas.append(fila)
+        rhs.append(Fraction(0))
+    resuelto = _simplex_max(filas, rhs, list(objetivo)
+                            + [-v for v in objetivo])
+    if resuelto is None:
+        raise ValueError("reparacion L2: LP dual no acotado")
+    x = resuelto[1]
+    return [theta0[j] + x[j] - x[m + j] for j in range(m)]
+
+
+def _dim_cara_optima_dual(A: list, bvec: list, cvec: list,
+                          theta0: list) -> tuple:
+    """`dim F*` por LPs en el espacio dual, como contraste de la via primal."""
+    n = len(bvec)
+    m = len(cvec)
+    pend = [j for j in range(m) if theta0[j] == 0]
+    while pend:
+        objetivo = [Fraction(0)] * m
+        for j in pend:
+            objetivo[j] = Fraction(1)
+        punto = _lp_reparacion_dual(A, bvec, cvec, theta0, objetivo)
+        nuevos = [j for j in pend if punto[j] > 0]
+        if not nuevos:
+            break
+        pend = [j for j in pend if j not in nuevos]
+    tensas = [j for j in range(m) if j not in pend]
+    cubierto = [sum((A[i][j] * theta0[j] for j in range(m)),
+                    Fraction(0)) for i in range(n)]
+    cand = [i for i in range(n) if cubierto[i] == bvec[i]]
+    while cand:
+        objetivo = [Fraction(0)] * m
+        for i in cand:
+            for j in range(m):
+                objetivo[j] -= A[i][j]
+        punto = _lp_reparacion_dual(A, bvec, cvec, theta0, objetivo)
+        nuevo = [sum((A[i][j] * punto[j] for j in range(m)),
+                     Fraction(0)) for i in range(n)]
+        nuevos = [i for i in cand if nuevo[i] < bvec[i]]
+        if not nuevos:
+            break
+        cand = [i for i in cand if i not in nuevos]
+    ceros = [i for i in range(n) if i not in cand]
+    filas = []
+    for i in ceros:
+        fila = [Fraction(0)] * n
+        fila[i] = 1
+        filas.append(fila)
+    for j in tensas:
+        filas.append([Fraction(A[i][j]) for i in range(n)])
+    filas.append([Fraction(bvec[i]) for i in range(n)])
+    return n - _rango_entero(filas), ceros, tensas
+
+
+def _resolver_kkt(K: list, b: list) -> list | None:
+    """Gauss-Jordan exacto sin cache (las matrices KKT son irrepetibles)."""
+    n = len(K)
+    m = [list(K[i]) + [b[i]] for i in range(n)]
+    for col in range(n):
+        piv = None
+        for i in range(col, n):
+            if m[i][col] != 0:
+                piv = i
+                break
+        if piv is None:
+            return None
+        m[col], m[piv] = m[piv], m[col]
+        pv = m[col][col]
+        m[col] = [v / pv for v in m[col]]
+        for i in range(n):
+            if i != col and m[i][col] != 0:
+                f = m[i][col]
+                m[i] = [a - f * c for a, c in zip(m[i], m[col])]
+    return [m[i][n] for i in range(n)]
+
+
+def _qp_energia_l2(A: list, bvec: list, cvec: list,
+                   coste: Fraction, delta0: list) -> tuple:
+    """Conjunto activo exacto para `min sum_i w_i delta_i^2` sobre `F*`.
+
+    Sistema KKT racional por conjunto activo; arranca en el vertice `delta0`
+    y elimina la restriccion con multiplicador mas negativo. Devuelve el
+    minimizador, las restricciones activas y sus multiplicadores.
+    """
+    n = len(bvec)
+    m = len(cvec)
+
+    def valor(fila, punto):
+        return sum((fila[i] * punto[i] for i in range(n)), Fraction(0))
+
+    inecuaciones = []
+    for i in range(n):
+        fila = [Fraction(0)] * n
+        fila[i] = -1
+        inecuaciones.append((fila, Fraction(0), ("coord", i)))
+    for j in range(m):
+        fila = [Fraction(-A[i][j]) for i in range(n)]
+        inecuaciones.append((fila, Fraction(-cvec[j]), ("col", j)))
+    activa = [([Fraction(bvec[i]) for i in range(n)],
+               Fraction(coste), ("eq", 0))]
+    for fila, rhs, etiqueta in inecuaciones:
+        if valor(fila, delta0) == rhs:
+            if _rango_entero([w[0] for w in activa] + [fila]) > len(activa):
+                activa.append((list(fila), rhs, etiqueta))
+                if len(activa) >= n:
+                    break
+    delta = list(delta0)
+    for _ in range(20000):
+        k = len(activa)
+        K = [[Fraction(0)] * (n + k) for _ in range(n + k)]
+        for i in range(n):
+            K[i][i] = 2 * bvec[i]
+        for t in range(k):
+            for i in range(n):
+                K[i][n + t] = activa[t][0][i]
+                K[n + t][i] = activa[t][0][i]
+        sol = _resolver_kkt(K, [Fraction(0)] * n
+                            + [w[1] for w in activa])
+        if sol is None:
+            raise ValueError("reparacion L2: KKT singular")
+        nuevo = sol[:n]
+        lam = sol[n:]
+        if nuevo == delta:
+            negativos = [t for t in range(k)
+                         if activa[t][2][0] != "eq" and lam[t] < 0]
+            if not negativos:
+                return delta, activa, lam
+            activa.pop(min(negativos,
+                           key=lambda t: (lam[t], activa[t][2])))
+            continue
+        paso = [nuevo[i] - delta[i] for i in range(n)]
+        alfa = Fraction(1)
+        bloqueo = None
+        for fila, rhs, etiqueta in inecuaciones:
+            if any(etiqueta == w[2] for w in activa):
+                continue
+            avance = valor(fila, paso)
+            if avance > 0:
+                razon = (rhs - valor(fila, delta)) / avance
+                if (razon < alfa
+                        or (razon == alfa
+                            and (bloqueo is None
+                                 or (etiqueta[1], etiqueta[0])
+                                 < (bloqueo[2][1], bloqueo[2][0])))):
+                    alfa = razon
+                    bloqueo = (fila, rhs, etiqueta)
+        if bloqueo is not None:
+            delta = [delta[i] + alfa * paso[i] for i in range(n)]
+            activa.append((list(bloqueo[0]), bloqueo[1], bloqueo[2]))
+        else:
+            delta = nuevo
+    raise ValueError("reparacion L2: conjunto activo no termina")
+
+
+def _theta_l1_desde_bloque(activas: list, reparacion: dict) -> list:
+    """Reconstruye el dual optimo del LP de reparacion desde el bloque H33."""
+    m = len(activas)
+    indice = {frozenset(s for s, _ in b): j
+              for j, (b, _e) in enumerate(activas)}
+    theta = [Fraction(0)] * m
+    for fila in reparacion.get("dual_activo", []):
+        pesos = {tuple(p["coalicion"]): _de_racional(p["peso"])
+                 for p in fila["pesos"]}
+        clave = frozenset(pesos)
+        if clave not in indice:
+            raise ValueError("reparacion L2: dual fuera de colecciones activas")
+        theta[indice[clave]] = _de_racional(fila["theta"])
+    return theta
+
+
+def reparacion_canonica_l2(deltas: dict[tuple[str, ...], int],
+                           clases: tuple[str, ...] = CLASES_K,
+                           pesos: dict | None = None,
+                           reparacion: dict | None = None,
+                           contraste_dual: bool = True) -> dict:
+    """Reparacion canonica unica de energia minima sobre la cara optima.
+
+    Sobre `F*` (cara de soluciones optimas del LP de reparacion de H33)
+    minimiza la energia `E2(dc)=sum_S w_S dc(S)^2`, estrictamente convexa:
+    el minimizador `dc+` es unico aunque `F*` tenga dimension positiva. Se
+    publica el certificado KKT cuadratico exacto, la dimension de la cara
+    por rango de sus igualdades implicitas (contrastada en el espacio dual)
+    y la dimension del casco tenso del juego reparado.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("reparacion L2 requiere entre dos y cinco clases")
+    pesos_arg = pesos
+    g, propias, pesos, regla, excesos, activas, A, bvec, cvec = (
+        _datos_reparacion_l2(deltas, clases, pesos))
+    n = len(propias)
+    m = len(activas)
+    if reparacion is None:
+        reparacion = reparacion_minima_nucleo(deltas, clases,
+                                              pesos=pesos_arg)
+    if (reparacion.get("clases") != list(clases)
+            or reparacion.get("regla_pesos") != regla):
+        raise ValueError("reparacion L2: bloque de reparacion incoherente")
+    delta_l1 = {tuple(v["coalicion"]): _de_racional(v["valor"])
+                for v in reparacion["delta"]}
+    if set(delta_l1) != set(propias):
+        raise ValueError("reparacion L2: delta L1 incompleto")
+    delta0 = [delta_l1[s] for s in propias]
+    coste = sum((bvec[i] * delta0[i] for i in range(n)), Fraction(0))
+    if coste != _de_racional(reparacion["coste_minimo_l1"]):
+        raise ValueError("reparacion L2: coste L1 incoherente")
+    if m == 0:
+        dim = 0
+        ceros = list(range(n))
+        tensas = []
+        delta2 = [Fraction(0)] * n
+        theta = []
+        nu = [Fraction(0)] * n
+        alpha = Fraction(0)
+        dim_dual = 0
+    else:
+        dim, ceros, tensas = _dim_cara_optima_primal(A, bvec, cvec, delta0)
+        delta2, activa, lam = _qp_energia_l2(A, bvec, cvec, coste, delta0)
+        theta = [Fraction(0)] * m
+        nu = [Fraction(0)] * n
+        mu = Fraction(0)
+        for t, (_fila, _rhs, etiqueta) in enumerate(activa):
+            if etiqueta[0] == "eq":
+                mu = lam[t]
+            elif etiqueta[0] == "col":
+                theta[etiqueta[1]] = lam[t]
+            else:
+                nu[etiqueta[1]] = lam[t]
+        alpha = -mu
+        if contraste_dual:
+            theta_l1 = _theta_l1_desde_bloque(activas, reparacion)
+            dim_dual = _dim_cara_optima_dual(A, bvec, cvec, theta_l1)[0]
+        else:
+            dim_dual = None
+    energia_l1 = sum((bvec[i] * delta0[i] * delta0[i]
+                      for i in range(n)), Fraction(0))
+    energia_l2 = sum((bvec[i] * delta2[i] * delta2[i]
+                      for i in range(n)), Fraction(0))
+    reduccion = energia_l1 - energia_l2
+    residuos = []
+    for i in range(n):
+        izquierda = 2 * bvec[i] * delta2[i]
+        derecha = (alpha * bvec[i]
+                   + sum((theta[j] * A[i][j] for j in range(m)),
+                         Fraction(0))
+                   + nu[i])
+        residuos.append(izquierda - derecha)
+    kkt = (all(v == 0 for v in residuos)
+           and all(t >= 0 for t in theta)
+           and all(v >= 0 for v in nu))
+    holgura_col = [sum((A[i][j] * delta2[i] for i in range(n)),
+                       Fraction(0)) - cvec[j] for j in range(m)]
+    complementaria = (
+        all(theta[j] == 0 or holgura_col[j] == 0 for j in range(m))
+        and all(nu[i] == 0 or delta2[i] == 0 for i in range(n)))
+    factible = (
+        all(v >= 0 for v in delta2)
+        and all(v >= 0 for v in holgura_col)
+        and sum((bvec[i] * delta2[i] for i in range(n)),
+                Fraction(0)) == coste)
+    reparado = {s: Fraction(g(s)) + delta2[i]
+                for i, s in enumerate(propias)}
+    reparado[clases] = Fraction(g(clases))
+    eps_rep = epsilon_least_core(reparado, clases)
+    bond = dualidad_bondareva(reparado, clases)
+    soporte = [propias[i] for i in range(n) if delta2[i] > 0]
+    dual_activo = [
+        {
+            "pesos": [{"coalicion": list(s), "peso": _racional(w)}
+                      for s, w in b],
+            "theta": _racional(theta[j]),
+        }
+        for j, (b, _e) in enumerate(activas) if theta[j] > 0]
+    nu_activo = [
+        {"coalicion": list(propias[i]), "nu": _racional(nu[i])}
+        for i in range(n) if nu[i] > 0]
+    if dim_dual is not None and dim_dual != dim:
+        raise ValueError("reparacion L2: dimension primal y dual no coinciden")
+    if not (kkt and complementaria and factible):
+        raise ValueError("reparacion L2: certificado cuadratico no cierra")
+    if reduccion < 0:
+        raise ValueError("reparacion L2: la energia canonica crece")
+    if (reduccion > 0) != (delta2 != delta0):
+        raise ValueError("reparacion L2: reduccion y minimizador incoherentes")
+    verificado = (
+        kkt and complementaria and factible and eps_rep <= 0
+        and reduccion >= 0 and (dim_dual is None or dim_dual == dim)
+        and bond["dimension_cierra"])
+    return {
+        "metodo": "reparacion-canonica-l2-v1",
+        "criterio": CRITERIO_REPARACION_L2,
+        "clases": list(clases),
+        "regla_pesos": regla,
+        "dim_cara_optima": dim,
+        "unica_en_l1": dim == 0,
+        "coordenadas_nulas": [list(propias[i]) for i in ceros],
+        "colecciones_tensas": [
+            [{"coalicion": list(s), "peso": _racional(w)}
+             for s, w in activas[j][0]]
+            for j in tensas],
+        "dimension_contraste_dual": dim_dual,
+        "dimension_cierra": None if dim_dual is None else dim_dual == dim,
+        "delta_canonico": [{"coalicion": list(propias[i]),
+                            "valor": _racional(delta2[i])}
+                           for i in range(n)],
+        "soporte_canonico": [list(s) for s in soporte],
+        "numero_soporte_canonico": len(soporte),
+        "energia_l2_simplex": _racional(energia_l1),
+        "energia_l2_canonica": _racional(energia_l2),
+        "reduccion_energia_l2": _racional(reduccion),
+        "alpha": _racional(alpha),
+        "dual_cuadratico": dual_activo,
+        "numero_dual_activo": len(dual_activo),
+        "nu_activo": nu_activo,
+        "numero_nu_activo": len(nu_activo),
+        "epsilon_reparado_canonico": _racional(eps_rep),
+        "nucleo_restaurado_canonico": eps_rep <= 0,
+        "dim_nucleo_tras_reparacion": bond["dimension_verificada"],
+        "kkt_cuadratico": kkt,
+        "holgura_complementaria": complementaria,
+        "primal_factible": factible,
+        "reduccion_no_negativa": reduccion >= 0,
+        "verificado": verificado,
+    }
+
+
 def sensibilidad_dual(deltas: dict[tuple[str, ...], int],
                       clases: tuple[str, ...] = CLASES_K) -> dict:
     """Politopo dual `Lambda*(c)`, derivada de Danskin y camara parametrica.
@@ -3051,6 +3538,10 @@ def acoplamiento_k(raiz: Path, union: dict,
         # Bondareva-Shapley, con certificado KKT y ahorro frente al rayo.
         bloque["reparacion_nucleo"] = reparacion_minima_nucleo(
             deltas, clases, transicion=bloque["transicion_camara"])
+        # H34_1 · reparacion canonica unica de energia L2 minima sobre la
+        # cara optima, con certificado KKT cuadratico y dimension exacta.
+        bloque["reparacion_canonica_l2"] = reparacion_canonica_l2(
+            deltas, clases, reparacion=bloque["reparacion_nucleo"])
         # H26_1 · la geometría afín y Weber viajan con el recibo.
         bloque["metricas_nucleo"] = _bloque_metricas(
             eps25, verts25, clases, x_nu, delta_union, deltas)
@@ -4003,6 +4494,14 @@ def _self_test() -> int:
         rep_pos33 = 0
         ahorro_pos33 = 0
         ahorro_max33 = Fraction(0)
+        # H34_1 · reparacion canonica L2: dimension de la cara optima,
+        # unicidad en L1, reduccion de energia y certificado cuadratico.
+        fallos34 = []
+        dims34 = {}
+        red_pos34 = 0
+        unica34 = 0
+        dimnul34 = {}
+        contraste34 = 0
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -4426,6 +4925,36 @@ def _self_test() -> int:
                 repu33[clases24] = Fraction(juego[clases24])
                 if epsilon_least_core(repu33, clases24) > 0:
                     fallos33.append((familia, "unidad_reparado"))
+                # H34_1 · reparacion canonica L2 sobre la cara optima del LP
+                # de H33: dimension exacta contrastada por via dual, unicidad
+                # en L1, KKT cuadratico y reduccion de energia no negativa.
+                l34 = reparacion_canonica_l2(juego, clases24,
+                                             reparacion=r33)
+                if not (l34["verificado"] and l34["dimension_cierra"]
+                        and l34["reduccion_no_negativa"]
+                        and l34["nucleo_restaurado_canonico"]):
+                    fallos34.append((familia, "certificado"))
+                d34 = l34["dim_cara_optima"]
+                dims34[d34] = dims34.get(d34, 0) + 1
+                dn34 = l34["dim_nucleo_tras_reparacion"]
+                dimnul34[dn34] = dimnul34.get(dn34, 0) + 1
+                if d34 == 0:
+                    unica34 += 1
+                red34 = _de_racional(l34["reduccion_energia_l2"])
+                delta_c34 = {
+                    tuple(v["coalicion"]): _de_racional(v["valor"])
+                    for v in l34["delta_canonico"]}
+                if (red34 > 0) != (delta_c34 != delta33):
+                    fallos34.append((familia, "reduccion_incoherente"))
+                if red34 > 0:
+                    red_pos34 += 1
+                if d34 == 0 and delta_c34 != delta33:
+                    fallos34.append((familia, "unica_difiere"))
+                contraste34 += 1
+        casos.append(("reparacion_l2_barrido", not fallos34,
+                      f"juegos={contraste34} fallos={len(fallos34)} "
+                      f"dims={dims34} unica_l1={unica34} "
+                      f"red>0={red_pos34} dim_nucleo={dimnul34}", None))
         casos.append(("nucleolo_barrido", not fallos24,
                       f"juegos=120 fallos={len(fallos24)} "
                       f"rondas_max={rondas24}", None))
@@ -4768,6 +5297,86 @@ def _self_test() -> int:
                       f"soporte={r33k2['soporte_reparacion']} "
                       f"theta={r33k2['dual_activo'][0]['theta']['texto']} "
                       f"ahorro={_c33k2['ahorro_vs_clase']['texto']}", None))
+
+        # H34_1 · canario simetrico empatado: la cara optima de la reparacion
+        # tiene dimension 1 (delta(a)+delta(b)=1), de modo que la reparacion
+        # L1 no es unica. La reparacion canonica L2 la corta por el punto
+        # medio (1/2,1/2): el certificado KKT cuadratico cierra, la energia
+        # baja de 1 a 1/2 y la dimension se contrasta por la via dual.
+        l34k2 = reparacion_canonica_l2(par_proy, ("a", "b"),
+                                       reparacion=r33k2)
+        _d34k2 = {tuple(v["coalicion"]): v["valor"]["texto"]
+                  for v in l34k2["delta_canonico"]}
+        ok_l34k2 = (
+            l34k2["dim_cara_optima"] == 1
+            and not l34k2["unica_en_l1"]
+            and l34k2["dimension_contraste_dual"] == 1
+            and l34k2["dimension_cierra"]
+            and _d34k2 == {("a",): "1/2", ("b",): "1/2"}
+            and l34k2["soporte_canonico"] == [["a"], ["b"]]
+            and l34k2["numero_soporte_canonico"] == 2
+            and l34k2["energia_l2_simplex"]["texto"] == "1/1"
+            and l34k2["energia_l2_canonica"]["texto"] == "1/2"
+            and l34k2["reduccion_energia_l2"]["texto"] == "1/2"
+            and l34k2["epsilon_reparado_canonico"]["texto"] == "0/1"
+            and l34k2["dim_nucleo_tras_reparacion"] == 0
+            and l34k2["kkt_cuadratico"]
+            and l34k2["holgura_complementaria"]
+            and l34k2["primal_factible"]
+            and l34k2["verificado"])
+        casos.append(("reparacion_l2_k2", ok_l34k2,
+                      f"dim=1 E=1->1/2 "
+                      f"delta={_d34k2} "
+                      f"dim_dual={l34k2['dimension_contraste_dual']}", None))
+
+        # H34_1 · canario con cara de dimension 0: si la reparacion L1 es
+        # unica, la canonica L2 coincide con ella y no hay reduccion. Aqui
+        # eps* original es negativo, luego la reparacion es el vector nulo.
+        l34uni = reparacion_canonica_l2(
+            {("a",): 3, ("b",): 5, ("a", "b"): 1}, ("a", "b"))
+        ok_l34uni = (
+            l34uni["dim_cara_optima"] == 0
+            and l34uni["unica_en_l1"]
+            and l34uni["dimension_contraste_dual"] == 0
+            and all(v["valor"]["texto"] == "0/1"
+                    for v in l34uni["delta_canonico"])
+            and l34uni["energia_l2_simplex"]["texto"] == "0/1"
+            and l34uni["energia_l2_canonica"]["texto"] == "0/1"
+            and l34uni["reduccion_energia_l2"]["texto"] == "0/1"
+            and l34uni["epsilon_reparado_canonico"]["texto"] == "-7/2"
+            and l34uni["verificado"])
+        casos.append(("reparacion_l2_unico", ok_l34uni,
+                      f"dim=0 red=0 eps={l34uni['epsilon_reparado_canonico']['texto']}",
+                      None))
+
+        # H34_1 · canario de tres clases con cara de dimension 2: la L1 pone
+        # 1 en el par (a,b) y la canonica reparte 1/3 en cada par; la energia
+        # baja de 2 a 2/3 (reduccion 4/3) y el nucleo reparado es un punto.
+        l34t3 = reparacion_canonica_l2(
+            {("a",): 5, ("b",): 0, ("c",): 5,
+             ("a", "b"): 1, ("a", "c"): 6, ("b", "c"): 2,
+             ("a", "b", "c"): 5}, ("a", "b", "c"))
+        _d34t3 = {tuple(v["coalicion"]): v["valor"]["texto"]
+                  for v in l34t3["delta_canonico"]}
+        ok_l34t3 = (
+            l34t3["dim_cara_optima"] == 2
+            and not l34t3["unica_en_l1"]
+            and l34t3["dimension_cierra"]
+            and _d34t3[("a", "b")] == "1/3"
+            and _d34t3[("a", "c")] == "1/3"
+            and _d34t3[("b", "c")] == "1/3"
+            and _d34t3[("a",)] == "0/1"
+            and l34t3["energia_l2_simplex"]["texto"] == "2/1"
+            and l34t3["energia_l2_canonica"]["texto"] == "2/3"
+            and l34t3["reduccion_energia_l2"]["texto"] == "4/3"
+            and l34t3["numero_dual_activo"] == 1
+            and l34t3["dual_cuadratico"][0]["theta"]["texto"] == "4/1"
+            and l34t3["epsilon_reparado_canonico"]["texto"] == "0/1"
+            and l34t3["dim_nucleo_tras_reparacion"] == 0
+            and l34t3["verificado"])
+        casos.append(("reparacion_l2_tres", ok_l34t3,
+                      f"dim=2 E=2->2/3 delta_pares=1/3 "
+                      f"dim_dual={l34t3['dimension_contraste_dual']}", None))
 
         # H32_1 · canario real de `agent-browser`: dos camaras, muro en 3/5
         # con salto D+ - D- = 5/6 y margen -5/6. eps* ya es 0 en t=0, de

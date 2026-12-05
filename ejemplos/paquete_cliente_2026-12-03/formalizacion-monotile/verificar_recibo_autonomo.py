@@ -864,6 +864,21 @@ CRITERIO_REPARACION = (
 )
 
 
+CRITERIO_REPARACION_L2 = (
+    "reparacion canonica de energia minima sobre la cara optima de la "
+    "reparacion: F*={dc>=0: A^T dc>=e, sum_S w_S dc(S)=coste*} con "
+    "E2(dc)=sum_S w_S dc(S)^2 estrictamente convexa, luego el minimizador "
+    "dc+ es unico. Certificado KKT cuadratico: 2 w_S dc+(S) = alpha w_S + "
+    "sum_lam theta_lam lam_S + nu_S, theta_lam>=0, nu_S>=0, con holgura "
+    "complementaria theta_lam (A^T dc+ - e)_lam = 0 y nu_S dc+(S)=0; alpha "
+    "libre. La cara tiene dimension n - rango{1_i: dc_i=0 en todo F*} union "
+    "{A_{.,lam}: A^T dc = e_lam en todo F*} union {w}, n=2^k-2, y se "
+    "contrasta por dos vias exactas (espacio primal y espacio dual). "
+    "unica_en_l1 = (dim=0) y la reduccion E2(dc*)-E2(dc+) es >=0, estricta "
+    "si y solo si dc+ != dc*. Todo es Fraction: no hay float ni red."
+)
+
+
 def _nk_lineas_dual(g, clases, direccion):
     """Rectas afines `obj_b(c) + t·s_b` de las colecciones balanceadas."""
     todas = [b for b in _nk_minimas(clases)
@@ -1287,6 +1302,255 @@ def _nk_reparacion(g, clases, bloque, transicion, e):
                    ("t_nucleo", "W_clase", "coste_rayo", "ahorro_vs_clase")),
             "reparacion_nucleo: rayo no aplica")
     chk(e, bloque.get("verificado") is True, "reparacion_nucleo: verificado")
+
+
+def _nk_reparacion_l2(g, clases, bloque, rep, e):
+    """Verifica la reparacion canonica L2 sin replicar el solver cuadratico.
+
+    Comprueba que `delta_canonico` es factible en la cara optima del LP de
+    H33 (delta>=0, A^T delta>=e, w.delta=coste*), que el certificado KKT
+    cuadratico cierra con los multiplicadores publicados (theta>=0, nu>=0 y
+    complementariedad en las dos direcciones), que la energia no crece, que
+    la dimension es coherente (dim=0 implica delta+=delta*) y que el juego
+    reparado tiene eps*<=0. La dimension y el nucleo reparado se contrastan
+    por la via dual exacta ya disponible.
+    """
+    clases = tuple(sorted(clases))
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    claves = {"metodo", "criterio", "clases", "regla_pesos",
+              "dim_cara_optima", "unica_en_l1", "coordenadas_nulas",
+              "colecciones_tensas", "dimension_contraste_dual",
+              "dimension_cierra", "delta_canonico", "soporte_canonico",
+              "numero_soporte_canonico", "energia_l2_simplex",
+              "energia_l2_canonica", "reduccion_energia_l2", "alpha",
+              "dual_cuadratico", "numero_dual_activo", "nu_activo",
+              "numero_nu_activo", "epsilon_reparado_canonico",
+              "nucleo_restaurado_canonico", "dim_nucleo_tras_reparacion",
+              "kkt_cuadratico", "holgura_complementaria",
+              "primal_factible", "reduccion_no_negativa", "verificado"}
+    if not isinstance(bloque, dict) or set(bloque) != claves:
+        e.append("reparacion_canonica_l2: claves")
+        return
+    chk(e, bloque.get("metodo") == "reparacion-canonica-l2-v1",
+        "reparacion_canonica_l2: metodo")
+    chk(e, bloque.get("criterio") == CRITERIO_REPARACION_L2,
+        "reparacion_canonica_l2: criterio")
+    chk(e, bloque.get("clases") == list(clases),
+        "reparacion_canonica_l2: clases")
+    if not isinstance(rep, dict):
+        e.append("reparacion_canonica_l2: reparacion L1 ausente")
+        return
+    regla = bloque.get("regla_pesos")
+    chk(e, regla in ("w_S=|S|", "w_S=declarado"),
+        "reparacion_canonica_l2: regla de pesos")
+    chk(e, regla == rep.get("regla_pesos"),
+        "reparacion_canonica_l2: regla incoherente")
+    pesos = _nk_mapa_coal(rep.get("pesos"), "peso",
+                          "reparacion_canonica_l2: pesos", e)
+    delta_l1 = _nk_mapa_coal(rep.get("delta"), "valor",
+                             "reparacion_canonica_l2: delta L1", e)
+    delta = _nk_mapa_coal(bloque.get("delta_canonico"), "valor",
+                          "reparacion_canonica_l2: delta", e)
+    if pesos is None or delta_l1 is None or delta is None:
+        return
+    chk(e, set(pesos) == set(propias),
+        "reparacion_canonica_l2: cobertura pesos")
+    chk(e, set(delta_l1) == set(propias),
+        "reparacion_canonica_l2: cobertura delta L1")
+    chk(e, set(delta) == set(propias),
+        "reparacion_canonica_l2: cobertura delta")
+    if (set(pesos) != set(propias) or set(delta_l1) != set(propias)
+            or set(delta) != set(propias)):
+        return
+    if regla == "w_S=|S|":
+        chk(e, all(pesos[s] == len(s) for s in propias),
+            "reparacion_canonica_l2: pesos |S|")
+    chk(e, all(w > 0 for w in pesos.values()),
+        "reparacion_canonica_l2: pesos positivos")
+
+    # LP de reparacion: colecciones minimales propias con exceso positivo.
+    minimas = [b for b in _nk_minimas(clases)
+               if frozenset(s for s, _ in b) != frozenset({clases})]
+    excesos = [(b, _nk_objetivo_dual(b, g, clases)) for b in minimas]
+    activas = [(b, oe) for b, oe in excesos if oe > 0]
+    soportes = {frozenset(s for s, _ in b): (b, oe) for b, oe in activas}
+    A = [[next((w for s, w in b if s == q), Fraction(0))
+          for b, _oe in activas] for q in propias]
+    cvec = [oe for _b, oe in activas]
+    coste = sum((pesos[s] * delta_l1[s] for s in propias), Fraction(0))
+    chk(e, sum((pesos[s] * delta[s] for s in propias), Fraction(0)) == coste,
+        "reparacion_canonica_l2: coste en la cara")
+    chk(e, all(v >= 0 for v in delta.values()),
+        "reparacion_canonica_l2: delta no negativo")
+    cubierto = [sum((A[i][j] * delta[propias[i]] for i in range(len(propias))),
+                    Fraction(0)) for j in range(len(activas))]
+    factible = all(cubierto[j] >= cvec[j] for j in range(len(activas)))
+
+    # Certificado KKT cuadratico.
+    alpha = _rat(bloque.get("alpha"), e, "reparacion_canonica_l2: alpha")
+    filas = bloque.get("dual_cuadratico")
+    if not isinstance(filas, list):
+        e.append("reparacion_canonica_l2: dual_cuadratico")
+        return
+    thetas = []
+    indices = []
+    dual_ok = True
+    for r, fila in enumerate(filas):
+        et = "reparacion_canonica_l2: dual %d" % r
+        if (not isinstance(fila, dict)
+                or set(fila) != {"pesos", "theta"}):
+            e.append(et + ": fila")
+            return
+        pm = _nk_mapa_coal(fila.get("pesos"), "peso", et + " pesos", e)
+        theta = _rat(fila.get("theta"), e, et + " theta")
+        if pm is None or theta is None:
+            return
+        clave = frozenset(pm)
+        if clave not in soportes or pm != dict(soportes[clave][0]):
+            e.append(et + ": soporte no activo")
+            return
+        chk(e, theta >= 0, et + ": theta no negativo")
+        chk(e, theta > 0, et + ": theta no positivo")
+        thetas.append(theta)
+        indices.append([j for j in range(len(activas))
+                        if frozenset(s for s, _ in activas[j][0]) == clave][0])
+    chk(e, bloque.get("numero_dual_activo") == len(filas),
+        "reparacion_canonica_l2: numero dual")
+    entradas = bloque.get("nu_activo")
+    if not isinstance(entradas, list):
+        e.append("reparacion_canonica_l2: nu_activo")
+        return
+    nus = {s: Fraction(0) for s in propias}
+    for r, fila in enumerate(entradas):
+        et = "reparacion_canonica_l2: nu %d" % r
+        if (not isinstance(fila, dict)
+                or set(fila) != {"coalicion", "nu"}):
+            e.append(et + ": fila")
+            return
+        coal = tuple(fila.get("coalicion") or ())
+        if coal not in nus:
+            e.append(et + ": coalicion")
+            return
+        nu = _rat(fila.get("nu"), e, et + " nu")
+        if nu is None:
+            return
+        chk(e, nu > 0, et + ": nu no positivo")
+        chk(e, delta[coal] == 0, et + ": nu con delta positivo")
+        nus[coal] = nu
+    chk(e, bloque.get("numero_nu_activo") == len(entradas),
+        "reparacion_canonica_l2: numero nu")
+    kkt = True
+    for i, q in enumerate(propias):
+        izquierda = 2 * pesos[q] * delta[q]
+        derecha = alpha * pesos[q] + nus[q]
+        for theta, j in zip(thetas, indices):
+            derecha += theta * A[i][j]
+        if izquierda != derecha:
+            kkt = False
+    chk(e, kkt, "reparacion_canonica_l2: KKT cuadratico")
+    chk(e, bloque.get("kkt_cuadratico") is kkt,
+        "reparacion_canonica_l2: bandera KKT")
+    complementaria = True
+    for theta, j in zip(thetas, indices):
+        if theta != 0 and cubierto[j] != cvec[j]:
+            complementaria = False
+    for q in propias:
+        if nus[q] != 0 and delta[q] != 0:
+            complementaria = False
+    chk(e, complementaria, "reparacion_canonica_l2: complementariedad")
+    chk(e, bloque.get("holgura_complementaria") is complementaria,
+        "reparacion_canonica_l2: bandera complementariedad")
+    chk(e, bloque.get("primal_factible") is factible,
+        "reparacion_canonica_l2: bandera factibilidad")
+
+    # Energia, soporte y dimension.
+    e1 = sum((pesos[s] * delta_l1[s] * delta_l1[s] for s in propias),
+             Fraction(0))
+    e2 = sum((pesos[s] * delta[s] * delta[s] for s in propias), Fraction(0))
+    chk(e, _rat(bloque.get("energia_l2_simplex"), e,
+                "reparacion_canonica_l2: energia L1") == e1,
+        "reparacion_canonica_l2: energia L1")
+    chk(e, _rat(bloque.get("energia_l2_canonica"), e,
+                "reparacion_canonica_l2: energia L2") == e2,
+        "reparacion_canonica_l2: energia L2")
+    chk(e, _rat(bloque.get("reduccion_energia_l2"), e,
+                "reparacion_canonica_l2: reduccion") == e1 - e2,
+        "reparacion_canonica_l2: reduccion")
+    chk(e, bloque.get("reduccion_no_negativa") is (e1 - e2 >= 0),
+        "reparacion_canonica_l2: reduccion no negativa")
+    soporte = [s for s in propias if delta[s] > 0]
+    chk(e, bloque.get("soporte_canonico") == [list(s) for s in soporte],
+        "reparacion_canonica_l2: soporte")
+    chk(e, bloque.get("numero_soporte_canonico") == len(soporte),
+        "reparacion_canonica_l2: numero soporte")
+    dim = bloque.get("dim_cara_optima")
+    if not isinstance(dim, int) or isinstance(dim, bool) or dim < 0:
+        e.append("reparacion_canonica_l2: dimension")
+        return
+    chk(e, bloque.get("unica_en_l1") is (dim == 0),
+        "reparacion_canonica_l2: unicidad")
+    if dim == 0:
+        chk(e, delta == delta_l1, "reparacion_canonica_l2: dim 0 no unica")
+    nulas = bloque.get("coordenadas_nulas")
+    if not isinstance(nulas, list) or not all(
+            isinstance(x, list) and tuple(x) in delta for x in nulas):
+        e.append("reparacion_canonica_l2: coordenadas nulas")
+        return
+    if len(set(tuple(x) for x in nulas)) != len(nulas):
+        e.append("reparacion_canonica_l2: coordenadas nulas duplicadas")
+    chk(e, all(delta[tuple(x)] == 0 for x in nulas),
+        "reparacion_canonica_l2: nula no nula")
+    tensas = bloque.get("colecciones_tensas")
+    if not isinstance(tensas, list):
+        e.append("reparacion_canonica_l2: colecciones tensas")
+        return
+    for r, coleccion in enumerate(tensas):
+        pm = _nk_mapa_coal(coleccion, "peso",
+                           "reparacion_canonica_l2: tensa %d" % r, e)
+        if pm is None:
+            return
+        clave = frozenset(pm)
+        if clave not in soportes or pm != dict(soportes[clave][0]):
+            e.append("reparacion_canonica_l2: tensa no activa")
+            return
+        j = [j for j in range(len(activas))
+             if frozenset(s for s, _ in activas[j][0]) == clave][0]
+        chk(e, cubierto[j] == cvec[j],
+            "reparacion_canonica_l2: tensa no tensa")
+    contraste = bloque.get("dimension_contraste_dual")
+    if contraste is not None and (not isinstance(contraste, int)
+                                  or isinstance(contraste, bool)):
+        e.append("reparacion_canonica_l2: contraste")
+        return
+    chk(e, bloque.get("dimension_cierra")
+        is (None if contraste is None else contraste == dim),
+        "reparacion_canonica_l2: dimension cierra")
+    if contraste is not None:
+        chk(e, contraste == dim,
+            "reparacion_canonica_l2: dimension dual distinta")
+
+    # Juego reparado: eps*, nucleo y dimension del casco tenso.
+    reparado = {s: g(s) + delta[s] for s in propias}
+    reparado[clases] = g(clases)
+
+    def _g_rep(s, _r=reparado):
+        return _r[s]
+
+    eps_rep = _nk_eps(_g_rep, clases)
+    chk(e, _rat(bloque.get("epsilon_reparado_canonico"), e,
+                "reparacion_canonica_l2: epsilon") == eps_rep,
+        "reparacion_canonica_l2: epsilon reparado")
+    chk(e, eps_rep <= 0, "reparacion_canonica_l2: nucleo no restaurado")
+    chk(e, bloque.get("nucleo_restaurado_canonico") is (eps_rep <= 0),
+        "reparacion_canonica_l2: bandera nucleo")
+    bond = _nk_dualidad(_g_rep, clases)
+    chk(e, bloque.get("dim_nucleo_tras_reparacion")
+        == bond["dimension_verificada"],
+        "reparacion_canonica_l2: dimension del nucleo reparado")
+    chk(e, bond["dimension_cierra"],
+        "reparacion_canonica_l2: nucleo reparado no cierra")
+    chk(e, bloque.get("verificado") is True,
+        "reparacion_canonica_l2: verificado")
 
 
 def _nk_bloque_intervalos(vertices, clases, x_nu):
@@ -2201,7 +2465,7 @@ def nucleolo_k(ak, g, clases, phi, e):
                "intervalos_nucleo", "valor_tau", "metricas_nucleo",
                "dividendos_harsanyi", "dualidad_bondareva",
                "sensibilidad_dual", "transicion_camara",
-               "reparacion_nucleo")
+               "reparacion_nucleo", "reparacion_canonica_l2")
     if n > 5:
         chk(e, all(ak.get(k) is None
                    for k in nombres + ("proyeccion_nucleo",)),
@@ -2244,6 +2508,8 @@ def nucleolo_k(ak, g, clases, phi, e):
         e.append("transicion_camara: no coincide")
     _nk_reparacion(g, clases, ak.get("reparacion_nucleo"),
                    ak.get("transicion_camara") or {}, e)
+    _nk_reparacion_l2(g, clases, ak.get("reparacion_canonica_l2"),
+                      ak.get("reparacion_nucleo"), e)
     if n <= 4:
         beta_ef = {f["clase"]: Fraction(f["valor"]["num"],
                                        f["valor"]["den"])
@@ -2281,7 +2547,7 @@ def acop_k(c, e):
              "intervalos_nucleo", "valor_tau", "metricas_nucleo",
              "dividendos_harsanyi", "dualidad_bondareva",
              "sensibilidad_dual", "transicion_camara",
-             "reparacion_nucleo"}
+             "reparacion_nucleo", "reparacion_canonica_l2"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),

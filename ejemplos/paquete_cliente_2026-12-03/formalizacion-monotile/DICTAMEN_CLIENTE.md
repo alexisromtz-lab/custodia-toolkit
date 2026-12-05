@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `b9d0f294ca97310b` |
-| `A` | atestación Lean | sí | 0 | 0 | 0 | `f78e779c38e052f9` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `1253b5fc268efb11` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `31c1896d5e92a018` |
+| `A` | atestación Lean | sí | 0 | 0 | 0 | `bb07aa9a785a988d` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `534253fc2527ce79` |
 
 - materia medida: 59
 - identidad entre aristas: cierra
@@ -357,6 +357,24 @@ complementaria KKT cierra en las dos direcciones.
 - dual activo (0): ∅
 - KKT primal: sí · KKT dual: sí
 - rayo por clase: `t_núcleo = 0/1` · `W_clase = 160/1` · coste del rayo `0/1` · ahorro `0/1` (no negativo)
+
+
+### Reparación canónica de energía mínima (L2)
+
+Sobre la cara `F*` de soluciones óptimas del LP anterior se
+minimiza `E₂(δc) = Σ_S w_S δc(S)²`, estrictamente convexa: el
+minimizador `δc†` es único aunque `F*` tenga dimensión positiva.
+El certificado KKT cuadrático es exacto, con multiplicadores
+`θ ≥ 0` sobre las colecciones activas y `ν ≥ 0` sobre las
+coordenadas nulas, y `α` libre sobre la igualdad de coste.
+
+- método: `reparacion-canonica-l2-v1` · pesos `w_S=|S|` · dimensión de la cara: `0` · única en L1: sí
+- `ε*` reparado canónico: `0/1` · núcleo: restaurado · dimensión del núcleo reparado: `2`
+- energía L2: `0/1` → `0/1` · reducción: `0/1` (no negativa)
+- `δc†` soporte (0): ∅ · `α = 0/1`
+- dual cuadrático (0): ∅
+- coordenadas con `ν > 0`: ∅
+- KKT cuadrático: sí · complementariedad: sí · primal factible: sí · dimensión primal = dual: sí
 
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;

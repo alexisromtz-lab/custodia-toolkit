@@ -2167,3 +2167,137 @@ Límites medidos:
   declarados en los commits fijados; no ejecutan Lean, Rust, Sage ni la LP
   externa. Certifican que los textos y los artefactos no se contradicen, no
   que los programas se comporten como declaran.
+
+## Acto 34 · cara óptima, reparación canónica L2 y `K8` Anillo 21
+
+El Acto 33 devolvía el juego al núcleo con la reparación de **coste ℓ1
+mínimo**, pero ese LP puede tener muchas soluciones: cualquier punto de la
+cara óptima `F*` gasta lo mismo. El Acto 34 cierra esa ambigüedad con una
+segunda norma y demuestra que la elección es única.
+
+**H34_1 · `F*`, dimensión exacta y `δc†`.** Sea `c` el juego, `e_b` el exceso
+de cada colección balanceada minimal y `coste*` el mínimo del LP de H33. La
+cara óptima es
+
+```
+F* = { δ ≥ 0 : Aᵀδ ≥ e,  Σ_S w_S · δ(S) = coste* },
+```
+
+con `δ(N) = 0`. Sobre `F*` se minimiza la energía cuadrática ponderada
+`E₂(δ) = Σ_S w_S · δ(S)²`. Como `w_S > 0` y `E₂` es estrictamente convexa, el
+minimizador `δc†` existe y es **único**; no depende del símplex que se haya
+usado para hallar `coste*`.
+
+La dimensión de la cara se calcula sin muestrear:
+
+```
+dim F* = n − rango( {1_i : δ_i = 0 en todo F*} ∪
+                     {A_{·,λ} : (Aᵀδ)_λ = e_λ en todo F*} ∪ {w} ),
+n = 2^k − 2.
+```
+
+Cada vector se obtiene resolviendo LPs primales con traslación; el resultado
+se contrasta por una segunda vía dual exacta. `dim F* = 0` equivale a que la
+reparación ℓ1 sea única, y entonces `δc† = δc*` con reducción de energía `0`.
+
+El certificado es un KKT cuadrático exacto:
+
+```
+2 w_S δc†(S) = α w_S + Σ_λ θ_λ λ_S + ν_S,
+θ_λ ≥ 0,  ν_S ≥ 0,  α libre,
+θ_λ (Aᵀδc† − e)_λ = 0,  ν_S δc†(S) = 0.
+```
+
+El kernel añade `_dim_cara_optima_primal`, `_dim_cara_optima_dual`,
+`_resolver_kkt` y `reparacion_canonica_l2`, con
+`CRITERIO_REPARACION_L2`, y lo cablea en `acoplamiento_k`. `reparacion`
+permite reutilizar el bloque ℓ1 y `contraste_dual` activa la segunda vía.
+
+El barrido de `120` juegos cierra `0` fallos: `100` tienen `dim F* = 0`
+(reparación ℓ1 única), `12` tienen dimensión `1`, `3` dimensión `2` y `5`
+dimensión `3`. La energía baja estrictamente en `17` juegos, exactamente los
+que tienen `δc† ≠ δc*`. Tras reparar, la dimensión del núcleo se reparte
+`{0: 69, 2: 42, 1: 9}` y el contraste primal/dual no discrepa en ningún caso.
+Dos canarios fijan la geometría:
+
+- `reparacion_l2_k2`: cara de dimensión `1`, energía `1 → 1/2`; el KKT
+  reparte el peso entre la igualdad y la no negatividad.
+- `reparacion_l2_tres`: cara de dimensión `2`, energía `2 → 2/3`
+  (reducción `4/3`) y `δc†` reparte `1/3` en cada par; la dimensión dual
+  coincide con la primal.
+
+**H34_2 · plantilla, empaquetador y paquetes.** La plantilla incorpora
+`_nk_reparacion_l2`: no replica el solver cuadrático. Rehace la cara desde las
+partidas, comprueba factibilidad, coste y no negatividad, cierra el KKT
+cuadrático con los multiplicadores publicados, exige reducción no negativa y
+`ε*(c + δc†) ≤ 0`, y verifica que `dim = 0` implica `δc† = δc*`. La dimensión y
+el núcleo reparado se contrastan por la vía dual ya disponible. Un paquete del
+Acto 33 sin el bloque nuevo se rechaza con `RC 3`; no se acepta como
+compatible.
+
+El empaquetador renderiza «Reparación canónica de energía mínima (L2)» y añade
+cinco canarios (`cliente_k_reparacion_l2_ausente`, `..._positiva`,
+`..._energia`, `..._delta` y `..._kkt`), que devuelven `RC 3` ante un bloque
+ausente, una energía, un `δ` o un KKT incoherentes. Su self-test pasa de
+`113/113` a `118/118`.
+
+Los tres paquetes se regeneraron desde los mismos clones fijados
+(`agent-browser 6323df5`, `formalizacion-monotile 8d36465de411`,
+`ace-step-ui a1fdf91`):
+
+| paquete | digesto | veredicto | RC | `dim F*` | `dim` núcleo reparado |
+|---|---|---|---:|---:|---:|
+| `agent-browser` | `be9c10e838f90765` | `APTO` | 0 | 0 | 0 |
+| `formalizacion-monotile` | `a720e0c48c412791` | `APTO_CON_FRONTERA` | 0 | 0 | 2 |
+| `ace-step-ui` | `18fc699a4ebf54dd` | `NO_APTO` | 1 | 0 | 1 |
+
+`shasum -a 256 -c` cierra en los tres y no aparece ninguna ruta `/Users/marlene`.
+Los tres verificadores son byte a byte iguales a la plantilla (`h16`
+`20836e9a14d656a4`) y sus self-tests dan `188116/188116`, `173981/173981` y
+`177434/177434`, todos `RC 0`. En los tres `dim F* = 0`, luego `δc† = δc*` y la
+energía canónica es `0/1`: la rama no trivial solo la ejercitan el barrido y
+los canarios.
+
+**H34_3 · `K8` Anillo 21: PC `887abe4`, ELQ `9da6590`, ACFP `f2a8a8c`.**
+`protocol-core` sube al Anillo 19, `exact-lattice-quantiles` a `H_ELQ_19`
+(`v0.46.0`) y `auditoria-circuitos-fp` a `v1.0.0` (`H_ZK_19`–`H_ZK_20`); los
+demás pines conservan su commit. El corpus externo pasa de `961` a
+`1074/1074` leyes (`+113`), con `0` divergentes, `0` no medidas y `0` no
+aplica. El canario externo sube de `48/48` a `52/52`: el limpio cierra en
+`RC 0` y cada mutante de un dígito en `RC 1`.
+
+- **PC Anillo 19**: la distancia exacta de `M = [[-3],[-3],[-3]]`,
+  `b = [-2,-2,-2]` es `3`; la pareja del Anillo 18 solo certifica `2`, y la
+  partición `((0),(1,2))` con multiplicadores `(-1,-1,-1)` certifica el
+  óptimo. El certificado publica `pasos_cg = 2`,
+  `metodo = dualidad_fuerte_rango2` y el techo `LIMITE_RANGO2 = 20000`. La
+  curvatura cruzada de la malla, los choques y el primer Betti del árbol y del
+  triángulo cierran con `geometria_malla` explícita y detalle de celdas.
+- **ELQ `H_ELQ_19`**: diagrama de fases causal. Las tres caídas telescopian
+  `97/510 + 23/210 + 40/357 = 7/17 = V*(0) − V*(1)`; el arrepentimiento es
+  positivo en `9 + 8 + 3 = 20` de `211` candidatos, con máximo `23/210` y `0`
+  violaciones. La memoria canónica conserva `126`, `603` y `2396` clases;
+  `olvida_ocupacion` colapsa a `63`, `170` y `408` y pierde `79/357`, `79/357`
+  y `103/672`. La fibra testigo separa `11/21` y `4/21` en `1/3`, medida
+  distinta de la pérdida `79/357`.
+- **ACFP v1.0.0**: `H_ZK_19` publica una intersección por eliminación de
+  bloques, dos descomposiciones por saturación y tres radicales en dimensión
+  cero; la multiplicidad baja `2 → 1` solo en la raíz doble, las tres piezas
+  conservan dimensión `0` y el radical es idempotente. En la raíz doble el
+  Nullstellensatz fuerte da `en_ideal = False`, `en_radical = True` y
+  exponente mínimo `2`. `H_ZK_20` rehace las sizigias de los dos casos
+  (`3` y `13` tuplas), verifica `Σ s_i·f_i ≡ 0` y preserva los invariantes de
+  Hilbert; la poda elimina el generador `4` de `5` sin cambiar el ideal.
+
+Límites medidos:
+
+- La norma es ℓ2 ponderada por `w_S`; otro peso o la norma ℓ∞ darían otro
+  representante. La unicidad es del **problema**, no de una simetría del juego.
+- La fórmula de dimensión usa `n = 2^k − 2` coaliciones propias y LPs exactos;
+  para `k` grande el coste crece y el kernel no promete el barrido completo.
+- El verificador autónomo valida el certificado publicado, no vuelve a
+  resolver la geometría ni el QP; comprueba que el testigo cierra, no que sea
+  el único posible.
+- Las leyes del Anillo 21 recomputan aritmética y textos de los commits
+  fijados; no ejecutan Lean, Rust, Sage ni el solver externo. Certifican
+  coherencia entre artefactos, no el comportamiento de los programas.

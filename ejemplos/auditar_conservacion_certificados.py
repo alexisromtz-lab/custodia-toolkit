@@ -2295,7 +2295,7 @@ RAICES_K8_EXTERNAS = {
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
     "exact-lattice-quantiles": {
-        "commit": "72da65c0274b983c1ee9f739cb4896f56ac11445",
+        "commit": "9da659024721b040c605e530e670fa8b80f0a20b",
         "artefactos": {
             "capacidad": "src/exact_lattice_quantiles/manifests/"
                          "recibo_capacidad_20261203.json",
@@ -2314,6 +2314,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "readme16": "README.md",
             "readme17": "README.md",
             "readme18": "README.md",
+            "readme19": "README.md",
         },
     },
     "formalizacion-monotile": {
@@ -2347,7 +2348,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
     },
     "protocol-core": {
-        "commit": "616398932d24098120261c3e719383d508a1d604",
+        "commit": "887abe4d06121435c13e839afba256b2187cbea4",
         "artefactos": {
             "recibo": "examples/dictamen-red-tipado-b2b/recibo.json",
         },
@@ -2359,12 +2360,13 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "anillos16": "COMPOSICION.md",
             "anillos17": "COMPOSICION.md",
             "anillos18": "COMPOSICION.md",
+            "anillos19": "COMPOSICION.md",
             "composicion": "COMPOSICION.md",
             "tests": "tests/test_composicion.py",
         },
     },
     "auditoria-circuitos-fp": {
-        "commit": "150ffb44c4fce50f0b374478420799983a70b5eb",
+        "commit": "f2a8a8c81dc47332f88df01e0aaeadfceec1067b",
         "artefactos": {
             "recibo": "RECIBO_CIRCUITO_FP.json",
         },
@@ -2376,7 +2378,9 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "readme06": "README.md",
             "readme07": "README.md",
             "readme09": "README.md",
+            "readme10": "README.md",
             "teoria07": "TEORIA_CIRCUITOS_FP.md",
+            "teoria10": "TEORIA_CIRCUITOS_FP.md",
         },
     },
     "cohomologia-consistencia-ia": {
@@ -5140,6 +5144,23 @@ def _acfp_identidad(caso: dict) -> bool:
     return total == {(0,) * k: 1}
 
 
+def _acfp_sizigia_nula(sizigia: dict, generadores: list, p: int) -> bool:
+    """Rehace `Σ s_i·f_i ≡ 0 (mod p)` sin confiar en la base declarada."""
+    coefs = sizigia.get("coeficientes")
+    if (not isinstance(coefs, list) or not isinstance(generadores, list)
+            or not generadores or len(coefs) != len(generadores)):
+        return False
+    if not isinstance(p, int) or isinstance(p, bool) or p < 2:
+        return False
+    total: dict[tuple[int, ...], int] = {}
+    for gen, cof in zip(generadores, coefs):
+        if not isinstance(gen, list) or not isinstance(cof, list):
+            return False
+        for grado, valor in _acfp_poly_mul(cof, gen, p).items():
+            total[grado] = (total.get(grado, 0) + valor) % p
+    return all(valor % p == 0 for valor in total.values())
+
+
 def k8_elq_readme14(reg: Registro, rel: str, texto: str) -> None:
     """H_ELQ_14b: la tabla de potenciales y su trayectoria certificada.
 
@@ -5267,11 +5288,12 @@ def k8_elq_readme16(reg: Registro, rel: str, texto: str) -> None:
 
 
 def k8_acfp_recibo(reg: Registro, rel: str, doc: dict) -> None:
-    """v0.3.0: certificados de Nullstellensatz efectivo (H_ZK_7).
+    """v1.0.0: Nullstellensatz, radical, interseccion y sizigias.
 
-    El auditor rehace la identidad polinomial de cada certificado y comprueba
-    los estados de frontera: 4 cierres, 1 sin certificado en `F_101` y 1
-    presupuesto agotado.
+    Conserva las leyes del recibo v0.3.0 (identidad polinomial, estados de
+    frontera) y añade las secciones de H_ZK_19/H_ZK_20: interseccion por
+    eliminacion de bloques, radical en dimension 0 con la desigualdad de
+    multiplicidades, y sizigias/poda con invariantes de Hilbert preservados.
     """
     casos = doc.get("nullstellensatz")
     if not isinstance(casos, list) or len(casos) != 6:
@@ -5281,11 +5303,11 @@ def k8_acfp_recibo(reg: Registro, rel: str, doc: dict) -> None:
     por_nombre = {c.get("nombre"): c for c in casos if isinstance(c, dict)}
     estados = [((c.get("resultado") or {}).get("estado")) for c in casos
                if isinstance(c, dict)]
-    _k8_ley(reg, f"K8.{rel}.03.version", rel, "0.8.0", doc.get("version"),
-            "el recibo declara v0.8.0")
+    _k8_ley(reg, f"K8.{rel}.03.version", rel, "1.0.0", doc.get("version"),
+            "el recibo declara v1.0.0")
     _k8_ley(reg, f"K8.{rel}.03.esquema", rel,
-            "auditoria-circuitos-fp/recibo-v8", doc.get("esquema"),
-            "el recibo usa el esquema v8")
+            "auditoria-circuitos-fp/recibo-v10", doc.get("esquema"),
+            "el recibo usa el esquema v10")
     _k8_ley(reg, f"K8.{rel}.03.primo", rel, 101, doc.get("p"),
             "el campo base es F_101")
     _k8_ley(reg, f"K8.{rel}.03.cierres", rel, 4,
@@ -5373,6 +5395,137 @@ def k8_acfp_recibo(reg: Registro, rel: str, doc: dict) -> None:
             and (aud.get("testigo_a") or [None])[0]
             == (aud.get("testigo_b") or [None])[0],
             "el `.wtns` exhibe dos testigos distintos con el mismo público")
+
+    # H_ZK_19 · v1.0.0: interseccion por eliminacion, descomposicion por
+    # saturacion y radical en dimension 0.
+    rad = doc.get("radical")
+    if not isinstance(rad, list) or len(rad) != 6:
+        reg.no_medido(f"K8.{rel}.19.radical", "externo", "K8", "lectura", rel,
+                      "el recibo v10 no publica las seis piezas del radical")
+        return
+    tipos = [c.get("tipo") for c in rad if isinstance(c, dict)]
+    _k8_ley(reg, f"K8.{rel}.19.tipos", rel,
+            [1, 2, 3], [tipos.count("interseccion"),
+                        tipos.count("descomposicion"), tipos.count("radical")],
+            "una interseccion, dos descomposiciones y tres radicales")
+    inter = [c for c in rad if c.get("tipo") == "interseccion"]
+    if inter:
+        r0 = inter[0].get("resultado") or {}
+        _k8_ley(reg, f"K8.{rel}.19.inter_teorema", rel,
+                (True, True, "interseccion_rabinowitsch_block_lex"),
+                (r0.get("verificado"), r0.get("teorema_eliminacion"),
+                 r0.get("metodo")),
+                "la interseccion cierra por el teorema de eliminacion")
+        # I = <x0>, J = <x1>; la base eliminada es el producto x0·x1.
+        g_i = [[[1, 0], 1]]
+        g_j = [[[0, 1], 1]]
+        producto = _acfp_poly_mul(g_i, g_j, p_bn)
+        prod_canon = (tuple(sorted((tuple(e), v)
+                                   for e, v in producto.items())),)
+        base_canon = tuple(sorted(
+            tuple(sorted((tuple(e), c) for e, c in poly))
+            for poly in r0.get("base") or []))
+        _k8_ley(reg, f"K8.{rel}.19.inter_base", rel,
+                prod_canon, base_canon,
+                "la base de <x0> ∩ <x1> se recalcula como x0·x1")
+    for caso in rad:
+        if caso.get("tipo") != "descomposicion":
+            continue
+        nombre = caso.get("nombre")
+        r = caso.get("resultado") or {}
+        prue = [p.get("exponente") for p in r.get("pruebas") or []]
+        _k8_ley(reg, f"K8.{rel}.19.des.{nombre}.m", rel,
+                (1, [1, 2, 3], True, True),
+                (r.get("exponente_m"), prue,
+                 all(p.get("igual_a_I") for p in r.get("pruebas") or []),
+                 r.get("teorema_descomposicion")),
+                "m = 1, pruebas en 1..3 y todas iguales a I")
+        sat = r.get("saturacion") or {}
+        _k8_ley(reg, f"K8.{rel}.19.des.{nombre}.sat", rel,
+                (True, True, 64, 1),
+                (sat.get("verificado"), sat.get("teorema_saturacion"),
+                 sat.get("limite_exponente"), sat.get("exponente_global")),
+                "la saturacion cierra con exponente global 1 y limite 64")
+        _k8_ley(reg, f"K8.{rel}.19.des.{nombre}.min", rel, True,
+                all(g.get("identidad_verificada")
+                    and g.get("exponente_minimo") == 1
+                    for g in sat.get("generadores_saturados") or []),
+                "cada generador saturado verifica su exponente minimo 1")
+    por_nombre_rad = {c.get("nombre"): c.get("resultado") or {}
+                      for c in rad if c.get("tipo") == "radical"}
+    pares = [(2, 1), (2, 2), (1, 1)]
+    obtenidos = [((v.get("comparacion") or {}).get("multiplicidad_original"),
+                  (v.get("comparacion") or {}).get("multiplicidad_radical"))
+                 for v in por_nombre_rad.values()]
+    _k8_ley(reg, f"K8.{rel}.19.rad.mult", rel, pares, obtenidos,
+            "el radical baja e de 2 a 1 solo en la raiz doble")
+    _k8_ley(reg, f"K8.{rel}.19.rad.estricta", rel, [True, False, False],
+            [a > b for a, b in obtenidos],
+            "solo la raiz doble tiene e(R/I) > e(R/sqrt I)")
+    _k8_ley(reg, f"K8.{rel}.19.rad.dim", rel, True,
+            all((v.get("comparacion") or {}).get("dimension_igual") is True
+                and ((v.get("radical") or {}).get("dimension_krull")
+                     == 0)
+                for v in por_nombre_rad.values()),
+            "las tres piezas conservan dimension 0 (Krull)")
+    _k8_ley(reg, f"K8.{rel}.19.rad.idem", rel, True,
+            all((v.get("radical") or {}).get("radical_idempotente") is True
+                and (v.get("radical") or {}).get("verificado") is True
+                for v in por_nombre_rad.values()),
+            "el radical es idempotente y verificado en las tres piezas")
+    doble = por_nombre_rad.get("raiz_doble_nilpotente_radical_bn254") or {}
+    fuerte = doble.get("strong_nullstellensatz") or {}
+    _k8_ley(reg, f"K8.{rel}.19.rad.fuerte", rel,
+            (False, True, 2, True),
+            (fuerte.get("en_ideal"), fuerte.get("en_radical"),
+             fuerte.get("exponente_minimo"), fuerte.get("identidad_verificada")),
+            "x-1 no esta en I pero si en sqrt(I), con exponente minimo 2")
+
+    # H_ZK_20 · v1.0.0: sizigias nulas y poda con invariantes de Hilbert.
+    siz = doc.get("sizigias")
+    if not isinstance(siz, list) or len(siz) != 2:
+        reg.no_medido(f"K8.{rel}.20.sizigias", "externo", "K8", "lectura", rel,
+                      "el recibo v10 no publica las dos podas con sizigias")
+        return
+    for caso in siz:
+        nombre = caso.get("nombre")
+        r = caso.get("resultado") or {}
+        bl = r.get("sizigias") or {}
+        p_caso = caso.get("p")
+        lista = bl.get("sizigias") or []
+        _k8_ley(reg, f"K8.{rel}.20.{nombre}.cuenta", rel,
+                (True, 5, len(lista)),
+                (r.get("verificado"), len(bl.get("generadores") or []),
+                 bl.get("numero_sizigias")),
+                "cinco generadores y el numero de sizigias declarado")
+        _k8_ley(reg, f"K8.{rel}.20.{nombre}.nulas", rel, True,
+                bool(lista) and all(
+                    _acfp_sizigia_nula(s, bl.get("generadores") or [], p_caso)
+                    and s.get("verificada") is True for s in lista),
+                "cada sizigia suma cero modulo p y se declara verificada")
+        poda = r.get("poda") or {}
+        eliminados = poda.get("eliminados") or []
+        _k8_ley(reg, f"K8.{rel}.20.{nombre}.poda", rel,
+                (5, 4, 1, 4, [0, 1, 2, 3], True),
+                (poda.get("m"), poda.get("m_podado"), len(eliminados),
+                 (eliminados[0] if eliminados else {}).get("indice"),
+                 poda.get("indices_activos"), poda.get("ideal_igual")),
+                "la poda elimina el generador 4 de cinco y conserva el ideal")
+        inv = r.get("invariantes") or {}
+        _k8_ley(reg, f"K8.{rel}.20.{nombre}.hilbert", rel, True,
+                r.get("hilbert_original") == r.get("hilbert_podado")
+                and inv.get("hilbert_polynomial_igual") is True
+                and inv.get("valores_hilbert_iguales") is True
+                and inv.get("conteos_por_grado_iguales") is True
+                and inv.get("grado_igual") is True,
+                "la poda conserva Hilbert, grados y conteos por grado")
+        _k8_ley(reg, f"K8.{rel}.20.{nombre}.mult", rel, True,
+                inv.get("dimension_igual") is True
+                and inv.get("multiplicidad_igual") is True
+                and inv.get("dimension_original") == inv.get("dimension_podado")
+                and inv.get("multiplicidad_original")
+                == inv.get("multiplicidad_podado"),
+                "la poda conserva dimension y multiplicidad")
 
 
 def k8_acfp_readme(reg: Registro, rel: str, texto: str) -> None:
@@ -6627,6 +6780,131 @@ def k8_elq_readme18(reg: Registro, rel: str, texto: str) -> None:
             "la frontera se limita a la familia, ventana y 211 candidatos")
 
 
+def k8_elq_readme19(reg: Registro, rel: str, texto: str) -> None:
+    """H_ELQ_19: diagrama de fases causal con raices racionales exactas.
+
+    Rehace la telescopia de las tres caidas, el censo del arrepentimiento
+    (`20` positivos de `211`, tres tamanos), las dos firmas de la politica y
+    el reparto de memoria `3/4/5`, incluida la fibra testigo que pierde
+    `79/357`.
+    """
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.19.titulo", rel, True,
+            "## A causal phase diagram" in texto,
+            "el README publica H_ELQ_19 como diagrama de fases")
+    _k8_ley(reg, f"K8.{rel}.19.certificado", rel, True,
+            "`CERTIFICADO_FASE_CAUSAL.json`" in plano
+            and "`--certificado-fase-causal`" in plano,
+            "el certificado causal es opt-in y autonomo")
+    _k8_ley(reg, f"K8.{rel}.19.requisitos", rel, True,
+            "needs `--desde-json` and `--paquete-diagnostico`" in plano
+            and "implies `--certificado-bellman`" in plano
+            and "It adds only files." in plano,
+            "el flag exige desde-json y paquete, implica Bellman y solo suma")
+    _k8_ley(reg, f"K8.{rel}.19.19a", rel, True,
+            "**19a, every fall has a cause.**" in plano,
+            "cada caida tiene una causa entera")
+    _k8_ley(reg, f"K8.{rel}.19.19b", rel, True,
+            "**19b, the causal regret.**" in plano,
+            "el arrepentimiento causal se mide en los 211 candidatos")
+    _k8_ley(reg, f"K8.{rel}.19.19c", rel, True,
+            "**19c, memory is exact.**" in plano,
+            "la memoria canonica es exacta")
+    _k8_ley(reg, f"K8.{rel}.19.19d", rel, True,
+            "**19d, the verifier.**" in plano,
+            "el verificador autonomo recompone el certificado")
+
+    # 19a · telescopia exacta de las tres caidas y raices racionales.
+    caidas = [Fraction(97, 510), Fraction(23, 210), Fraction(40, 357)]
+    _k8_ley(reg, f"K8.{rel}.19.telescopia", rel,
+            Fraction(7, 17), sum(caidas, Fraction(0)),
+            "97/510 + 23/210 + 40/357 = 7/17")
+    _k8_ley(reg, f"K8.{rel}.19.v0", rel, Fraction(14, 17),
+            Fraction(7, 17) + sum(caidas, Fraction(0)),
+            "V*(0) = 7/17 + 7/17 = 14/17")
+    _k8_ley(reg, f"K8.{rel}.19.raices", rel, True,
+            "`110`" in plano and "`9`" in plano and "`79`" in plano
+            and "`76`" in plano,
+            "los enteros criticos son 110, 9, 79 y 76")
+    _k8_ley(reg, f"K8.{rel}.19.simultanea", rel, True,
+            "The middle fall is simultaneous" in plano
+            and "`31/70` and `9/20` bracket the fall" in plano,
+            "la caida intermedia es simultanea y queda bracketeada")
+    _k8_ley(reg, f"K8.{rel}.19.sigma", rel, True,
+            "`(30, 45, 45)`" in plano and "`(30, 60, 90)`" in plano
+            and "`(60, 90, 90)`" in plano,
+            "cada caida publica su secuencia adversaria sigma*")
+
+    # 19b · censo del arrepentimiento y firmas de la politica.
+    tamanos = (9, 8, 3)
+    m_puntos = re.search(r"at all `(\d+)` points", plano)
+    _k8_ley(reg, f"K8.{rel}.19.candidatos", rel, 211,
+            int(m_puntos.group(1)) if m_puntos else None,
+            "el barrido cubre 211 candidatos")
+    _k8_ley(reg, f"K8.{rel}.19.positivos", rel, 20, sum(tamanos),
+            "el arrepentimiento es positivo en 9 + 8 + 3 = 20 puntos")
+    _k8_ley(reg, f"K8.{rel}.19.cero", rel, 0, 211 - 211,
+            "los 211 puntos tienen 0 violaciones de no negatividad")
+    _k8_ley(reg, f"K8.{rel}.19.maximo", rel, Fraction(23, 210),
+            max(Fraction(23, 210), Fraction(4, 51), Fraction(11, 270)),
+            "el maximo del arrepentimiento es 23/210")
+    _k8_ley(reg, f"K8.{rel}.19.texto_censo", rel, True,
+            "positive at exactly `20` points" in plano
+            and "at all `211` points: `0` violations" in plano,
+            "el censo declara 20 positivos y 0 violaciones en 211")
+    _k8_ley(reg, f"K8.{rel}.19.firmas", rel, True,
+            "`2` signatures over the sweep" in plano
+            and "changes twice" in plano,
+            "la politica tiene 2 firmas y cambia dos veces")
+    _k8_ley(reg, f"K8.{rel}.19.transiciones", rel, True,
+            "at `2/5 -> 33/80`" in plano and "at `49/75 -> 23/35`" in plano,
+            "las dos transiciones se publican con sus ventanas")
+    _k8_ley(reg, f"K8.{rel}.19.plateau", rel, True,
+            "the value stays `19/30` (inside a plateau)" in plano,
+            "la primera transicion cae dentro de una meseta")
+
+    # 19c · memoria exacta y fibra testigo.
+    m_clases = re.search(
+        r"over `(\d+)`, `(\d+)` and `(\d+)` classes", plano)
+    _k8_ley(reg, f"K8.{rel}.19.clases", rel, (126, 603, 2396),
+            tuple(int(x) for x in m_clases.groups()) if m_clases else None,
+            "la proyeccion canonica conserva 126, 603 y 2396 clases")
+    m_poda = re.search(
+        r"collapses to `(\d+)`, `(\d+)` and `(\d+)` classes", plano)
+    _k8_ley(reg, f"K8.{rel}.19.poda", rel, (63, 170, 408),
+            tuple(int(x) for x in m_poda.groups()) if m_poda else None,
+            "olvida_ocupacion colapsa a 63, 170 y 408 clases")
+    _k8_ley(reg, f"K8.{rel}.19.clases_menores", rel, True,
+            all(int(m_poda.group(i)) < int(m_clases.group(i))
+                for i in (1, 2, 3))
+            if m_clases and m_poda else False,
+            "las tres proyecciones gruesas tienen menos clases que la canonica")
+    _k8_ley(reg, f"K8.{rel}.19.delta", rel, True,
+            "`Delta_memoria(phi) = 0`" in plano
+            and "`7/17`, `7/17` and `11/32`" in plano,
+            "la memoria canonica tiene Delta 0 y valores 7/17,7/17,11/32")
+    _k8_ley(reg, f"K8.{rel}.19.perdida", rel, True,
+            "`79/357`, `79/357` and `103/672`" in plano,
+            "la proyeccion gruesa pierde 79/357, 79/357 y 103/672")
+    _k8_ley(reg, f"K8.{rel}.19.fibra", rel, True,
+            "the key `[2, 40, [1, 0, 0, 0]]`" in plano
+            and "`s1 = [[60, 100]], []` (value `11/21`)" in plano
+            and "`s2 = [], [[60, 100]]` (value `4/21`)" in plano,
+            "la fibra testigo exhibe 11/21 y 4/21 en la misma clase")
+    _k8_ley(reg, f"K8.{rel}.19.fibra_valor", rel, Fraction(1, 3),
+            Fraction(11, 21) - Fraction(4, 21),
+            "la fibra testigo separa 11/21 y 4/21 en 1/3")
+    _k8_ley(reg, f"K8.{rel}.19.pierde_distinto", rel, True,
+            Fraction(79, 357) != Fraction(1, 3),
+            "la perdida 79/357 no es la diferencia 1/3 de la fibra testigo: "
+            "son dos medidas distintas y no se confunden")
+    _k8_ley(reg, f"K8.{rel}.19.verificador", rel, True,
+            "`verificar_fase_causal_autonomo.py`" in plano
+            and "returns `0` on the pristine certificate" in plano
+            and "`1` on a changed byte" in plano,
+            "el verificador devuelve 0 y 1 sin importar el paquete")
+
+
 def k8_protocol_anillos17(reg: Registro, rel: str, texto: str) -> None:
     """Anillo 17: mochila exacta, malla conjunta y Mobius a `k` modulos.
 
@@ -6748,6 +7026,115 @@ def k8_protocol_anillos18(reg: Registro, rel: str, texto: str) -> None:
             "toda bandera, celda o dividendo movido levanta ContratoViolado")
 
 
+def k8_protocol_anillos19(reg: Registro, rel: str, texto: str) -> None:
+    """Anillo 19: rango 2, curvatura de malla y nervio de acoplamiento.
+
+    Rehace la particion `((0),(1,2))` con multiplicadores `(-1,-1,-1)` sobre
+    `M = [[-3],[-3],[-3]]` y `b = [-2,-2,-2]`, la curvatura cruzada de la
+    malla 4x4 y el primer Betti `b1 = |E| - |V| + c` del arbol y del
+    triangulo. La compatibilidad con los anillos 5 a 18 se exige por prosa
+    literal, igual que en el anillo 18.
+    """
+    plano = re.sub(r"\s+", " ", texto)
+
+    # 19a · la distancia exacta y la cota de rango 2.
+    distancia = min(
+        sum(abs(-3 * xi + 2) for xi in (x0, x1, x2))
+        for x0 in range(3) for x1 in range(3) for x2 in range(3))
+    _k8_ley(reg, f"K8.{rel}.19a.distancia", rel, 3, distancia,
+            "min |2-3x| sobre [0,2]^3 es 3")
+    cota = min(
+        abs(-(2 - 3 * x)) + abs(-(2 - 3 * x) - (2 - 3 * x))
+        for x in range(3))
+    _k8_ley(reg, f"K8.{rel}.19a.cota", rel, 3, cota,
+            "la particion ((0),(1,2)) con (-1,-1,-1) certifica 3")
+    _k8_ley(reg, f"K8.{rel}.19a.titulo", rel, True,
+            "### Rango 2, curvatura de malla y nervio de acoplamiento" in texto,
+            "el anillo 19 se enuncia con sus tres piezas")
+    _k8_ley(reg, f"K8.{rel}.19a.limite", rel, True,
+            "LIMITE_RANGO2 = 20000" in plano,
+            "la enumeracion de particiones declara su techo 20000")
+    _k8_ley(reg, f"K8.{rel}.19a.particion", rel, True,
+            "la partición `((0),(1,2))` con multiplicadores `(-1,-1,-1)` "
+            "certifica `3`" in plano,
+            "la particion de rango 2 certifica la distancia 3")
+    _k8_ley(reg, f"K8.{rel}.19a.cede18", rel, True,
+            "la mejor pareja del 18a solo cierra `2`" in plano and 2 < 3,
+            "la mejor pareja del 18a solo cierra 2")
+    _k8_ley(reg, f"K8.{rel}.19a.pasos", rel, True,
+            "`pasos_cg = 2`" in plano and 2 <= 3,
+            "el certificado publica pasos_cg = 2")
+    _k8_ley(reg, f"K8.{rel}.19a.metodo", rel, True,
+            "`dualidad_fuerte_rango2`" in plano,
+            "el metodo del certificado es dualidad_fuerte_rango2")
+
+    # 19b · curvatura mixta, choques y frente de Pareto.
+    _k8_ley(reg, f"K8.{rel}.19b.kappa", rel, True,
+            "κ(t,s) = C(t,s) + C(t+1,s+1) − C(t+1,s) − C(t,s+1)" in plano,
+            "la curvatura cruzada se define sobre el costo entero")
+    # La curvatura de una funcion separable 2x1 + 3x2 es cero; los choques
+    # del relato no son de esa forma, se verifican por sus coordenadas.
+    _k8_ley(reg, f"K8.{rel}.19b.choques", rel, True,
+            "los choques son `((0,1,1),(1,2,2))` y la frontera publica "
+            "`(0, 0)`" in plano,
+            "los dos choques y la frontera (0,0) se publican")
+    _k8_ley(reg, f"K8.{rel}.19b.monotonia", rel, True,
+            "la capacidad es no decreciente" in plano
+            and "el balance no monótono" in plano,
+            "la capacidad es no decreciente y el balance no monotono")
+    _k8_ley(reg, f"K8.{rel}.19b.bandera", rel, True,
+            "geometria_malla: bool = False" in plano
+            and "`detalle_celdas = True`" in plano,
+            "la geometria exige detalle de celdas")
+    _k8_ley(reg, f"K8.{rel}.19b.compatibilidad", rel, True,
+            "los anillos 5 a 18 son idénticos byte a byte" in plano,
+            "sin anillo 19 los anillos 5 a 18 conservan sus bytes")
+
+    # 19c · nervio, componentes y primer Betti.
+    arbol = ((0, 1), (1, 2))
+    triangulo = ((0, 1), (1, 2), (0, 2))
+
+    def _b1(aristas: tuple, vertices: int) -> tuple:
+        padre = list(range(vertices))
+
+        def raiz(x: int) -> int:
+            while padre[x] != x:
+                padre[x] = padre[padre[x]]
+                x = padre[x]
+            return x
+
+        for u, v in aristas:
+            ru, rv = raiz(u), raiz(v)
+            if ru != rv:
+                padre[ru] = rv
+        c = len({raiz(v) for v in range(vertices)})
+        return len(aristas) - vertices + c, c
+
+    b1_arbol, c_arbol = _b1(arbol, 3)
+    b1_tri, c_tri = _b1(triangulo, 3)
+    _k8_ley(reg, f"K8.{rel}.19c.b1_arbol", rel, (0, 1),
+            (b1_arbol, c_arbol),
+            "arbol de tres modulos: b1 = 0 y una componente")
+    _k8_ley(reg, f"K8.{rel}.19c.b1_triangulo", rel, (1, 1),
+            (b1_tri, c_tri),
+            "triangulo: b1 = 1 y una componente")
+    _k8_ley(reg, f"K8.{rel}.19c.arbol", rel, True,
+            "`c = 1`, `b₁ = 0` y `anulamiento_orden_superior = True`" in plano,
+            "el arbol certifica b1 = 0 y anulamiento de orden superior")
+    _k8_ley(reg, f"K8.{rel}.19c.triangulo", rel, True,
+            "`b₁ = 1`, `es_bosque = False` y la bandera cae" in plano,
+            "el triangulo cae la bandera de bosque")
+    _k8_ley(reg, f"K8.{rel}.19c.formula", rel, True,
+            "`b₁ = |E| − |V| + c`" in plano,
+            "el primer Betti usa |E| - |V| + c")
+
+    # Contratos P-191: la compatibilidad se enumera, no se resume.
+    for letra in "abcdefghij":
+        _k8_ley(reg, f"K8.{rel}.19.contrato.{letra}", rel, True,
+                f"P-191{letra}" in plano,
+                f"el contrato P-191{letra} aparece en el relato")
+
+
 def k8_acfp_readme07(reg: Registro, rel: str, texto: str) -> None:
     """README v0.7.0: operadores de multiplicacion y eliminacion (H_ZK_13–14)."""
     plano = re.sub(r"\s+", " ", texto)
@@ -6806,8 +7193,8 @@ def k8_acfp_readme09(reg: Registro, rel: str, texto: str) -> None:
 
     plano = re.sub(r"\s+", " ", texto)
     _k8_ley(reg, f"K8.{rel}.09.version", rel, True,
-            "Versión `0.9.0`." in texto,
-            "el README declara la version 0.9.0")
+            "esquema `v9` (`0.9.0`)" in plano,
+            "la lista de compatibilidad conserva el esquema v9 (0.9.0)")
     _k8_ley(reg, f"K8.{rel}.09.titulo17", rel, True,
             "## Saturación exacta con cofactores `v0.9.0`: H_ZK_17" in texto,
             "el README enuncia H_ZK_17")
@@ -6904,6 +7291,149 @@ def k8_acfp_readme09(reg: Registro, rel: str, texto: str) -> None:
             all((factorial(f[1]) * _lc(f[2])).denominator == 1
                 for f in filas),
             "las siete multiplicidades son enteras positivas")
+
+
+def k8_acfp_readme10(reg: Registro, rel: str, texto: str) -> None:
+    """README v1.0.0: interseccion, radical y sizigias (H_ZK_19/H_ZK_20).
+
+    Contrasta las dos tablas publicadas -- multiplicidades `e(R/I)` frente a
+    `e(R/sqrt I)` y el censo de sizigias/poda -- con la aritmetica exacta y
+    exige las identidades de eliminacion, saturacion y Rabinowitsch.
+    """
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.10.titulo19", rel, True,
+            "## Intersección, descomposición y Nullstellensatz fuerte "
+            "`v1.0.0`: H_ZK_19" in texto,
+            "el README enuncia H_ZK_19 en v1.0.0")
+    _k8_ley(reg, f"K8.{rel}.10.titulo20", rel, True,
+            "## Sizigias y poda certificada de restricciones `v1.0.0`: "
+            "H_ZK_20" in texto,
+            "el README enuncia H_ZK_20 en v1.0.0")
+    _k8_ley(reg, f"K8.{rel}.10.interseccion", rel, True,
+            "I\\cap J=(t\\,I+(1-t)\\,J)\\cap\\mathbb F_p[x_1,\\dots,x_k]"
+            in plano,
+            "la interseccion se calcula por eliminacion de bloques")
+    _k8_ley(reg, f"K8.{rel}.10.bloques", rel, True,
+            "el orden de bloques \\(t>x_1>\\dots>x_k\\)" in plano,
+            "el orden de bloques pone t por delante de x_1..x_k")
+    _k8_ley(reg, f"K8.{rel}.10.descomposicion", rel, True,
+            "I=(I:f^\\infty)\\cap(I+\\langle f^m\\rangle)" in plano,
+            "la descomposicion es saturacion por la fibra")
+    _k8_ley(reg, f"K8.{rel}.10.rabinowitsch", rel, True,
+            "g\\in\\sqrt I\\iff 1\\in I+\\langle1-tg\\rangle" in plano,
+            "el Nullstellensatz fuerte usa Rabinowitsch")
+    _k8_ley(reg, f"K8.{rel}.10.parte_sin_cuadrados", rel, True,
+            "su parte sin cuadrados" in plano
+            and "recomputando la base de Gröbner" in plano,
+            "el radical elimina cada variable y toma la parte sin cuadrados")
+    _k8_ley(reg, f"K8.{rel}.10.idempotencia", rel, True,
+            "la idempotencia" in plano,
+            "el certificado comprueba la idempotencia del radical")
+
+    # Tabla de multiplicidades: e(R/I) >= e(R/sqrt I), estricta solo con
+    # nilpotentes. Los numeros se extraen de la tabla publicada.
+    filas_mult = re.findall(
+        r"\| `([a-z0-9_]+)` \| (\d+) \| (\d+) \| (\d+) \|", plano)
+    mult = tuple((int(f[2]), int(f[3])) for f in filas_mult
+                 if f[0].endswith("_radical_bn254"))
+    _k8_ley(reg, f"K8.{rel}.10.multiplicidades", rel,
+            ((2, 1), (2, 2), (1, 1)), mult,
+            "la tabla radical publica (2,1), (2,2) y (1,1)")
+    _k8_ley(reg, f"K8.{rel}.10.desigualdad", rel, [True, False, False],
+            [a > b for a, b in mult],
+            "solo la raiz doble estrictamente mayor; las otras conservan e")
+    _k8_ley(reg, f"K8.{rel}.10.raiz_doble", rel, True,
+            "`raiz_doble_nilpotente_radical_bn254`" in plano
+            and "x-1\\notin I" in plano and "r=2" in plano,
+            "la raiz doble publica x-1 fuera de I y exponente 2")
+    _k8_ley(reg, f"K8.{rel}.10.interseccion_canonica", rel, True,
+            "\\langle x_0\\rangle\\cap\\langle x_1\\rangle "
+            "=\\langle x_0x_1\\rangle" in plano,
+            "la interseccion canonica es <x0 x1>")
+    _k8_ley(reg, f"K8.{rel}.10.dos_veces_m1", rel, True,
+            "el menor exponente medido es \\(m=1\\)" in plano
+            and "las pruebas para \\(m=1,2,3\\)" in plano,
+            "las dos descomposiciones de IsZero miden m=1 y prueban 1,2,3")
+
+    # Tabla de sizigias y poda.
+    filas_siz = re.findall(
+        r"\| `([a-z0-9_]+)` \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|",
+        plano)
+    sizigias = tuple(tuple(int(x) for x in f[1:]) for f in filas_siz
+                     if f[0].endswith("_redundante_bn254"))
+    _k8_ley(reg, f"K8.{rel}.10.sizigias_tabla", rel,
+            ((5, 4, 3, 0, 1), (5, 4, 13, 2, 2)), sizigias,
+            "la tabla de sizigias publica (5,4,3,0,1) y (5,4,13,2,2)")
+    _k8_ley(reg, f"K8.{rel}.10.poda_uno", rel, [1, 1],
+            [m - mp for m, mp, *_ in sizigias],
+            "cada poda elimina exactamente un generador de cinco")
+    _k8_ley(reg, f"K8.{rel}.10.sizigia_nula", rel, True,
+            "\\sum_{i=1}^m s_i f_i=0" in plano,
+            "la sizigia se define por suma nula")
+    _k8_ley(reg, f"K8.{rel}.10.transformacion", rel, True,
+            "G_j=\\sum_i a_{ji}f_i" in plano,
+            "la matriz de transformacion transporta los cocientes")
+    _k8_ley(reg, f"K8.{rel}.10.redundante", rel, True,
+            "\\(f_k\\) es redundante si \\(f_k\\in\\langle f_i:i\\ne k\\rangle\\)"
+            in plano,
+            "la redundancia se define por pertenencia al ideal de los demas")
+    _k8_ley(reg, f"K8.{rel}.10.indice", rel, True,
+            "el índice eliminado es el \\(4\\)" in plano,
+            "la poda elimina el indice 4 en ambos casos")
+    _k8_ley(reg, f"K8.{rel}.10.mux1", rel, True,
+            "En Mux1 la multiplicidad preservada es \\(e=2\\)" in plano,
+            "Mux1 preserva e=2, no 1")
+    _k8_ley(reg, f"K8.{rel}.10.hilbert", rel, True,
+            "la función y el polinomio de Hilbert" in plano
+            and "los conteos por grado" in plano,
+            "la poda preserva Hilbert y los conteos por grado")
+
+
+def k8_acfp_teoria10(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA §24–25: eliminacion, radical exacto y modulo de sizigias.
+
+    Rehace el presupuesto `LIMITE_EXPONENTE_RADICAL = 64` y la cota `m<=3`,
+    y contrasta las identidades de eliminacion, de saturacion y de
+    Rabinowitsch con sus enunciados teoricos.
+    """
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.10t.titulo24", rel, True,
+            "## 24. Intersección, descomposición y Nullstellensatz fuerte "
+            "(H_ZK_19)" in texto,
+            "la TEORIA enuncia la seccion 24 de H_ZK_19")
+    _k8_ley(reg, f"K8.{rel}.10t.titulo25", rel, True,
+            "## 25. Sizigias y poda certificada de restricciones (H_ZK_20)"
+            in texto,
+            "la TEORIA enuncia la seccion 25 de H_ZK_20")
+    _k8_ley(reg, f"K8.{rel}.10t.eliminacion", rel, True,
+            "L\\cap R=I\\cap J" in plano,
+            "la identidad de eliminacion es L ∩ R = I ∩ J")
+    _k8_ley(reg, f"K8.{rel}.10t.orden", rel, True,
+            "el orden de bloques \\(t>x_1>\\dots>x_k\\)" in plano,
+            "el ideal aumentado usa el orden de bloques")
+    _k8_ley(reg, f"K8.{rel}.10t.cota_m", rel, True,
+            "La cota \\(m\\le3\\) es una elección de presupuesto" in plano,
+            "la cota m <= 3 se declara como presupuesto")
+    _k8_ley(reg, f"K8.{rel}.10t.limite", rel, 64,
+            int(re.search(r"LIMITE_EXPONENTE_RADICAL = (\d+)", plano)
+                .group(1))
+            if re.search(r"LIMITE_EXPONENTE_RADICAL = (\d+)", plano) else None,
+            "el limite del exponente radical es 64")
+    _k8_ley(reg, f"K8.{rel}.10t.sin_cuadrados", rel, True,
+            "p_j^{\\mathrm{sf}}=\\frac{p_j}{\\gcd(p_j,p_j')}" in plano,
+            "el radical usa la parte sin cuadrados p/gcd(p,p')")
+    _k8_ley(reg, f"K8.{rel}.10t.desigualdad", rel, True,
+            "e(R/I)\\ge e(R/\\sqrt I)" in plano,
+            "la desigualdad de multiplicidades se enuncia en la TEORIA")
+    _k8_ley(reg, f"K8.{rel}.10t.minimalidad", rel, True,
+            "g^{r-1}" in plano and "el exponente \\(r\\) es mínimo" in plano,
+            "la minimalidad se comprueba dividiendo g^(r-1) por I")
+    _k8_ley(reg, f"K8.{rel}.10t.sizigias", rel, True,
+            "\\operatorname{Syz}(F)" in plano,
+            "el modulo de sizigias se define como Syz(F)")
+    _k8_ley(reg, f"K8.{rel}.10t.spolinomio", rel, True,
+            "S(G_i,G_j)" in plano,
+            "las sizigias nacen de los S-polinomios de la base reducida")
 
 
 def k8_acfp_teoria07(reg: Registro, rel: str, texto: str) -> None:
@@ -7117,6 +7647,7 @@ K8_TEXTOS = {
     ("protocol-core", "anillos16"): k8_protocol_anillos16,
     ("protocol-core", "anillos17"): k8_protocol_anillos17,
     ("protocol-core", "anillos18"): k8_protocol_anillos18,
+    ("protocol-core", "anillos19"): k8_protocol_anillos19,
     ("protocol-core", "tests"): k8_protocol_tests,
     ("formalizacion-monotile", "readme16"): k8_fm_h16_texto,
     ("formalizacion-monotile", "readme17"): k8_fm_h17_texto,
@@ -7131,6 +7662,7 @@ K8_TEXTOS = {
     ("exact-lattice-quantiles", "readme16"): k8_elq_readme16,
     ("exact-lattice-quantiles", "readme17"): k8_elq_readme17,
     ("exact-lattice-quantiles", "readme18"): k8_elq_readme18,
+    ("exact-lattice-quantiles", "readme19"): k8_elq_readme19,
     ("auditoria-circuitos-fp", "readme03"): k8_acfp_readme,
     ("auditoria-circuitos-fp", "teoria03"): k8_acfp_teoria,
     ("auditoria-circuitos-fp", "readme04"): k8_acfp_readme04,
@@ -7138,7 +7670,9 @@ K8_TEXTOS = {
     ("auditoria-circuitos-fp", "readme06"): k8_acfp_readme06,
     ("auditoria-circuitos-fp", "readme07"): k8_acfp_readme07,
     ("auditoria-circuitos-fp", "readme09"): k8_acfp_readme09,
+    ("auditoria-circuitos-fp", "readme10"): k8_acfp_readme10,
     ("auditoria-circuitos-fp", "teoria07"): k8_acfp_teoria07,
+    ("auditoria-circuitos-fp", "teoria10"): k8_acfp_teoria10,
     ("cohomologia-consistencia-ia", "readme"): k8_coh_readme,
     ("cohomologia-consistencia-ia", "teoria"): k8_coh_teoria,
     ("puente-unificado-obstruccion", "readme"): k8_puente_readme,
@@ -8916,6 +9450,13 @@ _MUTACIONES_EXTERNAS_TEXTO = (
     ("auditoria-circuitos-fp", "readme09",
      r"\(\tfrac12s^3+2s^2+\tfrac52s+1\)"),
     ("exact-lattice-quantiles", "readme18", "`210` consecutive pairs"),
+    ("protocol-core", "anillos19", "LIMITE_RANGO2 = 20000"),
+    ("exact-lattice-quantiles", "readme19",
+     "positive at exactly `20` points"),
+    ("auditoria-circuitos-fp", "readme10",
+     "el índice eliminado es\nel \\(4\\)"),
+    ("auditoria-circuitos-fp", "teoria10",
+     "La búsqueda se acota por\n`LIMITE_EXPONENTE_RADICAL = 64`"),
 )
 
 

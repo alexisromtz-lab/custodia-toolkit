@@ -953,6 +953,68 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             lineas.append("- rayo por clase: no aplica (sin umbral finito)")
         lineas.append("")
 
+    rl = ak.get("reparacion_canonica_l2") or {}
+    if rl:
+        def _txt3(x):
+            return x.get("texto") if isinstance(x, dict) else "—"
+
+        soporte2 = rl.get("soporte_canonico") or []
+        deltas2 = []
+        for d in rl.get("delta_canonico") or []:
+            if d.get("valor", {}).get("num", 0) > 0:
+                deltas2.append("`%s = %s`" % (
+                    "+".join(d.get("coalicion") or []),
+                    _txt3(d.get("valor"))))
+        thetas2 = []
+        for d in rl.get("dual_cuadratico") or []:
+            sop = " + ".join("+".join(p.get("coalicion") or [])
+                             for p in (d.get("pesos") or []))
+            thetas2.append("`θ = %s` sobre %s" % (
+                _txt3(d.get("theta")), sop))
+        nus2 = ["`ν(%s) = %s`" % ("+".join(d.get("coalicion") or []),
+                                  _txt3(d.get("nu")))
+                for d in rl.get("nu_activo") or []]
+        lineas += [
+            "",
+            "### Reparación canónica de energía mínima (L2)",
+            "",
+            "Sobre la cara `F*` de soluciones óptimas del LP anterior se",
+            "minimiza `E₂(δc) = Σ_S w_S δc(S)²`, estrictamente convexa: el",
+            "minimizador `δc†` es único aunque `F*` tenga dimensión positiva.",
+            "El certificado KKT cuadrático es exacto, con multiplicadores",
+            "`θ ≥ 0` sobre las colecciones activas y `ν ≥ 0` sobre las",
+            "coordenadas nulas, y `α` libre sobre la igualdad de coste.",
+            "",
+            f"- método: `{rl.get('metodo')}` · pesos "
+            f"`{rl.get('regla_pesos')}` · dimensión de la cara: "
+            f"`{rl.get('dim_cara_optima')}` · única en L1: "
+            f"{'sí' if rl.get('unica_en_l1') else 'no'}",
+            f"- `ε*` reparado canónico: "
+            f"`{_txt3(rl.get('epsilon_reparado_canonico'))}` · núcleo: "
+            f"{'restaurado' if rl.get('nucleo_restaurado_canonico') else 'NO'} · "
+            f"dimensión del núcleo reparado: "
+            f"`{rl.get('dim_nucleo_tras_reparacion')}`",
+            f"- energía L2: `{_txt3(rl.get('energia_l2_simplex'))}` → "
+            f"`{_txt3(rl.get('energia_l2_canonica'))}` · reducción: "
+            f"`{_txt3(rl.get('reduccion_energia_l2'))}` "
+            f"({'no negativa' if rl.get('reduccion_no_negativa') else 'NEGATIVA'})",
+            f"- `δc†` soporte ({len(soporte2)}): "
+            f"{' · '.join(deltas2) or '∅'} · `α = "
+            f"{_txt3(rl.get('alpha'))}`",
+            f"- dual cuadrático ({rl.get('numero_dual_activo')}): "
+            f"{' · '.join(thetas2) or '∅'}",
+            f"- coordenadas con `ν > 0`: {' · '.join(nus2) or '∅'}",
+            f"- KKT cuadrático: "
+            f"{'sí' if rl.get('kkt_cuadratico') else 'no'} · "
+            f"complementariedad: "
+            f"{'sí' if rl.get('holgura_complementaria') else 'no'} · "
+            f"primal factible: "
+            f"{'sí' if rl.get('primal_factible') else 'no'} · "
+            f"dimensión primal = dual: "
+            f"{'sí' if rl.get('dimension_cierra') else 'no'}",
+            "",
+        ]
+
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -2033,6 +2095,13 @@ def _self_test() -> int:
         casos.append(("cliente_k_reparacion_ahorro",
                       _resellar(doc_rh, raiz / "cliente-k-rep-ahorro") == 3,
                       "ahorro vs rayo incoherente -> rc 3"))
+        # --- H34_2 · un paquete de Acto 33 (sin bloque L2) ya no cierra.
+        doc_l2f = _copy.deepcopy(res_k["rec"])
+        del doc_l2f["acoplamiento_k"]["reparacion_canonica_l2"]
+        casos.append(("cliente_k_reparacion_l2_ausente",
+                      _resellar(doc_l2f, raiz / "cliente-k-rep-l2-ausente")
+                      == 3,
+                      "paquete de Acto 33 sin bloque L2 -> rc 3"))
         # --- H33_2 · el verificador autonomo acepta el certificado positivo
         # de un juego que si necesita reparacion (k=2, eps*=1/2) y refuta un
         # delta manipulado. Se carga la plantilla entregada por ruta.
@@ -2065,6 +2134,50 @@ def _self_test() -> int:
         vk._nk_reparacion(g_rep, ("a", "b"), bl_mal, tr_rep, err_mal)
         casos.append(("cliente_k_reparacion_refuta", bool(err_mal),
                       f"errores={len(err_mal)}"))
+
+        # --- H34_2 · reparacion canonica L2: el verificador autonomo acepta
+        # el certificado cuadratico y refuta energia y delta manipulados.
+        bl_l2 = unificado.reparacion_canonica_l2(
+            juego_rep, ("a", "b"), reparacion=bl_rep)
+        err_l2: list[str] = []
+        vk._nk_reparacion_l2(g_rep, ("a", "b"), bl_l2, bl_rep, err_l2)
+        casos.append(("cliente_k_reparacion_l2_positiva", not err_l2,
+                      f"E={bl_l2['energia_l2_simplex']['texto']}->"
+                      f"{bl_l2['energia_l2_canonica']['texto']} "
+                      f"dim={bl_l2['dim_cara_optima']} "
+                      f"errores={len(err_l2)}"))
+        bl_l2e = _copy.deepcopy(bl_l2)
+        fila = bl_l2e["energia_l2_canonica"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        err_l2e: list[str] = []
+        vk._nk_reparacion_l2(g_rep, ("a", "b"), bl_l2e, bl_rep, err_l2e)
+        casos.append(("cliente_k_reparacion_l2_energia", bool(err_l2e),
+                      f"energia incoherente -> {len(err_l2e)} errores"))
+        bl_l2d = _copy.deepcopy(bl_l2)
+        for fila in bl_l2d["delta_canonico"]:
+            if fila["valor"]["num"] > 0:
+                fila["valor"]["num"] += 1
+                fila["valor"]["texto"] = (
+                    f"{fila['valor']['num']}/{fila['valor']['den']}")
+                break
+        err_l2d: list[str] = []
+        vk._nk_reparacion_l2(g_rep, ("a", "b"), bl_l2d, bl_rep, err_l2d)
+        casos.append(("cliente_k_reparacion_l2_delta", bool(err_l2d),
+                      f"delta canonico incoherente -> {len(err_l2d)} errores"))
+        bl_l2k = _copy.deepcopy(bl_l2)
+        if bl_l2k["dual_cuadratico"]:
+            fila = bl_l2k["dual_cuadratico"][0]["theta"]
+            quebrada = "theta"
+        else:
+            fila = bl_l2k["alpha"]
+            quebrada = "alpha"
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        err_l2k: list[str] = []
+        vk._nk_reparacion_l2(g_rep, ("a", "b"), bl_l2k, bl_rep, err_l2k)
+        casos.append(("cliente_k_reparacion_l2_kkt", bool(err_l2k),
+                      f"{quebrada} incoherente -> {len(err_l2k)} errores"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,
