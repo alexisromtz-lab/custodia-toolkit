@@ -1298,6 +1298,257 @@ def _capa_sensibilidad(deltas: dict[tuple[str, ...], int],
             "colecciones_balanceadas": len(todas)}
 
 
+CRITERIO_TRANSICION = (
+    "convexidad de eps* y transicion de camara: eps*(c+t dc) es el maximo de "
+    "las rectas afines obj_b(c)+t s_b sobre las colecciones balanceadas "
+    "minimales propias, luego es convexa, continua y su derivada derecha D(t) "
+    "es no decreciente; en la camara j, eps*(c+t dc)=v_j+(t-t_j)D_j. El primer "
+    "muro t_1 resuelve obj_b+t s_b=v_0+t D_0 con s_b>D_0, y alli el salto de "
+    "pendiente es D_1-D_0>=0. El margen m=-eps* es concavo y su salto es "
+    "m'(t_1+)-m'(t_1-)=D_0-D_1<=0. El umbral de restauracion del nucleo es "
+    "t_nucleo=inf{t>=0: eps*(c+t dc)<=0}, finito solo si alguna camara tiene "
+    "D_j<0 y v_j>0 con t_j+(-v_j)/D_j dentro de la camara."
+)
+
+
+def _lineas_dual(deltas: dict[tuple[str, ...], int],
+                 clases: tuple[str, ...], direccion: dict) -> list:
+    """Rectas afines `obj_b(c) + t·s_b` de las colecciones balanceadas.
+
+    Cada coleccion balanceada minimal propia aporta una recta. `eps*(c+t·δc)`
+    es la envolvente superior de esas rectas, de modo que la derivada derecha
+    en cada camara es la mayor pendiente activa.
+    """
+    g = _g(deltas)
+    todas = [b for b in _colecciones_minimas(clases)
+             if frozenset(s for s, _ in b) != frozenset({clases})]
+
+    def dc(s: tuple[str, ...]) -> Fraction:
+        return direccion.get(tuple(sorted(s)), Fraction(0))
+
+    def pendiente(b) -> Fraction:
+        return (_cobertura(b, clases) * dc(clases)
+                - sum((w * dc(s) for s, w in b), Fraction(0)))
+
+    return [(_objetivo_dual(b, g, clases), pendiente(b), b) for b in todas]
+
+
+def _camara(lineas: list, indice: int, t: Fraction, valor: Fraction,
+            derivada: Fraction) -> dict:
+    """Una camara: punto de arranque, valor, pendiente derecha y soporte."""
+    activas = [b for obj, p, b in lineas if obj + t * p == valor]
+    return {
+        "indice": indice,
+        "t": t,
+        "epsilon": valor,
+        "derivada": derivada,
+        "numero_colecciones_activas": len(activas),
+        "coaliciones_activas": sorted({"+".join(s)
+                                       for b in activas for s, _w in b}),
+    }
+
+
+def _trayectoria_camaras(deltas: dict[tuple[str, ...], int],
+                         clases: tuple[str, ...], direccion: dict,
+                         eps: Fraction) -> list[dict]:
+    """Recorre la envolvente superior por camaras de pendiente no decreciente.
+
+    Desde `(t_j, v_j, D_j)` la trayectoria es `v_j + (t-t_j)·D_j`. El muro
+    siguiente es el menor `t>t_j` en que una recta con `s_b>D_j` alcanza esa
+    recta: `t = (v_j - obj_b - t_j·D_j)/(s_b - D_j)`. En el muro la pendiente
+    derecha es la mayor de las rectas que se cruzan, estrictamente mayor que
+    `D_j`; si ninguna recta tiene pendiente mayor, la camara es global.
+    """
+    lineas = _lineas_dual(deltas, clases, direccion)
+    optimas = [p for obj, p, _b in lineas if obj == eps]
+    if not optimas:
+        raise ValueError("transicion sin colecciones optimas")
+    t = Fraction(0)
+    valor = eps
+    derivada = max(optimas)
+    camaras = [_camara(lineas, 0, t, valor, derivada)]
+    for _paso in range(len(lineas) + 2):
+        candidatos = []
+        for obj, p, _b in lineas:
+            if p <= derivada:
+                continue
+            cruce = (valor - obj - t * derivada) / (p - derivada)
+            if cruce > t:
+                candidatos.append(cruce)
+        if not candidatos:
+            break
+        t_nueva = min(candidatos)
+        derecha = max(p for obj, p, _b in lineas
+                      if obj + t_nueva * p == valor + (t_nueva - t) * derivada)
+        if derecha <= derivada:
+            raise ValueError("transicion sin salto de pendiente")
+        t, valor, derivada = (t_nueva,
+                              valor + (t_nueva - t) * derivada, derecha)
+        camaras.append(_camara(lineas, len(camaras), t, valor, derivada))
+    return camaras
+
+
+def derivada_derecha_muro(camaras: list[dict]) -> Fraction | None:
+    """`D+` en el primer muro, o `None` si la camara inicial es global."""
+    if len(camaras) < 2:
+        return None
+    return camaras[1]["derivada"]
+
+
+def salto_concavidad_muro(camaras: list[dict]) -> dict:
+    """Salto de derivada en el primer muro, con el signo certificado.
+
+    `eps*` es convexa, luego `D+ - D- >= 0`. El margen `m = -eps*` es concavo
+    y su salto es `m'(t_1+) - m'(t_1-) = D- - D+ = -(D+ - D-) <= 0`. El bloque
+    publica ambas caras para que el signo no se pueda confundir.
+    """
+    if len(camaras) < 2:
+        return {"hay_muro": False, "t": None,
+                "derivada_izquierda": None, "derivada_derecha": None,
+                "delta_derivada": None, "salto_margen": None,
+                "convexidad_estricta": False}
+    izq = camaras[0]["derivada"]
+    der = camaras[1]["derivada"]
+    return {
+        "hay_muro": True,
+        "t": camaras[1]["t"],
+        "derivada_izquierda": izq,
+        "derivada_derecha": der,
+        "delta_derivada": der - izq,
+        "salto_margen": izq - der,
+        "convexidad_estricta": der > izq,
+    }
+
+
+def umbral_nucleo_clase(camaras: list[dict]) -> dict:
+    """Primer `t>=0` con `eps*(c+t·δc) <= 0` y certificado del lado previo.
+
+    Recorre las camaras. Si `v_j <= 0` el nucleo ya esta restaurado en `t_j`.
+    Si `D_j < 0` el cruce `t_j + (-v_j)/D_j` es el umbral siempre que caiga
+    dentro de la camara; si `D_j >= 0` con `v_j > 0` el valor no vuelve a
+    cruzar el cero y el umbral es infinito.
+    """
+    total = len(camaras)
+    for j, cam in enumerate(camaras):
+        t_j, v_j, d_j = cam["t"], cam["epsilon"], cam["derivada"]
+        if v_j <= 0:
+            if j == 0:
+                return {"finito": True, "t": Fraction(0), "indice": 0,
+                        "epsilon": v_j, "epsilon_previo": None,
+                        "t_previo": None}
+            prev = camaras[j - 1]
+            medio = (prev["t"] + t_j) / 2
+            return {"finito": True, "t": t_j, "indice": j, "epsilon": v_j,
+                    "epsilon_previo": (prev["epsilon"]
+                                       + (medio - prev["t"]) * prev["derivada"]),
+                    "t_previo": medio}
+        if d_j < 0:
+            cruce = t_j + (-v_j) / d_j
+            if j + 1 == total or cruce <= camaras[j + 1]["t"]:
+                medio = (t_j + cruce) / 2
+                return {"finito": True, "t": cruce, "indice": j,
+                        "epsilon": Fraction(0),
+                        "epsilon_previo": v_j + (medio - t_j) * d_j,
+                        "t_previo": medio}
+        else:
+            break
+    return {"finito": False, "t": None, "indice": None, "epsilon": None,
+            "epsilon_previo": None, "t_previo": None}
+
+
+def num_camaras_hasta_nucleo(camaras: list[dict]) -> int | None:
+    """Numero de camaras necesarias para restaurar el nucleo (1-based)."""
+    umbral = umbral_nucleo_clase(camaras)
+    if not umbral["finito"]:
+        return None
+    return umbral["indice"] + 1
+
+
+def transicion_camara(deltas: dict[tuple[str, ...], int],
+                      clases: tuple[str, ...] = CLASES_K,
+                      direccion: dict | None = None,
+                      eps: Fraction | None = None) -> dict:
+    """Trayectoria completa de `eps*` bajo `c ↦ c + t·δc` en una direccion.
+
+    Extiende `sensibilidad_dual` mas alla del primer muro: enumera todas las
+    camaras de la envolvente convexa, certifica que las pendientes derechas no
+    decrecen, mide el salto en el primer muro y localiza el umbral exacto en
+    que el nucleo se restaura. Todo viaja como `Fraction`; no hay `float`.
+    """
+    clases = tuple(sorted(clases))
+    if not (2 <= len(clases) <= 5):
+        raise ValueError("transicion requiere entre dos y cinco clases")
+    if direccion is None:
+        direccion = _direccion_por_clase(clases)
+    if eps is None:
+        eps = epsilon_least_core(deltas, clases)
+    camaras = _trayectoria_camaras(deltas, clases, direccion, eps)
+    derivadas = [c["derivada"] for c in camaras]
+    no_decrecen = all(b >= a for a, b in zip(derivadas, derivadas[1:]))
+    muro = salto_concavidad_muro(camaras)
+    umbral = umbral_nucleo_clase(camaras)
+    if umbral["finito"]:
+        bloque_umbral = {
+            "finito": True,
+            "valor": _racional(umbral["t"]),
+            "texto": _racional(umbral["t"])["texto"],
+            "nucleo_en_t0": camaras[0]["epsilon"] <= 0,
+            "numero_camaras_hasta_nucleo": umbral["indice"] + 1,
+            "epsilon_en_umbral": _racional(umbral["epsilon"]),
+            "epsilon_previo": _racional(umbral["epsilon_previo"])
+            if umbral["epsilon_previo"] is not None else None,
+            "t_previo": _racional(umbral["t_previo"])
+            if umbral["t_previo"] is not None else None,
+            "antes_positivo": (umbral["epsilon_previo"] is None
+                               or umbral["epsilon_previo"] > 0),
+        }
+    else:
+        bloque_umbral = {
+            "finito": False,
+            "valor": None,
+            "texto": "infinito",
+            "nucleo_en_t0": camaras[0]["epsilon"] <= 0,
+            "numero_camaras_hasta_nucleo": None,
+            "epsilon_en_umbral": None,
+            "epsilon_previo": None,
+            "t_previo": None,
+            "antes_positivo": True,
+        }
+    return {
+        "metodo": "camaras-envolvente-v1",
+        "criterio": CRITERIO_TRANSICION,
+        "clases": list(clases),
+        "direccion": "por_clase",
+        "pesos_clase": {c: str(i + 1) for i, c in enumerate(clases)},
+        "epsilon_least_core": _racional(eps),
+        "numero_camaras": len(camaras),
+        "camaras": [{
+            "indice": c["indice"],
+            "t": _racional(c["t"]),
+            "epsilon": _racional(c["epsilon"]),
+            "derivada_derecha": _racional(c["derivada"]),
+            "numero_colecciones_activas": c["numero_colecciones_activas"],
+            "coaliciones_activas": c["coaliciones_activas"],
+        } for c in camaras],
+        "derivadas_no_decrecientes": no_decrecen,
+        "salto_concavidad_muro": {
+            "hay_muro": muro["hay_muro"],
+            "t": _racional(muro["t"]) if muro["hay_muro"] else None,
+            "derivada_izquierda": _racional(muro["derivada_izquierda"])
+            if muro["hay_muro"] else None,
+            "derivada_derecha": _racional(muro["derivada_derecha"])
+            if muro["hay_muro"] else None,
+            "delta_derivada": _racional(muro["delta_derivada"])
+            if muro["hay_muro"] else None,
+            "salto_margen": _racional(muro["salto_margen"])
+            if muro["hay_muro"] else None,
+            "convexidad_estricta": muro["convexidad_estricta"],
+        },
+        "umbral_nucleo": bloque_umbral,
+        "numero_camaras_hasta_nucleo": num_camaras_hasta_nucleo(camaras),
+    }
+
+
 def sensibilidad_dual(deltas: dict[tuple[str, ...], int],
                       clases: tuple[str, ...] = CLASES_K) -> dict:
     """Politopo dual `Lambda*(c)`, derivada de Danskin y camara parametrica.
@@ -2527,6 +2778,10 @@ def acoplamiento_k(raiz: Path, union: dict,
         # H31_1 · politopo dual Lambda*(c), derivada direccional de Danskin y
         # radio de camara parametrica en dos direcciones canonicas.
         bloque["sensibilidad_dual"] = sensibilidad_dual(deltas, clases)
+        # H32_1 · trayectoria completa de camaras, salto en el primer muro y
+        # umbral exacto de restauracion del nucleo bajo la direccion por clase.
+        bloque["transicion_camara"] = transicion_camara(deltas, clases,
+                                                       eps=eps25)
         # H26_1 · la geometría afín y Weber viajan con el recibo.
         bloque["metricas_nucleo"] = _bloque_metricas(
             eps25, verts25, clases, x_nu, delta_union, deltas)
@@ -3461,6 +3716,14 @@ def _self_test() -> int:
         finitos31 = 0
         tmax31 = None
         colmax31 = 0
+        # H32_1 · transicion de camaras y umbral de restauracion del nucleo.
+        fallos32 = []
+        cams32 = {}
+        muros32 = 0
+        muros_pos32 = 0
+        fin32 = 0
+        fin_pos32 = 0
+        tmax32 = None
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -3763,6 +4026,74 @@ def _self_test() -> int:
                     if not (epsilon_least_core(pert31b, clases24)
                             > eps31 + 2 * t31 * D31):
                         fallos31.append((familia, "cruce_muro"))
+                # H32_1 · transicion completa de camaras: pendientes derechas
+                # no decrecientes, identidad lineal dentro de cada camara,
+                # salto estrictamente positivo en cada muro y umbral exacto
+                # de restauracion del nucleo con el lado previo positivo.
+                t32 = transicion_camara(juego, clases24)
+                cams32[t32["numero_camaras"]] = (
+                    cams32.get(t32["numero_camaras"], 0) + 1)
+                if not t32["derivadas_no_decrecientes"]:
+                    fallos32.append((familia, "no_decrecen"))
+                lista32 = t32["camaras"]
+                for idx32, cam32 in enumerate(lista32):
+                    t_j32 = Fraction(cam32["t"]["num"], cam32["t"]["den"])
+                    v_j32 = Fraction(cam32["epsilon"]["num"],
+                                     cam32["epsilon"]["den"])
+                    d_j32 = Fraction(cam32["derivada_derecha"]["num"],
+                                     cam32["derivada_derecha"]["den"])
+                    if idx32 + 1 < len(lista32):
+                        sig32 = lista32[idx32 + 1]
+                        t_s32 = Fraction(sig32["t"]["num"], sig32["t"]["den"])
+                        d_s32 = Fraction(sig32["derivada_derecha"]["num"],
+                                         sig32["derivada_derecha"]["den"])
+                        medio32 = (t_j32 + t_s32) / 2
+                        muros32 += 1
+                        if d_s32 > d_j32:
+                            muros_pos32 += 1
+                        else:
+                            fallos32.append((familia, "salto", idx32))
+                    else:
+                        medio32 = t_j32 + Fraction(1)
+                    pert32 = {
+                        q: Fraction(juego.get(q, 0))
+                        + medio32 * direc31.get(q, Fraction(0))
+                        for q in _subconjuntos(clases24)}
+                    if (epsilon_least_core(pert32, clases24)
+                            != v_j32 + (medio32 - t_j32) * d_j32):
+                        fallos32.append((familia, "identidad", idx32))
+                u32 = t32["umbral_nucleo"]
+                if u32["finito"]:
+                    fin32 += 1
+                    t_n32 = Fraction(u32["valor"]["num"],
+                                     u32["valor"]["den"])
+                    if t_n32 > 0:
+                        fin_pos32 += 1
+                    tmax32 = (t_n32 if tmax32 is None
+                              else max(tmax32, t_n32))
+                    pert32b = {
+                        q: Fraction(juego.get(q, 0))
+                        + t_n32 * direc31.get(q, Fraction(0))
+                        for q in _subconjuntos(clases24)}
+                    if not epsilon_least_core(pert32b, clases24) <= 0:
+                        fallos32.append((familia, "umbral", t_n32))
+                    if u32["t_previo"] is not None:
+                        t_p32 = Fraction(u32["t_previo"]["num"],
+                                         u32["t_previo"]["den"])
+                        pert32c = {
+                            q: Fraction(juego.get(q, 0))
+                            + t_p32 * direc31.get(q, Fraction(0))
+                            for q in _subconjuntos(clases24)}
+                        if not epsilon_least_core(pert32c, clases24) > 0:
+                            fallos32.append((familia, "antes", t_p32))
+                else:
+                    cam32 = lista32[-1]
+                    d_f32 = Fraction(cam32["derivada_derecha"]["num"],
+                                     cam32["derivada_derecha"]["den"])
+                    v_f32 = Fraction(cam32["epsilon"]["num"],
+                                     cam32["epsilon"]["den"])
+                    if not (d_f32 >= 0 and v_f32 > 0):
+                        fallos32.append((familia, "infinito"))
         casos.append(("nucleolo_barrido", not fallos24,
                       f"juegos=120 fallos={len(fallos24)} "
                       f"rondas_max={rondas24}", None))
@@ -4053,6 +4384,81 @@ def _self_test() -> int:
                       f"bar={_b31ab['cobertura']['texto']} "
                       f"D=-10/3 t*=3/5", None))
 
+        # H32_1 · canario de dos clases: c(a)=c(b)=1, c(ab)=3. No hay muro
+        # (una sola coleccion balanceada, t*=infinito), pero eps* decrece a
+        # ritmo -3/2 y el nucleo se restaura en t=1/3. El lado previo en
+        # t=1/6 vale 1/4: demuestra que t_nucleo y t* miden cosas distintas.
+        t32k2 = transicion_camara(par_proy, ("a", "b"))
+        u32k2 = t32k2["umbral_nucleo"]
+        ok_t32k2 = (
+            t32k2["numero_camaras"] == 1
+            and t32k2["camaras"][0]["epsilon"]["texto"] == "1/2"
+            and t32k2["camaras"][0]["derivada_derecha"]["texto"] == "-3/2"
+            and not t32k2["salto_concavidad_muro"]["hay_muro"]
+            and u32k2["finito"] and u32k2["texto"] == "1/3"
+            and u32k2["numero_camaras_hasta_nucleo"] == 1
+            and u32k2["epsilon_previo"]["texto"] == "1/4"
+            and u32k2["t_previo"]["texto"] == "1/6"
+            and u32k2["antes_positivo"] and not u32k2["nucleo_en_t0"]
+            and not sensibilidad_dual(par_proy, ("a", "b"))[
+                "direccion_por_clase"]["radio_camara"]["finito"])
+        casos.append(("transicion_k2", ok_t32k2,
+                      f"cams=1 t_nucleo={u32k2['texto']} "
+                      f"eps_prev={u32k2['epsilon_previo']['texto']} "
+                      f"t*=infinito", None))
+
+        # H32_1 · canario real de `agent-browser`: dos camaras, muro en 3/5
+        # con salto D+ - D- = 5/6 y margen -5/6. eps* ya es 0 en t=0, de
+        # modo que el nucleo esta restaurado desde el principio.
+        t32ab = transicion_camara(ab, ab_clases)
+        _m32ab = t32ab["salto_concavidad_muro"]
+        ok_t32ab = (
+            t32ab["numero_camaras"] == 2
+            and t32ab["camaras"][1]["t"]["texto"] == "3/5"
+            and t32ab["camaras"][0]["derivada_derecha"]["texto"] == "-10/3"
+            and t32ab["camaras"][1]["derivada_derecha"]["texto"] == "-5/2"
+            and _m32ab["hay_muro"] and _m32ab["convexidad_estricta"]
+            and _m32ab["delta_derivada"]["texto"] == "5/6"
+            and _m32ab["salto_margen"]["texto"] == "-5/6"
+            and t32ab["umbral_nucleo"]["finito"]
+            and t32ab["umbral_nucleo"]["texto"] == "0/1"
+            and t32ab["umbral_nucleo"]["nucleo_en_t0"])
+        casos.append(("transicion_agent_browser", ok_t32ab,
+                      f"cams={t32ab['numero_camaras']} "
+                      f"muro={_m32ab['t']['texto']} "
+                      f"dD={_m32ab['delta_derivada']['texto']} "
+                      f"t_nucleo=0", None))
+
+        # H32_1 · canario sintetico de tres camaras con eps*>0: el nucleo se
+        # restaura en 1/12, antes del primer muro en 5/6. Las pendientes
+        # derechas -4, -3, -2 no decrecen y cada muro salta +1.
+        tres32 = {("a",): 5, ("b",): 0, ("c",): 5,
+                  ("a", "b"): 1, ("a", "c"): 6, ("b", "c"): 2,
+                  ("a", "b", "c"): 5}
+        t32t3 = transicion_camara(tres32, ("a", "b", "c"))
+        _c32 = t32t3["camaras"]
+        _m32b = t32t3["salto_concavidad_muro"]
+        _u32b = t32t3["umbral_nucleo"]
+        ok_t32t3 = (
+            t32t3["numero_camaras"] == 3
+            and [c["t"]["texto"] for c in _c32] == ["0/1", "5/6", "7/6"]
+            and [c["epsilon"]["texto"] for c in _c32]
+            == ["1/3", "-3/1", "-4/1"]
+            and [c["derivada_derecha"]["texto"] for c in _c32]
+            == ["-4/1", "-3/1", "-2/1"]
+            and t32t3["derivadas_no_decrecientes"]
+            and _m32b["delta_derivada"]["texto"] == "1/1"
+            and _m32b["salto_margen"]["texto"] == "-1/1"
+            and _u32b["finito"] and _u32b["texto"] == "1/12"
+            and _u32b["epsilon_previo"]["texto"] == "1/6"
+            and _u32b["t_previo"]["texto"] == "1/24"
+            and _u32b["antes_positivo"]
+            and _u32b["numero_camaras_hasta_nucleo"] == 1)
+        casos.append(("transicion_tres_camaras", ok_t32t3,
+                      f"cams=3 muro={_m32b['t']['texto']} "
+                      f"t_nucleo={_u32b['texto']}<t* "
+                      f"dD={_m32b['delta_derivada']['texto']}", None))
+
         casos.append(("banzhaf_barrido", not fallos28,
                       f"juegos=120 fallos={len(fallos28)} "
                       f"deff_no_nulo={deff_no_nulo28} "
@@ -4072,6 +4478,12 @@ def _self_test() -> int:
                       f"juegos=120 fallos={len(fallos31)} dims={dim31} "
                       f"col_max={colmax31} t_finitos={finitos31} "
                       f"t_max={tmax31}", None))
+
+        casos.append(("transicion_barrido", not fallos32,
+                      f"juegos=120 fallos={len(fallos32)} cams={cams32} "
+                      f"muros={muros32} muros_pos={muros_pos32} "
+                      f"t_nucleo_finitos={fin32} t_nucleo_pos={fin_pos32} "
+                      f"t_nucleo_max={tmax32}", None))
 
         # H25_1 · barrido simetrico: c(S) solo depende de |S|. Cuando τ esta
         # definido y el nucleo no es vacio (ε* <= 0), τ debe coincidir con ν.

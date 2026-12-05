@@ -1870,3 +1870,156 @@ por el mismo bloqueo externo, que no se repina.
   verifican que no se contradicen y que los SHA-256 de `.r1cs`/`.wtns`
   recomputan, no que los circuitos se ejecuten ni que la colisión modular
   comprometa un despliegue.
+
+## Acto 32 · transición de cámaras, salto de derivada y umbral del núcleo (`K8` Anillo 19)
+
+El Acto 31 midió el primer muro: hasta `t*`, `ε*` es lineal y la colección
+óptima no cambia. El Acto 32 cruza ese muro: recorre la envolvente entera por
+cámaras, certifica el signo del salto de derivada y localiza el umbral exacto
+en que el least core se restaura (`ε* ≤ 0`), que puede llegar antes que `t*`.
+
+**H32_1 · convexidad de `ε*`, salto en el muro y `t_núcleo`.** Cada colección
+balanceada minimal propia aporta una recta afín `obj_b(c) + t·s_b`; `ε*(c+t·δc)`
+es su envolvente superior, luego es convexa, continua y su derivada derecha
+`D(t)` no decrece. En la cámara `j`,
+
+```
+ε*(c + t·δc) = v_j + (t − t_j)·D_j,
+```
+
+y el primer muro `t₁` resuelve `obj_b + t·s_b = v₀ + t·D₀` con `s_b > D₀`. Allí
+`ΔD = D⁺ − D⁻ ≥ 0` es la curvatura positiva de la envolvente. El margen
+`m = −ε*` es cóncavo y sufre el salto opuesto: `m'(t₁⁺) − m'(t₁⁻) = −ΔD ≤ 0`.
+El bloque publica ambas caras (`delta_derivada`, `salto_margen`) para que el
+signo no se pueda confundir. El umbral de restauración del núcleo es
+
+```
+t_núcleo = inf { t ≥ 0 : ε*(c + t·δc) ≤ 0 },
+```
+
+finito solo si alguna cámara tiene `D_j < 0` y `v_j > 0` y el cruce
+`t_j + (−v_j)/D_j` cae dentro de ella; si `D_j ≥ 0` con `v_j > 0`, el valor no
+vuelve a cruzar el cero y `t_núcleo = ∞`.
+
+El kernel añade `_lineas_dual`, `_camara`, `_trayectoria_camaras`,
+`derivada_derecha_muro`, `salto_concavidad_muro`, `umbral_nucleo_clase`,
+`num_camaras_hasta_nucleo` y `transicion_camara`, con `CRITERIO_TRANSICION`, y
+lo cablea en `acoplamiento_k`. Cuatro canarios llevan el self-test de `53/53` a
+`57/57`:
+
+- `transicion_k2`: una sola cámara, `ε* = 1/2`, `D = −3/2`, sin muro,
+  `t_núcleo = 1/3` con `ε_previo = 1/4` en `t = 1/6`; `t* = ∞`. Demuestra que
+  `t_núcleo` y `t*` miden cosas distintas.
+- `transicion_agent_browser`: dos cámaras, muro en `3/5` con
+  `D⁻ = −10/3 → D⁺ = −5/2`, `ΔD = 5/6`, salto de margen `−5/6` y
+  `t_núcleo = 0`.
+- `transicion_tres_camaras`: tres cámaras en `t = 0, 5/6, 7/6` con
+  `ε* = 1/3, −3, −4` y `D = −4, −3, −2`; `ΔD = 1`, `t_núcleo = 1/12 < t* = 5/6`
+  y `ε_previo = 1/6` en `t = 1/24`.
+- `transicion_barrido`: `120` juegos, `0` fallos, cámaras
+  `{2: 39, 3: 55, 4: 17, 5: 7, 6: 2}`, `238` muros y los `238` con salto
+  estrictamente positivo; `t_núcleo` finito en los `120`, positivo en `44` y
+  máximo `4/5`. En cada juego se comprueba la identidad lineal en el punto
+  medio de cada cámara, el salto estricto en cada muro y que el lado previo al
+  umbral sigue positivo.
+
+Los tres paquetes reales conservan la misma estructura:
+
+| paquete | cámaras | trayectoria `(t → ε*, D⁺)` | primer muro | `ΔD` | salto margen | `t_núcleo` |
+|---|---:|---|---:|---:|---:|---:|
+| `agent-browser` | 2 | `0 → 0, −10/3` · `3/5 → −2, −5/2` | `3/5` | `5/6` | `−5/6` | `0` |
+| `formalizacion-monotile` | 3 | `0 → 0, −5` · `11/5 → −11, −10/3` · `61/10 → −24, −5/2` | `11/5` | `5/3` | `−5/3` | `0` |
+| `ace-step-ui` | 2 | `0 → 0, −10/3` · `6/5 → −4, −5/2` | `6/5` | `5/6` | `−5/6` | `0` |
+
+**H32_2 · plantilla, empaquetador y paquetes.** La plantilla incorpora
+`_nk_transicion`: reconstruye las rectas duales desde las partidas y exige
+igualdad exacta con `transicion_camara` cuando `2 ≤ n ≤ 5`; los `120` juegos del
+barrido coinciden dict a dict. El empaquetador renderiza la sección «Transición
+de cámaras y umbral del núcleo» y añade tres canarios
+(`cliente_k_trans_camara`, `cliente_k_trans_muro`, `cliente_k_trans_umbral`),
+que devuelven `RC 3` ante una cámara, un salto o un umbral incoherentes; su
+self-test pasa de `105/105` a `108/108`. Los paquetes se regeneraron desde los
+mismos clones fijados:
+
+| paquete | digesto | veredicto | RC |
+|---|---|---|---|
+| `agent-browser` | `b27b9c24324cfda5` | `APTO` | 0 |
+| `formalizacion-monotile` | `4784921588276ad9` | `APTO_CON_FRONTERA` | 0 |
+| `ace-step-ui` | `f04733b72b680d81` | `NO_APTO` | 1 |
+
+`shasum -a 256 -c` cierra en los tres y no aparece ninguna ruta `/Users/marlene`.
+Los tres verificadores vuelven a ser byte a byte iguales a la plantilla (`h16`
+`be34367ed7fe8817`) y sus self-tests dan `154053/154053`, `139918/139918` y
+`143371/143371`, todos `RC 0`.
+
+**H32_3 · `K8` Anillo 19: FM `7f72b6b`, ELQ `f4b85b5`, PC `64eb804`, ACFP `67b0a78`, puente `bda526e`.**
+Los pines externos se mueven a `formalizacion-monotile 7f72b6b` (H19),
+`exact-lattice-quantiles f4b85b5` (`H_ELQ_17`), `protocol-core 64eb804`
+(Anillo 17), `auditoria-circuitos-fp 67b0a78` (`v0.7.0`) y se añade
+`puente-unificado-obstruccion bda526e` (`v0.1.0`); `cohomologia-consistencia-ia`
+conserva `77163ec`. El corpus externo pasa de `767` a `879/879` (`0`
+divergentes, `0` no medidas, `0` no aplica), con `112` leyes nuevas: `39` de FM
+`readme19`, `16` de ELQ `readme17`, `14` de PC `anillos17`, `18` de ACFP
+(`readme07` + `teoria07`) y `25` del puente (`readme` + `teoria`). Las leyes
+antiguas de FM `readme16`/`readme17`, ELQ `readme16`, PC `anillos16` y ACFP
+`readme06` siguen conformes en los commits nuevos.
+
+- **FM H19 §31**: la tabla `77×24 = 1848`, `101×24 = 2424`, `76×24 = 1824`;
+  D12 de orden `24` con `12/12` matrices, `det₄ = +1`, giro `det = +1` y
+  reflejo `det = −1`; `S = ±64`, `S_ext = −4960`, `S_int = +32`, bordes
+  `−4928`, `−6464`, `−4864`, con `S_borde ≡ 0 (mod 64)` y
+  `S_int ≡ 32 (mod 64)`; Lean de `194` líneas, `[propext]`, sin
+  `sorry/admit/axiom/native_decide` y `lake build` en `50` trabajos; `24`
+  módulos / `115` teoremas, `17` grupos / `1 694 043` casos y `59` artefactos.
+  Como `S_ext` no es múltiplo de `64`, la ley concreta certifica
+  `|S_borde − S_ext| = 32`, que despeja `|S_int| = 32`.
+- **ELQ `H_ELQ_17`**: `V*_puro = 14/17 ≤ V*_mixto = 14/17 ≤ V*_presciente = 1`
+  y `Δ_mix = 0`; la matriz `4 × |Σ|` sobre `{30,45,60,90}³` cubre `64`
+  secuencias. La tabla de partición se rehace exacta para `3`, `4` y `5`
+  reservas: la brecha es suma de tres términos no negativos con
+  `Δ_memoria = 0`, y salen `14/17, 27/38, 3/5` como `V*_[0,B]` frente a
+  `7/17, 7/17, 11/32` como `V*_[a,b]`. Las bifurcaciones se publican:
+  `λ = 1/80` (`54 → 55` clases) y salto de valor en `λ = 27/70`, de `14/17` en
+  `3/8` a `19/30`, sobre `211` candidatos.
+- **PC Anillo 17**: el semigrupo `{2a + 3b}` en la caja `[0,3]×[0,2]` alcanza
+  `{0,2,3,…,10,12}` y omite `1` y `11`; `M = [[2,3]]`, `b = 4` y caja `[0,1]²`
+  dan `{−5,−3,−2,0}`, que certifica distancia `1` en `−4`; radios `4/3` con
+  caja segura `[0,1]×[0,4]` e interferencias `(2,2), (3,1), (3,2), (3,4)`;
+  límites `20000`, `256`, `8` y `200000`; Möbius `0` en el árbol y `3` en el
+  triángulo; el cuerpo del anillo 16 conserva su digest byte a byte.
+- **ACFP v0.7.0**: H_ZK_13 (matrices de multiplicación, Krylov, `dim_krull = 2`
+  y `U = [1,2]`; `maleabilidad_benigna_bn254` con `dim A = 8` y `M_out = 0`;
+  `ambiguedad_salida_bn254` de grado `8` con raíces `0..7`) y H_ZK_14
+  (`less_than3` con anuladores `∏(a−i)` y `∏(b−j)`; los testigos
+  `d = (1,1,1,0)` y `d = (p−1,0,0,1)` dan salidas `1` y `0` con el mismo
+  `(a,b) = (0,1)`; `64` especializaciones y `dim = 1`). El README clasifica
+  los cinco estados de la salida y la TEORÍA enuncia §18 y §19.
+- **Puente v0.1.0**: `C₃` con `det A = 2`, Smith `(1,1,2)`, `L_Z = 2`,
+  `L_Q = 1`, `Δ = 1` y Stokes `1`; `C₄` de rango `3`, núcleo `(1,−1,1,−1)` y
+  `Δ = 0`; árbol de rango `2`, `H¹ = 0` y `Δ = 0`. Least core `ε* = 1/3` en
+  `(1/3,1/3,1/3)` para `C₃` y `0` para `C₄`/árbol; Shapley
+  `(1/3,1/3,1/3)`, `(3/4,1/12,1/12,1/12)`, `(1/6,1/6,2/3)`; Banzhaf
+  `(1/2,1/2,1/2)`, `(7/8,1/8,1/8,1/8)`, `(1/4,1/4,3/4)`; proyección de
+  Shapley `0`, `1/12`, `1/6`; Bellman `V* = 2`, `V_rolling = 0`, `Σδ = 2`.
+  El README declara `120` pruebas, `53` del self-test y `35` del verificador.
+
+El canario externo sube de `37/37` a `44/44`: el limpio cierra en `RC 0` con
+`879` leyes y cada mutante en `RC 1`. Las siete agujas nuevas son
+`` | H14 (anillo) | 77 | 1848 | `` en FM, `V*_puro = 14/17` en ELQ,
+``los radios son `4/3` `` en PC, `` `v0.7.0`: H_ZK_13 `` y
+`## 18. Operadores de multiplicación` en ACFP, y `` `V* = 2` `` y
+`C_3:  det A = 2` en el puente.
+
+Límites medidos:
+
+- La transición se mide sobre la tabla `c(S) = ΔG(S)` para `2 ≤ n ≤ 5`, no
+  sobre el least core del sistema real. En los tres paquetes `ε*(0) = 0`, de
+  modo que `t_núcleo = 0` ejercita la rama ya restaurada; los `44/120` umbrales
+  positivos del barrido son los que prueban la rama de cruce.
+- La convexidad y el signo `ΔD ≥ 0` son exactos para `ε*`; el margen cambia de
+  signo porque `m = −ε*`. El bloque publica las dos caras y los canarios fijan
+  ambas, pero eso no demuestra que la tabla describa al sujeto.
+- Las leyes del Anillo 19 recomputan la aritmética de tablas y recibos
+  declarados en los commits fijados; no ejecutan Lean, Rust ni la LP externa.
+  Certifican que los textos y los artefactos no se contradicen, no que los
+  programas se comporten como declaran.

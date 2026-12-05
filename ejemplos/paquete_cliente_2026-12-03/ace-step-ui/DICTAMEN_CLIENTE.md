@@ -1,6 +1,6 @@
 # Dictamen B2B · Cliente único
 
-**Fecha de emisión:** 2026-12-03
+**Fecha de emisión:** 2026-12-04
 
 **Veredicto: `NO_APTO`** (rc 1).
 
@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 1 | 5 | 0 | `e504cc38ed07ea50` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `9c5bbeac98a70556` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `10bbe654d0a220a5` |
+| `D` | deriva declarativa | sí | 1 | 5 | 0 | `ee376e85a0b0e619` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `0c75c1369b94b25c` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `e22a8664ca08d1c6` |
 
 - materia medida: 17
 - identidad entre aristas: cierra
@@ -332,6 +332,22 @@ alcanza la trayectoria lineal, de modo que dentro de la cámara
 - baricentro: cobertura 1/2 · suma 1/1 · balanceado sí · óptimo sí · soporte máximo sí
 - perturbación uniforme: `D = -1/1` · cámara: infinito
 - dirección por clase `{'cli_ejemplos': '1', 'documentacion': '2', 'nucleo': '3', 'pruebas': '4'}`: `D = -10/3` · `t* = 6/5`
+
+
+### Transición de cámaras y umbral del núcleo
+
+`ε*(c+tδc)` es el máximo de rectas afines, luego es convexa y su
+derivada derecha no decrece. Cada muro resuelve
+`obj_b+t·s_b = v_j+(t−t_j)·D_j` con `s_b > D_j`; el salto
+`D⁺ − D⁻ ≥ 0` es la curvatura positiva del envelope, y el margen
+`m = −ε*` (cóncavo) salta en `D⁻ − D⁺ ≤ 0`. El umbral
+`t_núcleo = inf{t ≥ 0 : ε*(c+tδc) ≤ 0}` localiza la restauración
+exacta del núcleo, que puede ocurrir antes del primer muro.
+
+- método: `camaras-envolvente-v1` · cámaras: 2 · derivadas no decrecientes: sí
+- trayectoria: `t=0/1` → `ε*=0/1` · `D⁺=-10/3` · `t=6/5` → `ε*=-4/1` · `D⁺=-5/2`
+- primer muro: `t = 6/5` · `D⁻ = -10/3` · `D⁺ = -5/2` · `D⁺−D⁻ = 5/6` · salto del margen `-5/6`
+- umbral del núcleo: `t_núcleo = 0/1` · cámaras hasta el núcleo: 1 · ε* en el umbral: 0/1 · lado previo positivo: sí
 
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;

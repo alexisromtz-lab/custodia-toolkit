@@ -848,6 +848,52 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             "",
         ]
 
+    tc = ak.get("transicion_camara") or {}
+    if tc:
+        mc = tc.get("salto_concavidad_muro") or {}
+        un = tc.get("umbral_nucleo") or {}
+
+        def _txt(x):
+            return x.get("texto") if isinstance(x, dict) else "—"
+
+        filas = []
+        for cam in tc.get("camaras") or []:
+            filas.append(
+                f"`t={cam.get('t', {}).get('texto')}` → "
+                f"`ε*={cam.get('epsilon', {}).get('texto')}` · "
+                f"`D⁺={cam.get('derivada_derecha', {}).get('texto')}`")
+        lineas += [
+            "",
+            "### Transición de cámaras y umbral del núcleo",
+            "",
+            "`ε*(c+tδc)` es el máximo de rectas afines, luego es convexa y su",
+            "derivada derecha no decrece. Cada muro resuelve",
+            "`obj_b+t·s_b = v_j+(t−t_j)·D_j` con `s_b > D_j`; el salto",
+            "`D⁺ − D⁻ ≥ 0` es la curvatura positiva del envelope, y el margen",
+            "`m = −ε*` (cóncavo) salta en `D⁻ − D⁺ ≤ 0`. El umbral",
+            "`t_núcleo = inf{t ≥ 0 : ε*(c+tδc) ≤ 0}` localiza la restauración",
+            "exacta del núcleo, que puede ocurrir antes del primer muro.",
+            "",
+            f"- método: `{tc.get('metodo')}` · cámaras: "
+            f"{tc.get('numero_camaras')} · derivadas no decrecientes: "
+            f"{'sí' if tc.get('derivadas_no_decrecientes') else 'no'}",
+            f"- trayectoria: {' · '.join(filas) or '∅'}",
+            f"- primer muro: `t = {_txt(mc.get('t'))}` · "
+            f"`D⁻ = {_txt(mc.get('derivada_izquierda'))}` · "
+            f"`D⁺ = {_txt(mc.get('derivada_derecha'))}` · "
+            f"`D⁺−D⁻ = {_txt(mc.get('delta_derivada'))}` · "
+            f"salto del margen "
+            f"`{_txt(mc.get('salto_margen'))}`",
+            f"- umbral del núcleo: `t_núcleo = {un.get('texto')}` · "
+            f"cámaras hasta el núcleo: "
+            f"{un.get('numero_camaras_hasta_nucleo')} · "
+            f"ε* en el umbral: "
+            f"{_txt(un.get('epsilon_en_umbral'))} · "
+            f"lado previo positivo: "
+            f"{'sí' if un.get('antes_positivo') else 'no'}",
+            "",
+        ]
+
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -1878,6 +1924,31 @@ def _self_test() -> int:
         casos.append(("cliente_k_sens_camara",
                       _resellar(doc_sc, raiz / "cliente-k-sens-camara") == 3,
                       "dimension dual incoherente -> rc 3"))
+        # --- H32_2 · transicion de camaras: un canario por la derivada
+        # derecha, por el salto en el primer muro y por el umbral del nucleo.
+        doc_tc = _copy.deepcopy(res_k["rec"])
+        fila = doc_tc["acoplamiento_k"]["transicion_camara"][
+            "camaras"][-1]["derivada_derecha"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_trans_camara",
+                      _resellar(doc_tc, raiz / "cliente-k-trans-cam") == 3,
+                      "derivada derecha incoherente -> rc 3"))
+        doc_tm = _copy.deepcopy(res_k["rec"])
+        fila = doc_tm["acoplamiento_k"]["transicion_camara"][
+            "salto_concavidad_muro"]
+        fila["hay_muro"] = not fila["hay_muro"]
+        casos.append(("cliente_k_trans_muro",
+                      _resellar(doc_tm, raiz / "cliente-k-trans-muro") == 3,
+                      "muro incoherente -> rc 3"))
+        doc_tu = _copy.deepcopy(res_k["rec"])
+        fila = doc_tu["acoplamiento_k"]["transicion_camara"][
+            "umbral_nucleo"]["valor"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_trans_umbral",
+                      _resellar(doc_tu, raiz / "cliente-k-trans-umbral") == 3,
+                      "umbral del nucleo incoherente -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

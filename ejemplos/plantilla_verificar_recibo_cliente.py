@@ -836,6 +836,202 @@ def _nk_sensibilidad(g, clases):
     }
 
 
+CRITERIO_TRANSICION = (
+    "convexidad de eps* y transicion de camara: eps*(c+t dc) es el maximo de "
+    "las rectas afines obj_b(c)+t s_b sobre las colecciones balanceadas "
+    "minimales propias, luego es convexa, continua y su derivada derecha D(t) "
+    "es no decreciente; en la camara j, eps*(c+t dc)=v_j+(t-t_j)D_j. El primer "
+    "muro t_1 resuelve obj_b+t s_b=v_0+t D_0 con s_b>D_0, y alli el salto de "
+    "pendiente es D_1-D_0>=0. El margen m=-eps* es concavo y su salto es "
+    "m'(t_1+)-m'(t_1-)=D_0-D_1<=0. El umbral de restauracion del nucleo es "
+    "t_nucleo=inf{t>=0: eps*(c+t dc)<=0}, finito solo si alguna camara tiene "
+    "D_j<0 y v_j>0 con t_j+(-v_j)/D_j dentro de la camara."
+)
+
+
+def _nk_lineas_dual(g, clases, direccion):
+    """Rectas afines `obj_b(c) + t·s_b` de las colecciones balanceadas."""
+    todas = [b for b in _nk_minimas(clases)
+             if frozenset(s for s, _ in b) != frozenset({clases})]
+
+    def dc(s):
+        return direccion.get(tuple(sorted(s)), Fraction(0))
+
+    def pendiente(b):
+        return (_nk_cobertura(b, clases) * dc(clases)
+                - sum((w * dc(s) for s, w in b), Fraction(0)))
+
+    return [(_nk_objetivo_dual(b, g, clases), pendiente(b), b) for b in todas]
+
+
+def _nk_camara(lineas, indice, t, valor, derivada):
+    activas = [b for obj, p, b in lineas if obj + t * p == valor]
+    return {
+        "indice": indice,
+        "t": t,
+        "epsilon": valor,
+        "derivada": derivada,
+        "numero_colecciones_activas": len(activas),
+        "coaliciones_activas": sorted({"+".join(s)
+                                       for b in activas for s, _w in b}),
+    }
+
+
+def _nk_trayectoria(g, clases, direccion, eps):
+    """Recorre la envolvente superior por camaras de pendiente no decreciente."""
+    lineas = _nk_lineas_dual(g, clases, direccion)
+    optimas = [p for obj, p, _b in lineas if obj == eps]
+    if not optimas:
+        raise ValueError("transicion sin colecciones optimas")
+    t = Fraction(0)
+    valor = eps
+    derivada = max(optimas)
+    camaras = [_nk_camara(lineas, 0, t, valor, derivada)]
+    for _paso in range(len(lineas) + 2):
+        candidatos = []
+        for obj, p, _b in lineas:
+            if p <= derivada:
+                continue
+            cruce = (valor - obj - t * derivada) / (p - derivada)
+            if cruce > t:
+                candidatos.append(cruce)
+        if not candidatos:
+            break
+        t_nueva = min(candidatos)
+        derecha = max(p for obj, p, _b in lineas
+                      if obj + t_nueva * p == valor + (t_nueva - t) * derivada)
+        if derecha <= derivada:
+            raise ValueError("transicion sin salto de pendiente")
+        t, valor, derivada = (t_nueva,
+                              valor + (t_nueva - t) * derivada, derecha)
+        camaras.append(_nk_camara(lineas, len(camaras), t, valor, derivada))
+    return camaras
+
+
+def _nk_salto_muro(camaras):
+    if len(camaras) < 2:
+        return {"hay_muro": False, "t": None,
+                "derivada_izquierda": None, "derivada_derecha": None,
+                "delta_derivada": None, "salto_margen": None,
+                "convexidad_estricta": False}
+    izq = camaras[0]["derivada"]
+    der = camaras[1]["derivada"]
+    return {
+        "hay_muro": True,
+        "t": camaras[1]["t"],
+        "derivada_izquierda": izq,
+        "derivada_derecha": der,
+        "delta_derivada": der - izq,
+        "salto_margen": izq - der,
+        "convexidad_estricta": der > izq,
+    }
+
+
+def _nk_umbral_nucleo(camaras):
+    total = len(camaras)
+    for j, cam in enumerate(camaras):
+        t_j, v_j, d_j = cam["t"], cam["epsilon"], cam["derivada"]
+        if v_j <= 0:
+            if j == 0:
+                return {"finito": True, "t": Fraction(0), "indice": 0,
+                        "epsilon": v_j, "epsilon_previo": None,
+                        "t_previo": None}
+            prev = camaras[j - 1]
+            medio = (prev["t"] + t_j) / 2
+            return {"finito": True, "t": t_j, "indice": j, "epsilon": v_j,
+                    "epsilon_previo": (prev["epsilon"]
+                                       + (medio - prev["t"]) * prev["derivada"]),
+                    "t_previo": medio}
+        if d_j < 0:
+            cruce = t_j + (-v_j) / d_j
+            if j + 1 == total or cruce <= camaras[j + 1]["t"]:
+                medio = (t_j + cruce) / 2
+                return {"finito": True, "t": cruce, "indice": j,
+                        "epsilon": Fraction(0),
+                        "epsilon_previo": v_j + (medio - t_j) * d_j,
+                        "t_previo": medio}
+        else:
+            break
+    return {"finito": False, "t": None, "indice": None, "epsilon": None,
+            "epsilon_previo": None, "t_previo": None}
+
+
+def _nk_transicion(g, clases):
+    """Trayectoria completa de `eps*` bajo `c ↦ c + t·δc` por clase."""
+    clases = tuple(sorted(clases))
+    if not (2 <= len(clases) <= 5):
+        raise ValueError("transicion requiere entre dos y cinco clases")
+    eps = _nk_eps(g, clases)
+    direccion = _nk_direccion_por_clase(clases)
+    camaras = _nk_trayectoria(g, clases, direccion, eps)
+    derivadas = [c["derivada"] for c in camaras]
+    no_decrecen = all(b >= a for a, b in zip(derivadas, derivadas[1:]))
+    muro = _nk_salto_muro(camaras)
+    umbral = _nk_umbral_nucleo(camaras)
+    if umbral["finito"]:
+        bloque_umbral = {
+            "finito": True,
+            "valor": _nk_rat(umbral["t"]),
+            "texto": _nk_rat(umbral["t"])["texto"],
+            "nucleo_en_t0": camaras[0]["epsilon"] <= 0,
+            "numero_camaras_hasta_nucleo": umbral["indice"] + 1,
+            "epsilon_en_umbral": _nk_rat(umbral["epsilon"]),
+            "epsilon_previo": _nk_rat(umbral["epsilon_previo"])
+            if umbral["epsilon_previo"] is not None else None,
+            "t_previo": _nk_rat(umbral["t_previo"])
+            if umbral["t_previo"] is not None else None,
+            "antes_positivo": (umbral["epsilon_previo"] is None
+                               or umbral["epsilon_previo"] > 0),
+        }
+        numero_hasta = umbral["indice"] + 1
+    else:
+        bloque_umbral = {
+            "finito": False,
+            "valor": None,
+            "texto": "infinito",
+            "nucleo_en_t0": camaras[0]["epsilon"] <= 0,
+            "numero_camaras_hasta_nucleo": None,
+            "epsilon_en_umbral": None,
+            "epsilon_previo": None,
+            "t_previo": None,
+            "antes_positivo": True,
+        }
+        numero_hasta = None
+    return {
+        "metodo": "camaras-envolvente-v1",
+        "criterio": CRITERIO_TRANSICION,
+        "clases": list(clases),
+        "direccion": "por_clase",
+        "pesos_clase": {c: str(i + 1) for i, c in enumerate(clases)},
+        "epsilon_least_core": _nk_rat(eps),
+        "numero_camaras": len(camaras),
+        "camaras": [{
+            "indice": c["indice"],
+            "t": _nk_rat(c["t"]),
+            "epsilon": _nk_rat(c["epsilon"]),
+            "derivada_derecha": _nk_rat(c["derivada"]),
+            "numero_colecciones_activas": c["numero_colecciones_activas"],
+            "coaliciones_activas": c["coaliciones_activas"],
+        } for c in camaras],
+        "derivadas_no_decrecientes": no_decrecen,
+        "salto_concavidad_muro": {
+            "hay_muro": muro["hay_muro"],
+            "t": _nk_rat(muro["t"]) if muro["hay_muro"] else None,
+            "derivada_izquierda": _nk_rat(muro["derivada_izquierda"])
+            if muro["hay_muro"] else None,
+            "derivada_derecha": _nk_rat(muro["derivada_derecha"])
+            if muro["hay_muro"] else None,
+            "delta_derivada": _nk_rat(muro["delta_derivada"])
+            if muro["hay_muro"] else None,
+            "salto_margen": _nk_rat(muro["salto_margen"])
+            if muro["hay_muro"] else None,
+            "convexidad_estricta": muro["convexidad_estricta"],
+        },
+        "umbral_nucleo": bloque_umbral,
+        "numero_camaras_hasta_nucleo": numero_hasta,
+    }
+
+
 def _nk_bloque_intervalos(vertices, clases, x_nu):
     filas = []
     for i, c in enumerate(clases):
@@ -1747,7 +1943,7 @@ def nucleolo_k(ak, g, clases, phi, e):
                "divergencia_shapley_nucleolo", "nucleo_vertices",
                "intervalos_nucleo", "valor_tau", "metricas_nucleo",
                "dividendos_harsanyi", "dualidad_bondareva",
-               "sensibilidad_dual")
+               "sensibilidad_dual", "transicion_camara")
     if n > 5:
         chk(e, all(ak.get(k) is None
                    for k in nombres + ("proyeccion_nucleo",)),
@@ -1786,6 +1982,8 @@ def nucleolo_k(ak, g, clases, phi, e):
         e.append("dualidad_bondareva: no coincide")
     if ak.get("sensibilidad_dual") != _nk_sensibilidad(g, clases):
         e.append("sensibilidad_dual: no coincide")
+    if ak.get("transicion_camara") != _nk_transicion(g, clases):
+        e.append("transicion_camara: no coincide")
     if n <= 4:
         beta_ef = {f["clase"]: Fraction(f["valor"]["num"],
                                        f["valor"]["den"])
@@ -1822,7 +2020,7 @@ def acop_k(c, e):
              "divergencia_shapley_nucleolo", "nucleo_vertices",
              "intervalos_nucleo", "valor_tau", "metricas_nucleo",
              "dividendos_harsanyi", "dualidad_bondareva",
-             "sensibilidad_dual"}
+             "sensibilidad_dual", "transicion_camara"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),
