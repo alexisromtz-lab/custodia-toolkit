@@ -2295,6 +2295,14 @@ RAICES_K8_EXTERNAS = {
     "puente-unificado-obstruccion-v07": "~/puente-unificado-obstruccion",
     "cohomologia-consistencia-ia-v08": "~/cohomologia-consistencia-ia",
     "formalizacion-monotile-h25": "~/formalizacion-monotile",
+    "protocol-core-a28": "~/protocol-core",
+    "protocol-core-a29": "~/protocol-core",
+    "formalizacion-monotile-h26": "~/formalizacion-monotile",
+    "formalizacion-monotile-h28": "~/formalizacion-monotile",
+    "exact-lattice-quantiles-v24": "~/exact-lattice-quantiles",
+    "auditoria-circuitos-fp-v15": "~/auditoria-circuitos-fp",
+    "puente-unificado-obstruccion-v09": "~/puente-unificado-obstruccion",
+    "cohomologia-consistencia-ia-v10": "~/cohomologia-consistencia-ia",
 }
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
@@ -2465,6 +2473,51 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "lean25": "FormalizacionMonotile/Topologia/"
                      "CoxeterInvariantesA2H25.lean",
         },
+    },
+    # Acto 39 · H39_3: anillos 28-29, H26-H28, H_ELQ_24, H_ZK_29-30,
+    # H_UNI_33-36 y H_COH_20-21 en pines sufijados, sin mover lo ya medido.
+    "protocol-core-a28": {
+        "commit": "9642a26c60aa92d82dd8a884e9ee2e090f224222",
+        "artefactos": {},
+        "textos": {"anillos28": "COMPOSICION.md"},
+    },
+    "protocol-core-a29": {
+        "commit": "70a4ec6199f8711013b04bbe3e31f3ce46fea335",
+        "artefactos": {},
+        "textos": {"anillos29": "COMPOSICION.md"},
+    },
+    "formalizacion-monotile-h26": {
+        "commit": "779afc109eea2866b20901dd190251d9b6d9740a",
+        "artefactos": {},
+        "textos": {"readme26": "README.md", "readme27": "README.md"},
+    },
+    "formalizacion-monotile-h28": {
+        "commit": "8e467fa9e99afabc4371a8a9743bf2a2e9daf2c8",
+        "artefactos": {},
+        "textos": {"readme28": "README.md"},
+    },
+    "exact-lattice-quantiles-v24": {
+        "commit": "b513ec8e372c124e93be2c890828887c78881f35",
+        "artefactos": {},
+        "textos": {"readme24": "README.md"},
+    },
+    "auditoria-circuitos-fp-v15": {
+        "commit": "daa4a84204997cde3abf2752665fec210c3d2b5d",
+        "artefactos": {},
+        "textos": {"readme28": "README.md",
+                   "teoria28": "TEORIA_CIRCUITOS_FP.md"},
+    },
+    "puente-unificado-obstruccion-v09": {
+        "commit": "48700d6318bf83af0a0960f4cf6ae60f99655674",
+        "artefactos": {},
+        "textos": {"readme09": "README.md",
+                   "teoria09": "TEORIA_UNIFICADA.md"},
+    },
+    "cohomologia-consistencia-ia-v10": {
+        "commit": "fe8a1b40e502db2005864c2f1ef34b0d0c58ef81",
+        "artefactos": {},
+        "textos": {"readme10": "README.md",
+                   "teoria10": "TEORIA_COHOMOLOGIA_IA.md"},
     },
 }
 
@@ -9948,6 +10001,807 @@ def k8_fm_readme25(reg: Registro, rel: str, texto: str) -> None:
             "cada cara tiene exactamente seis pasos de espejo")
 
 
+def k8_protocol_anillos28(reg: Registro, rel: str, texto: str) -> None:
+    """Anillo 28: geodesicas primas, ecuacion funcional y Hodge simplicial."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.28.titulo", rel, True,
+            "### Geodesicas primas, ecuacion funcional y Hodge simplicial"
+            in texto, "el anillo 28 abre la seccion aritmetica")
+    _k8_ley(reg, f"K8.{rel}.28.banderas", rel, True,
+            all(f in plano for f in ("geodesicas_primas_ihara",
+                                     "ecuacion_funcional_ihara",
+                                     "hodge_simplicial_2d")),
+            "las tres banderas opt-in del anillo 28 se nombran")
+    _k8_ley(reg, f"K8.{rel}.28.mobius", rel, True,
+            "π_prim(k) = (1/k) Σ_{d | k} μ(k/d) N_d" in plano,
+            "la inversion de Mobius entera define los primos")
+    primos = (0, 0, 8, 6, 0, 12)
+    mitad = tuple(p // 2 for p in primos)
+    _k8_ley(reg, f"K8.{rel}.28.k4", rel, (primos, mitad),
+            ((0, 0, 8, 6, 0, 12), (0, 0, 4, 3, 0, 6))
+            if ("`π_prim = (0, 0, 8, 6, 0, 12)`" in plano
+                and "`(0, 0, 4, 3, 0, 6)`" in plano) else None,
+            "K4 publica pi_prim y su mitad sin orientar")
+    _k8_ley(reg, f"K8.{rel}.28.paridad", rel, True,
+            all(p % 2 == 0 for p in primos),
+            "todo pi_prim(k) es par en un grafo sin bucles")
+    _k8_ley(reg, f"K8.{rel}.28.k3", rel, True,
+            "`(0, 0, 2, 0, 0, 0)`" in plano,
+            "K3 solo tiene dos primos de longitud 3")
+    _k8_ley(reg, f"K8.{rel}.28.c4", rel, True,
+            "en C4, `π_prim(4) = 2`" in plano,
+            "C4 contribuye dos primos de longitud 4")
+    _k8_ley(reg, f"K8.{rel}.28.euler", rel, True,
+            "det(I − uB) (mod u⁷)" in plano,
+            "el producto de Euler truncado certifica la lectura espectral")
+    _k8_ley(reg, f"K8.{rel}.28.bass", rel, True,
+            "Q_0(u) = det(I − uA + u²(D − I))" in plano,
+            "el polinomio de Bass define la ecuacion funcional")
+    _k8_ley(reg, f"K8.{rel}.28.funcional", rel, True,
+            "c_{2n−k} = (q − 1)^{n−k} c_k" in plano,
+            "los coeficientes de Bass obedecen la simetria funcional")
+    _k8_ley(reg, f"K8.{rel}.28.q0_k4", rel, True,
+            "Q_0 = 1 + 2u² − 8u³ − 3u⁴ − 16u⁵ + 8u⁶ + 16u⁸" in plano,
+            "el polinomio de Bass de K4 se publica entero")
+    _k8_ley(reg, f"K8.{rel}.28.defecto", rel, (0, 2, 8, 3),
+            (0, 2, 8, 3)
+            if ("defecto `0`" in plano and "exponente `2`" in plano
+                and "grado `8`" in plano and "`q = 3`" in plano) else None,
+            "K4 cierra con defecto 0, exponente 2, grado 8 y q = 3")
+    _k8_ley(reg, f"K8.{rel}.28.p3", rel, True,
+            "`1 − u²` con exponente `−1` y defecto de regularidad `1`"
+            in plano,
+            "P3 no es regular y lo declara con exponente -1")
+    _k8_ley(reg, f"K8.{rel}.28.betti", rel, True,
+            all(f in plano for f in ("β₀ = |V| − rango(D)",
+                                     "β₁ = |E| − rango(D) − rango(B_2)",
+                                     "β₂ = T − rango(B_2)")),
+            "los tres Betti salen de los rangos exactos")
+    _k8_ley(reg, f"K8.{rel}.28.euler_hodge", rel, True,
+            "β₀ − β₁ + β₂ = |V| − |E| + T" in plano,
+            "la Euler de Hodge cierra con el complejo de banderas")
+    _k8_ley(reg, f"K8.{rel}.28.descomposicion", rel, True,
+            "f = gradiente + rizo + armónico" in plano
+            and "|f|² = |g|² + |c|² + |h|²" in plano,
+            "la descomposicion ortogonal y Pitagoras se publican")
+    _k8_ley(reg, f"K8.{rel}.28.k4_hodge", rel, ((1, 0, 1), 2, (5, 1, 0)),
+            ((1, 0, 1), 2, (5, 1, 0))
+            if ("`β = (1, 0, 1)`" in plano and "`χ = 2`" in plano
+                and "`6 = 5 + 1 + 0`" in plano) else None,
+            "K4 da Betti (1,0,1), chi 2 y 6 = 5+1+0")
+    _k8_ley(reg, f"K8.{rel}.28.c4_hodge", rel, True,
+            "`β = (1, 1, 0)`" in plano and "`4 = 3 + 0 + 1`" in plano,
+            "C4 tiene armonico no nulo y 4 = 3+0+1")
+    _k8_ley(reg, f"K8.{rel}.28.marcas", rel, True,
+            all(f"P-281{c}" in plano for c in "abcdefghij"),
+            "el anillo 28 cita P-281a a P-281j")
+    _k8_ley(reg, f"K8.{rel}.28.forma", rel, True,
+            "La forma vieja no se rompe" in texto
+            and "anillos 5 a 27" in plano,
+            "sin banderas el digest de 5 a 27 queda byte a byte")
+
+
+def k8_protocol_anillos29(reg: Registro, rel: str, texto: str) -> None:
+    """Anillo 29: Tellegen, corte minimo y autonomia de Cheeger."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.29.titulo", rel, True,
+            "### Energia de Dirichlet–Tellegen, corte minimo y autonomia de "
+            "Cheeger" in texto, "el anillo 29 abre la lectura energetica")
+    _k8_ley(reg, f"K8.{rel}.29.banderas", rel, True,
+            all(f in plano for f in ("energia_dirichlet_tellegen",
+                                     "capacidad_corte_energia",
+                                     "autonomia_cheeger_modular")),
+            "las tres banderas opt-in del anillo 29 se nombran")
+    _k8_ley(reg, f"K8.{rel}.29.tellegen", rel, True,
+            "E_útil = ‖gradiente‖² = ⟨φ, b⟩" in plano
+            and "E_parásita = ‖f‖² − E_útil = ‖rizo‖² + ‖armónica‖²"
+            in plano,
+            "la identidad de Tellegen y la energia parasita se publican")
+    _k8_ley(reg, f"K8.{rel}.29.energia", rel, True,
+            all(f in plano for f in ("K4, `6 = 5 + 1 + 0`",
+                                     "K3, `3 = 8/3 + 1/3 + 0`",
+                                     "C4, `4 = 3 + 0 + 1`",
+                                     "P4, `3 = 3 + 0 + 0`")),
+            "las cuatro descomposiciones energeticas son exactas")
+    _k8_ley(reg, f"K8.{rel}.29.foster", rel, True,
+            "R · Φ ≥ 1" in plano and "Φ ≤ min(deg u, deg v)" in plano
+            and "|δ(S)| = Φ" in plano,
+            "Foster, cota de grado y testigo de corte se certifican")
+    _k8_ley(reg, f"K8.{rel}.29.flujo", rel, (3, 2, 1, 0),
+            (3, 2, 1, 0)
+            if ("K4, `Φ = 3`" in plano and "K3 y C4, `Φ = 2`" in plano
+                and "P4 y en la estrella, `Φ = 1`" in plano
+                and "sin pares, `Φ = 0`" in plano) else None,
+            "el flujo maximo global vale 3, 2, 1 y 0")
+    _k8_ley(reg, f"K8.{rel}.29.autonomia", rel, True,
+            all(f in plano for f in (
+                "α_aut(S) = 1 − |δ(S)| / vol(S) = 2 |E(S)| / vol(S)",
+                "h(Γ) = min_S |δ(S)| / vol(S)",
+                "R(S) = |δ(S)| vol(G) / [vol(S)(vol(G) − vol(S))]")),
+            "las tres magnitudes de Cheeger se publican")
+    _k8_ley(reg, f"K8.{rel}.29.cheeger", rel, True,
+            all(f in plano for f in ("K4, `h = 2/3`, `α = 1/3`, `R = 4/3`",
+                                     "K3, `h = 1`, `α = 0`, `R = 3/2`",
+                                     "C4, `h = 1/2`", "P4, `h = 1/3`",
+                                     "estrella, `h = 1` con `α = 0`",
+                                     "partido, `h = 0` con `α = 1`")),
+            "las seis lecturas de h, alpha y R son exactas")
+    _k8_ley(reg, f"K8.{rel}.29.banda", rel, True,
+            "h²/2 ≤ R(S) ≤ 2h" in plano,
+            "la banda de Cheeger se certifica en el motor")
+    _k8_ley(reg, f"K8.{rel}.29.marcas", rel, True,
+            all(f"P-291{c}" in plano for c in "abcdefghij"),
+            "el anillo 29 cita P-291a a P-291j")
+    _k8_ley(reg, f"K8.{rel}.29.forma", rel, True,
+            "La forma vieja no se rompe" in texto
+            and "anillos 5 a 28" in plano,
+            "sin banderas el digest de 5 a 28 queda byte a byte")
+
+
+def _k8_fm_h26(reg: Registro, rel: str, texto: str) -> None:
+    """H26: dualidad de Mordell-Eisenstein y color por signo."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.26.titulo", rel, True,
+            "## 38. `H26`: dualidad cúbica de Mordell–Eisenstein y color "
+            "quiral por signo" in texto, "la seccion 38 abre H26")
+    _k8_ley(reg, f"K8.{rel}.26.j3", rel, True,
+            "J₃(a,c) = a c (a+c) = -x₁ x₂ x₃" in plano,
+            "J3 nombra el factor cubico del discriminante")
+    _k8_ley(reg, f"K8.{rel}.26.mordell", rel, True,
+            "I₃² + 27 J₃² = 4 Q³" in plano,
+            "la identidad de Mordell-Eisenstein se enuncia")
+    _k8_ley(reg, f"K8.{rel}.26.lean", rel, True,
+            "mordell_eisenstein" in plano,
+            "Lean prueba la identidad para Int arbitrario")
+    _k8_ley(reg, f"K8.{rel}.26.ceros", rel, True,
+            all(f in plano for f in ("a = 0", "c = 0", "a+c = 0",
+                                     "2a+c = 0", "-a+c = 0", "-a-2c = 0")),
+            "J3 se anula en los ejes e I3 en los espejos")
+    _k8_ley(reg, f"K8.{rel}.26.color", rel, True,
+            "| `(1,1)`, `(1,-2)`, `(-2,1)` | `2` | `+2` |" in plano
+            and "| `(-1,2)`, `(2,-1)`, `(-1,-1)` | `1` | `-2` |" in plano,
+            "los seis pesos publican color y signo")
+    _k8_ley(reg, f"K8.{rel}.26.signo", rel, True,
+            "color = 2 ⇔ J₃ = +2" in plano
+            and "color = 1 ⇔ J₃ = -2" in plano,
+            "el color Z/3 se lee del signo de J3")
+    _k8_ley(reg, f"K8.{rel}.26.invariante", rel, True,
+            "J₃(w·v) = J₃(v)" in plano,
+            "J3 es invariante bajo W(A2)")
+    _k8_ley(reg, f"K8.{rel}.26.anti", rel, True,
+            "I₃(w·v) = det(w) I₃(v)" in plano
+            and "J₃(-a,-c) = -J₃(a,c)" in plano,
+            "I3 es el caracter alternante y J3 es impar central")
+    filas = (
+        "| H14 | 36 | 36 | 95 | 167 | 77 | 2 |",
+        "| H15 | 38 | 38 | 98 | 174 | 77 | 1 |",
+        "| H14\\{57} | 35 | 35 | 93 | 163 | 76 | 1 |",
+        "| corona H16 | 84 | 84 | 263 | 431 | 101 | 2 |",
+        "| **total** | **193** | **193** | **549** | **935** | **331** | "
+        "**6** |",
+    )
+    for i, fila in enumerate(filas, 1):
+        _k8_ley(reg, f"K8.{rel}.26.censo{i}", rel, True, fila in plano,
+                f"la fila {i} del censo de H26 se publica")
+    _k8_ley(reg, f"K8.{rel}.26.cierre", rel, True,
+            "193 + 193 = 386" in plano and "549 + 386 = 935" in plano
+            and "Σ J₃ = 0" in plano,
+            "los 386 pesos y 549 raices cierran el censo")
+    _k8_ley(reg, f"K8.{rel}.26.suma", rel, 0,
+            sum((36, -36, 38, -38, 35, -35, 84, -84)),
+            "cada layout balancea J3 y la suma global es cero")
+    _k8_ley(reg, f"K8.{rel}.26.lean_lineas", rel, (131, 7),
+            (131, 7)
+            if ("`MordellDualidadA2H26.lean` (131 líneas" in plano
+                and "Los siete teoremas con `#print axioms`" in plano)
+            else None,
+            "el .lean de H26 tiene 131 lineas y siete teoremas con axiomas")
+    _k8_ley(reg, f"K8.{rel}.26.limpio", rel, True,
+            "0 `sorry`, 0 `admit`, 0 `axiom` propio, 0 `native_decide`"
+            in plano,
+            "el certificado no usa sorry, admit, axioma propio ni native_decide")
+    _k8_ley(reg, f"K8.{rel}.26.indice", rel, (31, 173, 66),
+            (31, 173, 66)
+            if ("**31 módulos y 173 teoremas**" in plano
+                and "**66 artefactos**" in plano) else None,
+            "el cierre publica 31 modulos, 173 teoremas y 66 artefactos")
+    _k8_ley(reg, f"K8.{rel}.26.compat", rel, True,
+            "`6d7a8db`" in plano and "byte a byte" in plano,
+            "sin el flag la salida es la de 6d7a8db byte a byte")
+
+
+def k8_fm_readme26(reg: Registro, rel: str, texto: str) -> None:
+    """README H26: dualidad cubica."""
+    _k8_fm_h26(reg, rel, texto)
+
+
+def k8_fm_readme27(reg: Registro, rel: str, texto: str) -> None:
+    """README H27: Chevalley-Weyl y caracteres de Verlinde."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.27.titulo", rel, True,
+            "## 39. `H27`: polinomio de Chevalley–Weyl, caracteres de "
+            "Verlinde sobre `ℤ/3` y carácter de borde real" in texto,
+            "la seccion 39 abre H27")
+    _k8_ley(reg, f"K8.{rel}.27.polinomio", rel, True,
+            "P(t) = t³ − Q(a,c) t + J₃(a,c)" in plano,
+            "el polinomio de Chevalley-Weyl se define")
+    _k8_ley(reg, f"K8.{rel}.27.factoriza", rel, True,
+            "P(t) = (t − a)(t − c)(t + a + c)" in plano,
+            "las raices son las coordenadas de Coxeter")
+    _k8_ley(reg, f"K8.{rel}.27.discriminante", rel, True,
+            "4Q³ − 27J₃² = I₃²" in plano,
+            "el discriminante es la cubica de Weyl")
+    _k8_ley(reg, f"K8.{rel}.27.raices", rel, True,
+            "t³ − t = t(t−1)(t+1)" in plano,
+            "en las seis raices el polinomio es t(t-1)(t+1)")
+    _k8_ley(reg, f"K8.{rel}.27.pesos", rel, True,
+            "| `1` | `−2` | `t³ − 3t − 2` | `−1` | `2` |" in plano
+            and "| `2` | `+2` | `t³ − 3t + 2` | `1` | `−2` |" in plano,
+            "los pesos de color 1 y 2 publican raiz doble y simple")
+    _k8_ley(reg, f"K8.{rel}.27.verlinde", rel, True,
+            "S · conj(S) = 3 I₃" in plano,
+            "la matriz de Verlinde es ortogonal salvo el 3")
+    _k8_ley(reg, f"K8.{rel}.27.fusion", rel, True,
+            "N_c S = S · diag(ω^{−ck})" in plano,
+            "las matrices de fusion se diagonalizan por S")
+    _k8_ley(reg, f"K8.{rel}.27.caracter", rel, True,
+            "Φ = n₀ + n₁ω + n₂ω² = (n₀ − n₂) + (n₁ − n₂)ω" in plano,
+            "el caracter de borde se escribe en la base 1, omega")
+    filas = (
+        "| H14 | 95 | 36 | 36 | 167 | **59** | 77 |",
+        "| H15 | 98 | 38 | 38 | 174 | **60** | 77 |",
+        "| H14\\{57} | 93 | 35 | 35 | 163 | **58** | 76 |",
+        "| corona H16 | 263 | 84 | 84 | 431 | **179** | 101 |",
+        "| **total** | **549** | **193** | **193** | **935** | **356** | "
+        "**331** |",
+    )
+    for i, fila in enumerate(filas, 1):
+        _k8_ley(reg, f"K8.{rel}.27.censo{i}", rel, True, fila in plano,
+                f"la fila {i} del censo de H27 se publica")
+    _k8_ley(reg, f"K8.{rel}.27.real", rel, (59, 60, 58, 179, 356),
+            (95 - 36, 98 - 38, 93 - 35, 263 - 84, 549 - 193),
+            "el caracter real coincide con n0 - n2 en los cuatro layouts")
+    _k8_ley(reg, f"K8.{rel}.27.caras", rel, (181, 150, 331),
+            (181, 150, 181 + 150)
+            if ("`Φ_cara = 4` (181 caras)" in plano
+                and "`Φ_cara = 5` (150 caras)" in plano) else None,
+            "las 331 caras se reparten en 181 y 150")
+    _k8_ley(reg, f"K8.{rel}.27.lean_lineas", rel, 176,
+            176 if "`ChevalleyVerlindeA2H27.lean` (176 líneas" in plano
+            else None, "el .lean de H27 tiene 176 lineas")
+    _k8_ley(reg, f"K8.{rel}.27.limpio", rel, True,
+            "0 `sorry`, 0 `admit`, 0 `axiom` propio, 0 `native_decide`"
+            in plano,
+            "el certificado de H27 no usa atajos")
+    _k8_ley(reg, f"K8.{rel}.27.indice", rel, (32, 185, 67),
+            (32, 185, 67)
+            if ("**32 módulos y 185 teoremas**" in plano
+                and "**67 artefactos**" in plano) else None,
+            "el cierre publica 32 modulos, 185 teoremas y 67 artefactos")
+    _k8_ley(reg, f"K8.{rel}.27.compat", rel, True,
+            "`6d7a8db`" in plano and "byte a byte" in plano,
+            "sin el flag la salida sigue siendo la de 6d7a8db")
+
+
+def k8_fm_readme28(reg: Registro, rel: str, texto: str) -> None:
+    """README H28: pesos dominantes, Casimir y energia del borde."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.28.titulo", rel, True,
+            "## 40. `H28`: pesos dominantes de `A2`, Casimir `3C₂` y "
+            "energía exacta del borde" in texto,
+            "la seccion 40 abre H28")
+    _k8_ley(reg, f"K8.{rel}.28.cartan", rel, True,
+            "C = [[2,−1],[−1,2]]" in plano
+            and "3C⁻¹ = [[2,1],[1,2]]" in plano
+            and "C · (3C⁻¹) = 3I" in plano,
+            "la matriz de Cartan y su inversa escalada se publican")
+    _k8_ley(reg, f"K8.{rel}.28.casimir", rel, True,
+            "3C₂(a,b) = a² + ab + b² + 3a + 3b" in plano,
+            "el Casimir 3C2 se factoriza en Killing y rho")
+    _k8_ley(reg, f"K8.{rel}.28.dim", rel, True,
+            "dim(a,b) = (a+1)(b+1)(a+b+2) / 2" in plano,
+            "la dimension de Weyl es entera por construccion")
+    _k8_ley(reg, f"K8.{rel}.28.quince", rel, (1, 3, 8, 15, 27),
+            (1, 3, 8, 15, 27)
+            if all(f in plano for f in ("| `(0,0)` | 1 | 0 | 0 |",
+                                        "| `(1,0)`, `(0,1)` | 3, 3 |",
+                                        "| `(2,0)`, `(0,2)`, `(1,1)` | "
+                                        "6, 6, 8 |",
+                                        "| `(3,0)`, `(0,3)`, `(2,1)`, "
+                                        "`(1,2)` | 10, 10, 15, 15 |",
+                                        "| `(4,0)`, `(0,4)`, `(3,1)`, "
+                                        "`(1,3)`, `(2,2)` | 15, 15, 24, "
+                                        "24, 27 |")) else None,
+            "las dimensiones de los 15 pesos dominantes se publican")
+    _k8_ley(reg, f"K8.{rel}.28.dim_entera", rel, True,
+            all(((a + 1) * (b + 1) * (a + b + 2)) % 2 == 0
+                for a in range(5) for b in range(5 - a)),
+            "el numerador de dim(a,b) es par en los 15 pesos")
+    _k8_ley(reg, f"K8.{rel}.28.denominador", rel, True,
+            "Δ(x₁,x₂,x₃) = ∏_{i<j} (x_i − x_j)" in plano
+            and "Δ(a, c, −a−c) = I₃(a,c)" in plano,
+            "el denominador de Weyl coincide con la cubica I3")
+    _k8_ley(reg, f"K8.{rel}.28.energia", rel, True,
+            all(f in plano for f in ("E_Q = a + 4b + 3(n₁+n₂)",
+                                     "E_red = a + b + 6n₁",
+                                     "E_Q − E_red = 3b")),
+            "las dos energias del borde y su diferencia se publican")
+    filas = (
+        "| H14 | 74 | 21 | 36 | **374** | 311 | 167 | 59 | 77 |",
+        "| H15 | 76 | 22 | 38 | **392** | 326 | 174 | 60 | 77 |",
+        "| H14\\{57} | 72 | 21 | 35 | **366** | 303 | 163 | 58 | 76 |",
+        "| corona H16 | 218 | 45 | 84 | **902** | 767 | 431 | 179 | 101 |",
+        "| **total** | **440** | **109** | **193** | **2034** | **1707** | "
+        "**935** | **356** | **331** |",
+    )
+    for i, fila in enumerate(filas, 1):
+        _k8_ley(reg, f"K8.{rel}.28.censo{i}", rel, True, fila in plano,
+                f"la fila {i} del censo de H28 se publica")
+    _k8_ley(reg, f"K8.{rel}.28.eq", rel, (374, 311, 167, 59),
+            (74 + 4 * 21 + 6 * 36, 74 + 21 + 6 * 36,
+             74 + 21 + 36 + 36, 74 + 21 - 36),
+            "H14 recalcula E_Q, E_red, L y Phi desde a, b, n1")
+    _k8_ley(reg, f"K8.{rel}.28.total", rel, (2034, 1707, 327),
+            (440 + 4 * 109 + 6 * 193, 440 + 109 + 6 * 193,
+             (440 + 4 * 109 + 6 * 193) - (440 + 109 + 6 * 193)),
+            "el total da 2034 real, 1707 reducida y 327 de dobles")
+    _k8_ley(reg, f"K8.{rel}.28.doble", rel, True,
+            "2034 − 1707 = 327 = 3 · 109" in plano,
+            "la diferencia es exactamente 3 por los 109 pasos dobles")
+    _k8_ley(reg, f"K8.{rel}.28.clases", rel, True,
+            "`(13,6,1,3,3,4,28)`" in plano
+            and "`(14,8,0,3,3,5,26)`" in plano,
+            "las dos clases de cara se publican enteras")
+    _k8_ley(reg, f"K8.{rel}.28.clase_uno", rel, (28, 13, 4),
+            (6 + 4 * 1 + 3 * 6, 6 + 1 + 3 + 3, 6 + 1 - 3),
+            "la clase uno cumple E_Q, L y Phi")
+    _k8_ley(reg, f"K8.{rel}.28.clase_dos", rel, (26, 14, 5),
+            (8 + 0 + 3 * 6, 8 + 0 + 3 + 3, 8 + 0 - 3),
+            "la clase dos cumple E_Q, L y Phi")
+    _k8_ley(reg, f"K8.{rel}.28.lean_lineas", rel, 214,
+            214 if "`WeylCasimirA2H28.lean` (214 líneas" in plano else None,
+            "el .lean de H28 tiene 214 lineas")
+    _k8_ley(reg, f"K8.{rel}.28.limpio", rel, True,
+            "0 `sorry`, 0 `admit`, 0 `axiom` propio, 0 `native_decide`"
+            in plano,
+            "el certificado de H28 no usa atajos")
+    _k8_ley(reg, f"K8.{rel}.28.indice", rel, (33, 199, 68),
+            (33, 199, 68)
+            if ("**33 módulos y 199 teoremas**" in plano
+                and "**68 artefactos**" in plano) else None,
+            "el cierre publica 33 modulos, 199 teoremas y 68 artefactos")
+    _k8_ley(reg, f"K8.{rel}.28.compat", rel, True,
+            "`779afc1`" in plano and "byte a byte" in plano,
+            "sin el flag la salida es la de 779afc1 byte a byte")
+
+
+def k8_elq_readme24(reg: Registro, rel: str, texto: str) -> None:
+    """H_ELQ_24: automata, ley 0/1 y disyuncion de optimos."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.24.titulo", rel, True,
+            "H_ELQ_24 splits the distance between the value partition" in plano,
+            "el README abre H_ELQ_24")
+    _k8_ley(reg, f"K8.{rel}.24.costes", rel, True,
+            "coste_incompatibilidad_accion = |Im(phi_memless)| - "
+            "|Im(phi_valor)|" in plano
+            and "coste_clausura_automata = |Im(phi_min-global)| - "
+                "|Im(phi_memless)|" in plano,
+            "los dos costes se definen por cardinales de imagenes")
+    filas = (
+        ("| `3` | `48` | `66` | `68` | `84` | `18` | `2` | `20` |", 3),
+        ("| `4` | `132` | `220` | `221` | `263` | `88` | `1` | `89` |", 4),
+        ("| `5` | `297` | `628` | `631` | `737` | `331` | `3` | `334` |", 5),
+    )
+    for i, (fila, _n) in enumerate(filas, 1):
+        _k8_ley(reg, f"K8.{rel}.24.fila{i}", rel, True, fila in plano,
+                f"la fila {i} de H_ELQ_24 publica sus siete magnitudes")
+    _k8_ley(reg, f"K8.{rel}.24.descomposicion", rel, ((18, 2, 20), (88, 1, 89),
+                                                     (331, 3, 334)),
+            ((66 - 48, 68 - 66, 68 - 48), (220 - 132, 221 - 220, 221 - 132),
+             (628 - 297, 631 - 628, 631 - 297)),
+            "los costes suman el total en las tres filas")
+    _k8_ley(reg, f"K8.{rel}.24.cadenas", rel, True,
+            "48 < 66 < 68 < 84" in plano and "132 < 220 < 221 < 263" in plano
+            and "297 < 628 < 631 < 737" in plano,
+            "las tres cadenas de particiones son estrictas")
+    _k8_ley(reg, f"K8.{rel}.24.split", rel, (12, 39, 103),
+            (12, 39, 103)
+            if "splits `12`, `39` and `103` of them" in plano else None,
+            "12, 39 y 103 grupos se parten por transiciones")
+    _k8_ley(reg, f"K8.{rel}.24.escenarios", rel, (64, 50, 14, 31, 19),
+            (64, 50, 14, 31, 19)
+            if all(f in plano for f in ("escenarios | `64`",
+                                        "vivos en `lambda = 0` | `50`",
+                                        "muertos en `lambda = 0` | `14`",
+                                        "vivos en `lambda = 1` | `31`",
+                                        "muertos entre extremos | `19`"))
+            else None,
+            "el banco de 64 escenarios reparte 50/14 y 31/19")
+    _k8_ley(reg, f"K8.{rel}.24.puntos", rel, (9952, 64, 0),
+            (9952, 64, 0)
+            if ("puntos vivos | `9952`" in plano
+                and "prefijos | `64`" in plano
+                and "violaciones del ratio | `0`" in plano) else None,
+            "la ley 0/1 se mide en 9952 puntos y 64 prefijos sin violacion")
+    _k8_ley(reg, f"K8.{rel}.24.umbrales", rel, True,
+            "`3/8`, `7/8`, `1`" in plano
+            and "mejor contraccion | `3/8`" in plano
+            and "peor contraccion positiva | `4/47`" in plano,
+            "los umbrales y las contracciones extremas se publican")
+    _k8_ley(reg, f"K8.{rel}.24.espectro", rel, True,
+            "`{0: 19, 4/47: 2, 2/23: 1, 1/6: 6, 12/47: 1, 8/31: 2, "
+            "7/24: 15, 3/10: 1, 4/13: 2, 3/8: 1}`" in plano,
+            "el espectro de contraccion se publica entero")
+    _k8_ley(reg, f"K8.{rel}.24.volumen", rel, (4672, 1008),
+            (4672, 1008)
+            if "volumen `lambda = 0 -> 1` | `4672 -> 1008`" in plano else None,
+            "el volumen baja de 4672 a 1008")
+    _k8_ley(reg, f"K8.{rel}.24.memoria", rel, True,
+            "`Delta_memoria = 0`" in plano,
+            "la particion memless no pierde valor")
+    _k8_ley(reg, f"K8.{rel}.24.disyuncion", rel, (8, 8, 0, "32/51"),
+            (8, 8, 0, "32/51")
+            if ("`8` positive irreducible regrets and `8` disjunctions"
+                in plano and "`0` violations of the equivalence" in plano
+                and "`32/51`" in plano) else None,
+            "ocho regret positivos, ocho disyunciones y suma 32/51")
+    _k8_ley(reg, f"K8.{rel}.24.verificador", rel, True,
+            "verificar_automata_transicion01_autonomo.py" in plano
+            and "returns `0` on the pristine certificate and `1` on a "
+                "changed byte" in plano,
+            "el verificador autonomo refuta un byte cambiado")
+    _k8_ley(reg, f"K8.{rel}.24.frontera", rel, True,
+            "The frontier is local" in plano
+            and "`3/4/5`" in plano,
+            "la frontera local se declara en citas 3/4/5")
+
+
+def _k8_acfp_v15(reg: Registro, rel: str, texto: str, teoria: bool) -> None:
+    """H_ZK_29 y H_ZK_30 (v1.5.0): cono tangente y DAG R1CS."""
+    plano = re.sub(r"\s+", " ", texto)
+    if teoria:
+        _k8_ley(reg, f"K8.{rel}.28t.titulo29", rel, True,
+                "## 34. Cono tangente, multiplicidad de Samuel y ramificación "
+                "diferencial (H_ZK_29)" in texto,
+                "la teoria dedica la seccion 34 a H_ZK_29")
+        _k8_ley(reg, f"K8.{rel}.28t.titulo30", rel, True,
+                "## 35. DAG R1CS con abanico y corte mínimo de blindaje "
+                "(H_ZK_30)" in texto,
+                "la teoria dedica la seccion 35 a H_ZK_30")
+        _k8_ley(reg, f"K8.{rel}.28t.subsecciones", rel, True,
+                all(h in texto for h in (
+                    "### 34.1 Traslación exacta y componente inicial",
+                    "### 34.2 Ramas y clasificación",
+                    "### 34.3 Proyección diferencial",
+                    "### 34.4 Fixtures y resultados medidos",
+                    "### 35.1 Composición de un DAG",
+                    "### 35.2 Culpables locales y corte mínimo",
+                    "### 35.3 Fixtures y resultados medidos")),
+                "las siete subsecciones 34.1-34.4 y 35.1-35.3 se publican")
+        _k8_ley(reg, f"K8.{rel}.28t.cono", rel, True,
+                "\\operatorname{in}_x I=\\langle \\operatorname{in}_x f_1,"
+                "\\dots," in plano,
+                "el cono tangente se define con la componente inicial")
+        _k8_ley(reg, f"K8.{rel}.28t.samuel", rel, True,
+                "multiplicidad de Samuel" in plano
+                and "\\mu_x(I)=e(R/\\operatorname{in}_x I)" in plano,
+                "la multiplicidad de Samuel es el grado del cono")
+        _k8_ley(reg, f"K8.{rel}.28t.ramas", rel, True,
+                "\\#\\text{ramas}=\\dim_{\\mathbb F_p}R/\\sqrt{"
+                "\\operatorname{in}_x I}" in plano,
+                "las ramas se certifican como grado del radical")
+        _k8_ley(reg, f"K8.{rel}.28t.clases", rel, True,
+                all(f in plano for f in ("`fuera_de_variedad`",
+                                         "`inconsistente`", "`singular_ramas`",
+                                         "`singular`", "`liso_reducido`",
+                                         "`engrosamiento_nilpotente`")),
+                "los seis estados de clasificacion se publican")
+        _k8_ley(reg, f"K8.{rel}.28t.etale", rel, True,
+                "\\dim\\ker J_F(x)=\\dim\\ker d\\pi_x" in plano
+                and "`etale` es falso salvo que" in plano,
+                "la proyeccion etale exige nucleo y dimension exactos")
+        _k8_ley(reg, f"K8.{rel}.28t.tabla", rel, True,
+                all(f in plano for f in (
+                    "`num2bits3_podado_cono_bn254` | 0 | 1 | 1 |",
+                    "`raiz_doble_cono_bn254` | 0 | 2 | 1 |",
+                    "`cruce_nodal_cono_bn254` | 1 | 2 | 2 |",
+                    "`is_zero_blindado_cono_bn254` | 1 | 1 |")),
+                "las cuatro fixtures de H_ZK_29 se publican")
+        _k8_ley(reg, f"K8.{rel}.28t.union_find", rel, True,
+                "union-find sobre pares" in plano,
+                "H_ZK_30 fusiona modulos con union-find")
+        _k8_ley(reg, f"K8.{rel}.28t.rechazos", rel, True,
+                all(f in plano for f in ("dos enlaces con el mismo destino",
+                                         "enlaces de un módulo consigo mismo",
+                                         "enlaces redundantes",
+                                         "el cable constante",
+                                         "ciclos en el grafo de módulos")),
+                "los cinco rechazos del DAG se enumeran")
+        _k8_ley(reg, f"K8.{rel}.28t.estados", rel, True,
+                all(f"`{s}`" in plano for s in ("sellado", "seguro_sin_corte",
+                                                "vulnerable_forjable")),
+                "los tres estados del corte minimo se publican")
+        _k8_ley(reg, f"K8.{rel}.28t.dag", rel, True,
+                "`dag_diamante_cero_vulnerable_bn254`" in plano
+                and "`dag_diamante_siete_seguro_bn254`" in plano,
+                "los dos DAG diamante se publican")
+    else:
+        _k8_ley(reg, f"K8.{rel}.28r.titulo29", rel, True,
+                "## Cono tangente y ramificación diferencial `v1.5.0`: "
+                "H_ZK_29" in texto, "el README publica H_ZK_29")
+        _k8_ley(reg, f"K8.{rel}.28r.titulo30", rel, True,
+                "## DAG R1CS con abanico y corte mínimo `v1.5.0`: H_ZK_30"
+                in texto, "el README publica H_ZK_30")
+        _k8_ley(reg, f"K8.{rel}.28r.cono", rel, True,
+                "multiplicidad de Samuel" in plano
+                and "cono tangente" in plano,
+                "el README nombra el cono y la multiplicidad")
+        _k8_ley(reg, f"K8.{rel}.28r.clases", rel, True,
+                all(f"`{s}`" in plano for s in (
+                    "fuera_de_variedad", "inconsistente", "singular_ramas",
+                    "singular", "liso_reducido", "engrosamiento_nilpotente")),
+                "el README lista los seis estados")
+        _k8_ley(reg, f"K8.{rel}.28r.tabla", rel, True,
+                all(f in plano for f in (
+                    "`num2bits3_podado_cono_bn254` | 0 | 1 | 1 |",
+                    "`raiz_doble_cono_bn254` | 0 | 2 | 1 |",
+                    "`cruce_nodal_cono_bn254` | 1 | 2 | 2 |",
+                    "`is_zero_blindado_cono_bn254` | 1 | 1 | 1 |")),
+                "las cuatro fixtures de H_ZK_29 se publican")
+        _k8_ley(reg, f"K8.{rel}.28r.dag", rel, True,
+                "union-find" in plano
+                and all(f in plano for f in ("destinos repetidos",
+                                             "autoreferencias",
+                                             "enlaces redundantes",
+                                             "cables constantes",
+                                             "ciclos en el grafo")),
+                "el DAG rechaza destinos, autoenlaces, redundancias, "
+                "constantes y ciclos")
+        _k8_ley(reg, f"K8.{rel}.28r.salida", rel, True,
+                all(f in plano for f in ("orden_topologico", "aristas",
+                                         "fuentes_con_abanico",
+                                         "grados_salida")),
+                "la composicion publica orden, aristas y abanico")
+        _k8_ley(reg, f"K8.{rel}.28r.corte", rel, True,
+                "`corte_minimo`" in plano and "`enmascarados`" in plano
+                and "`seguro_unico`" in plano,
+                "el corte minimo y los enmascarados se publican")
+        _k8_ley(reg, f"K8.{rel}.28r.dag_tabla", rel, True,
+                "`dag_diamante_cero_vulnerable_bn254`" in plano
+                and "`dag_diamante_siete_seguro_bn254`" in plano
+                and "`seguro_sin_corte`" in plano,
+                "los dos diamantes se contrastan")
+        _k8_ley(reg, f"K8.{rel}.28r.rc", rel, True,
+                "`RC 0` cuando el DAG enmascarado es `seguro_unico`" in plano
+                and "`RC 2` si sigue" in plano
+                and "`RC 1` si la frontera" in plano,
+                "los tres codigos de salida del DAG se declaran")
+
+
+def k8_acfp_readme28(reg: Registro, rel: str, texto: str) -> None:
+    """README v1.5.0: H_ZK_29 y H_ZK_30."""
+    _k8_acfp_v15(reg, rel, texto, False)
+
+
+def k8_acfp_teoria28(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA v1.5.0: secciones 34 y 35."""
+    _k8_acfp_v15(reg, rel, texto, True)
+
+
+def _k8_puente_v09(reg: Registro, rel: str, texto: str, teoria: bool) -> None:
+    """H_UNI_33..36 (v0.9.0): Stanley-Reisner, Reisner y Morse dual."""
+    plano = re.sub(r"\s+", " ", texto)
+    if teoria:
+        _k8_ley(reg, f"K8.{rel}.09t.titulo", rel, True,
+                "## 14. Ideal de Stanley–Reisner, Reisner y Morse discreto "
+                "dual (`v0.9.0`)" in texto,
+                "la teoria abre la seccion 14")
+        _k8_ley(reg, f"K8.{rel}.09t.subsecciones", rel, True,
+                all(h in texto for h in (
+                    "### 14.1 Ideal de Stanley–Reisner e identidad de "
+                    "Hilbert–Poincaré",
+                    "### 14.2 Criterio de Reisner y clasificación flag",
+                    "### 14.3 Morse discreto de Forman",
+                    "### 14.4 Dualidad Morse–Alexander y cierre")),
+                "las cuatro subsecciones 14.1-14.4 se publican")
+        _k8_ley(reg, f"K8.{rel}.09t.hilbert", rel, True,
+                "dim (S/I_K)_j = Σ_i h_i · C(D + j − i − 1, j − i)"
+                in plano,
+                "la identidad de Hilbert-Poincare se enuncia")
+        _k8_ley(reg, f"K8.{rel}.09t.transformada", rel, True,
+                "h(t) = (1−t)^D f(t/(1−t))" in plano,
+                "el h-vector sale de la transformada de Stanley-Reisner")
+        _k8_ley(reg, f"K8.{rel}.09t.reisner", rel, True,
+                "H̃_i(link_K(F); F) = 0" in plano,
+                "el criterio de Reisner se enuncia en los links")
+        _k8_ley(reg, f"K8.{rel}.09t.flag", rel, True,
+                "aridad máxima de los generadores" in plano
+                and "solo `ciclo_4_consistente` es flag" in plano,
+                "solo el ciclo de cuatro es flag por vacuidad")
+        _k8_ley(reg, f"K8.{rel}.09t.morse", rel, True,
+                "c_k ≥ β_k(K; Q)" in plano
+                and "Σ_k (−1)^k c_k = Σ_k (−1)^k f_k" in plano,
+                "las desigualdades de Morse y Euler se enuncian")
+        _k8_ley(reg, f"K8.{rel}.09t.dual", rel, True,
+                "c̃_k(K) = c̃_{n−3−k}(K*)" in plano,
+                "la dualidad de Alexander se lee en los criticos reducidos")
+        _k8_ley(reg, f"K8.{rel}.09t.limites", rel, True,
+                "serie de Hilbert se verifica truncada en `N = n + 2`" in plano
+                and "Reisner solo se evalúa sobre `Q`, `F_2` y `F_3`" in plano,
+                "los tres limites de la seccion 14 se declaran")
+    else:
+        _k8_ley(reg, f"K8.{rel}.09r.titulo", rel, True,
+                "## 9. Ideal de Stanley–Reisner, Reisner y Morse discreto "
+                "dual (`v0.9.0`)" in texto,
+                "el README abre la seccion 9")
+        for n in (1, 2, 3, 4):
+            _k8_ley(reg, f"K8.{rel}.09r.teorema{n}", rel, True,
+                    f"Teorema 9.{n}" in plano,
+                    f"el teorema 9.{n} se enuncia")
+        _k8_ley(reg, f"K8.{rel}.09r.hipotesis", rel, True,
+                all(f"`H_UNI_{n}`" in plano for n in (33, 34, 35, 36)),
+                "las cuatro leyes H_UNI_33 a H_UNI_36 se citan")
+        _k8_ley(reg, f"K8.{rel}.09r.ideal", rel, True,
+                "I_K = (x_{M_1}, …, x_{M_r})" in plano,
+                "el ideal de Stanley-Reisner es monomial squarefree")
+        _k8_ley(reg, f"K8.{rel}.09r.hilbert", rel, True,
+                "dim (S/I_K)_j = Σ_i h_i · C(D + j − i − 1, j − i)"
+                in plano,
+                "la identidad de Hilbert-Poincare se publica")
+        _k8_ley(reg, f"K8.{rel}.09r.reisner", rel, True,
+                "link_K(F) = { G ∈ K : G ∩ F = ∅, G ∪ F ∈ K }" in plano,
+                "el link de Reisner se define")
+        _k8_ley(reg, f"K8.{rel}.09r.cm", rel, True,
+                "todos son CM sobre `Q` y `F_3`" in plano
+                and "`RP²` falla solo sobre `F_2`" in plano,
+                "Reisner distingue RP2 solo sobre F2")
+        _k8_ley(reg, f"K8.{rel}.09r.flag", rel, True,
+                "si y solo si todas sus caras minimales no faciales" in plano,
+                "la caracterizacion flag se enuncia")
+        _k8_ley(reg, f"K8.{rel}.09r.morse", rel, True,
+                "canónico recorre las caras por `(dimensión, máscara)` "
+                "creciente" in plano,
+                "el emparejamiento canonico de Forman se describe")
+        _k8_ley(reg, f"K8.{rel}.09r.dual", rel, True,
+                "c̃_k(K) = c̃_{n−3−k}(K*)" in plano,
+                "la dualidad Morse-Alexander se enuncia")
+        _k8_ley(reg, f"K8.{rel}.09r.tabla", rel, True,
+                all(f in plano for f in (
+                    "| `ciclo_3_frustrado` | 1 | no | sí/sí/sí |",
+                    "| `ciclo_4_consistente` | 0 | **sí** | sí/sí/sí |",
+                    "| `hipergrafo_ternario` | 1 | no | sí/sí/sí |",
+                    "| `dos_triangulos` | 2 | no | sí/sí/sí |",
+                    "| `C_3 * C_3` | 2 | no | sí/sí/sí |",
+                    "| `C_3 * tern` | 2 | no | sí/sí/sí |",
+                    "| `C_3 * C_3 * C_3` | 3 | no | sí/sí/sí |",
+                    "| `RP²` | 10 | no | sí/**no**/sí |")),
+                "las ocho filas del testigo se publican")
+        _k8_ley(reg, f"K8.{rel}.09r.limites", rel, True,
+                "La ley de cierre `H_UNI_36` reúne las cuatro" in plano
+                and "no se construye la" in plano,
+                "la ley de cierre y sus limites se declaran")
+
+
+def k8_puente_readme09(reg: Registro, rel: str, texto: str) -> None:
+    """README v0.9.0: seccion 9."""
+    _k8_puente_v09(reg, rel, texto, False)
+
+
+def k8_puente_teoria09(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA v0.9.0: seccion 14."""
+    _k8_puente_v09(reg, rel, texto, True)
+
+
+def _k8_coh_v10(reg: Registro, rel: str, texto: str, teoria: bool) -> None:
+    """H_COH_20/21 (v0.10.0): Adem, Wu y Wasserstein exacta."""
+    plano = re.sub(r"\s+", " ", texto)
+    if teoria:
+        _k8_ley(reg, f"K8.{rel}.10t.h20", rel, True,
+                "### H_COH_20 — orientación discreta, Adem y clase de Wu "
+                "sobre `F_2`" in texto, "la teoria abre H_COH_20")
+        _k8_ley(reg, f"K8.{rel}.10t.h21", rel, True,
+                "### H_COH_21 — dualidad persistente y Wasserstein-1 exacta"
+                in texto, "la teoria abre H_COH_21")
+        _k8_ley(reg, f"K8.{rel}.10t.bockstein", rel, True,
+                "Sq^1 = β : H^k(C; F_2) → H^{k+1}(C; F_2)" in plano,
+                "Sq1 es el Bockstein sobre F2")
+        _k8_ley(reg, f"K8.{rel}.10t.adem", rel, True,
+                "Sq^1 ∘ Sq^1 = 0" in plano,
+                "la relacion de Adem se enuncia")
+        _k8_ley(reg, f"K8.{rel}.10t.e2", rel, True,
+                "dim E_2^k = b_k − r_k − r_{k−1}" in plano,
+                "la pagina E2 de Bockstein se mide por rangos")
+        _k8_ley(reg, f"K8.{rel}.10t.wu", rel, True,
+                "g(ν_1, x) = ⟨Sq^1(x), [M]⟩ = ⟨x ⌣ x, [M]⟩" in plano,
+                "la clase de Wu resuelve la forma de interseccion")
+        _k8_ley(reg, f"K8.{rel}.10t.testigos", rel, True,
+                all(f in plano for f in ("`T^2` (`9` vértices, `27`",
+                                         "`RP^2` (`6`, `15`, `10`)",
+                                         "`S^2` (`4`, `6`, `4`)",
+                                         "botella de Klein")),
+                "los cuatro complejos testigo se publican")
+        _k8_ley(reg, f"K8.{rel}.10t.banco20", rel, (150, 67, 94, 42, 0),
+                (150, 67, 94, 42, 0)
+                if all(f in plano for f in (
+                    "`150` subcomplejos inducidos",
+                    "`67` casos con `H^1 ≠ 0`",
+                    "`94` clases de grado `1`",
+                    "`42` intermedios `Sq^1(x)` no nulos",
+                    "`0` fallos")) else None,
+                "el banco de 150 subcomplejos cierra 67/94/42/0")
+        _k8_ley(reg, f"K8.{rel}.10t.wu_valores", rel, True,
+                "`ν_1 = 0` en `T^2` y `S^2`" in plano
+                and "`ν_1 ≠ 0` en `RP^2`" in plano
+                and "y en `K^2`" in plano,
+                "Wu separa el toro de la botella y de RP2")
+        _k8_ley(reg, f"K8.{rel}.10t.wasserstein", rel, True,
+                "W_1(Dgm X, Dgm Y) = min_{emparejamientos} Σ_{(b,d)↦(b',d')} "
+                "max(|b−b'|, |d−d'|)" in plano,
+                "la distancia de Wasserstein-1 se define exactamente")
+        _k8_ley(reg, f"K8.{rel}.10t.cotas", rel, True,
+                "d_B(k = 0,1,2) ≤ W_1 ≤ ‖f_X − f_Y‖_1" in plano,
+                "la cadena de cotas se enuncia en dimensiones 0, 1 y 2")
+        _k8_ley(reg, f"K8.{rel}.10t.dualidad", rel, (250, 1572, 0),
+                (250, 1572, 0)
+                if ("`250` filtraciones deterministas" in plano
+                    and "`1572` barras totales y `0` fallos" in plano)
+                else None,
+                "250 filtraciones dan 1572 barras y 0 fallos")
+        _k8_ley(reg, f"K8.{rel}.10t.reparto", rel, (84, 83, 83),
+                (84, 83, 83)
+                if "`84`, `83` y `83` casos por anillo" in plano else None,
+                "los 250 casos se reparten 84/83/83")
+        _k8_ley(reg, f"K8.{rel}.10t.wasserstein_banco", rel, (250, 0),
+                (250, 0)
+                if ("`250` pares y en las dimensiones `0, 1, 2`" in plano
+                    and "`0` violaciones" in plano) else None,
+                "el banco de Wasserstein mide 250 pares sin violaciones")
+        _k8_ley(reg, f"K8.{rel}.10t.huellas", rel, True,
+                "827e08f4140f0eb975b5c6cd2864442a9c7b4bfb9019296f7783bfc2d97"
+                "a3c8b" in plano
+                and "f1a37ea6ba96d2631acb71be92e01eed30dc1b3469a70eb7c65d8d4"
+                    "6bc3fbc2b" in plano,
+                "las huellas de los bancos H_COH_20 y H_COH_21 se publican")
+        _k8_ley(reg, f"K8.{rel}.10t.limites", rel, True,
+                "Ninguno de los veintiún eventos ocurrió en `v0.10.0`" in plano,
+                "la teoria cierra los veintiun eventos falsables")
+    else:
+        _k8_ley(reg, f"K8.{rel}.10r.version", rel, True,
+                "Versión `0.10.0`" in plano,
+                "el README declara la version 0.10.0")
+        _k8_ley(reg, f"K8.{rel}.10r.h20", rel, True,
+                "`H_COH_20`" in plano and "`H_COH_21`" in plano,
+                "el README cita H_COH_20 y H_COH_21")
+        _k8_ley(reg, f"K8.{rel}.10r.adem", rel, True,
+                "`Sq¹∘Sq¹ = 0`" in plano,
+                "la relacion de Adem se resume")
+        _k8_ley(reg, f"K8.{rel}.10r.wu", rel, True,
+                "clase de Wu" in plano and "ν₁" in plano,
+                "la clase de Wu se resume")
+        _k8_ley(reg, f"K8.{rel}.10r.klein", rel, True,
+                "`RP² # RP²`" in plano and "`(1,2,1)`" in plano,
+                "la botella de Klein comparte Betti con el toro")
+        _k8_ley(reg, f"K8.{rel}.10r.exacto", rel, True,
+                "Cero `float`" in plano and "`fractions.Fraction`" in plano,
+                "el README declara aritmetica exacta sin float")
+        _k8_ley(reg, f"K8.{rel}.10r.banco", rel, True,
+                "`150` subcomplejos" in plano and "`0` fallos" in plano,
+                "el README publica el banco de 150 subcomplejos")
+        _k8_ley(reg, f"K8.{rel}.10r.wasserstein", rel, True,
+                "Wasserstein-1" in plano and "asignación húngara" in plano,
+                "el README anuncia Wasserstein-1 entera")
+
+
+def k8_coh_readme10(reg: Registro, rel: str, texto: str) -> None:
+    """README v0.10.0: H_COH_20 y H_COH_21."""
+    _k8_coh_v10(reg, rel, texto, False)
+
+
+def k8_coh_teoria10(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA v0.10.0: secciones H_COH_20 y H_COH_21."""
+    _k8_coh_v10(reg, rel, texto, True)
+
+
 def k8_fm_lean25(reg: Registro, rel: str, texto: str) -> None:
     """Certificado Lean de H25: 197 lineas y teoremas nombrados."""
     _k8_ley(reg, f"K8.{rel}.25lean.lineas", rel, 197,
@@ -10040,6 +10894,19 @@ K8_TEXTOS = {
     ("cohomologia-consistencia-ia-v08", "teoria08"): k8_coh_teoria08,
     ("formalizacion-monotile-h25", "readme25"): k8_fm_readme25,
     ("formalizacion-monotile-h25", "lean25"): k8_fm_lean25,
+    # Acto 39 · H39_3
+    ("protocol-core-a28", "anillos28"): k8_protocol_anillos28,
+    ("protocol-core-a29", "anillos29"): k8_protocol_anillos29,
+    ("formalizacion-monotile-h26", "readme26"): k8_fm_readme26,
+    ("formalizacion-monotile-h26", "readme27"): k8_fm_readme27,
+    ("formalizacion-monotile-h28", "readme28"): k8_fm_readme28,
+    ("exact-lattice-quantiles-v24", "readme24"): k8_elq_readme24,
+    ("auditoria-circuitos-fp-v15", "readme28"): k8_acfp_readme28,
+    ("auditoria-circuitos-fp-v15", "teoria28"): k8_acfp_teoria28,
+    ("puente-unificado-obstruccion-v09", "readme09"): k8_puente_readme09,
+    ("puente-unificado-obstruccion-v09", "teoria09"): k8_puente_teoria09,
+    ("cohomologia-consistencia-ia-v10", "readme10"): k8_coh_readme10,
+    ("cohomologia-consistencia-ia-v10", "teoria10"): k8_coh_teoria10,
 }
 
 
@@ -11887,6 +12754,29 @@ _MUTACIONES_EXTERNAS_TEXTO = (
      "## 37. `H25`: inmersión de Coxeter"),
     ("formalizacion-monotile-h25", "lean25",
      "theorem h14_raices : (42 : Int)"),
+    # Acto 39 · H39_3: una aguja por texto nuevo.
+    ("protocol-core-a28", "anillos28", "`π_prim = (0, 0, 8, 6, 0, 12)`"),
+    ("protocol-core-a29", "anillos29",
+     "En K4, `h = 2/3`, `α = 1/3`,"),
+    ("formalizacion-monotile-h26", "readme26",
+     "| **total** | **193** | **193** | **549** | **935** | **331** |"),
+    ("formalizacion-monotile-h26", "readme27",
+     "| **total** | **549** | **193** | **193** | **935** | **356** |"),
+    ("formalizacion-monotile-h28", "readme28",
+     "2034 − 1707 = 327 = 3 · 109"),
+    ("exact-lattice-quantiles-v24", "readme24",
+     "| `5` | `297` | `628` | `631` | `737` | `331` | `3` | `334` |"),
+    ("auditoria-circuitos-fp-v15", "readme28",
+     "`raiz_doble_cono_bn254` | 0 | 2 | 1"),
+    ("auditoria-circuitos-fp-v15", "teoria28",
+     "## 35. DAG R1CS con abanico y corte mínimo de blindaje"),
+    ("puente-unificado-obstruccion-v09", "readme09",
+     "| `ciclo_4_consistente` | 0 | **sí** | sí/sí/sí |"),
+    ("puente-unificado-obstruccion-v09", "teoria09",
+     "## 14. Ideal de Stanley–Reisner, Reisner y Morse discreto dual"),
+    ("cohomologia-consistencia-ia-v10", "readme10", "Versión `0.10.0`"),
+    ("cohomologia-consistencia-ia-v10", "teoria10",
+     "dim E_2^k = b_k − r_k − r_{k−1}"),
 )
 
 

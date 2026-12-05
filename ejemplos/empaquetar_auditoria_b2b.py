@@ -1230,6 +1230,63 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             "",
         ]
 
+    re = ak.get("regateo_y_centros_nucleo") or {}
+    if re:
+        def _txt8(x):
+            return x.get("texto") if isinstance(x, dict) else "—"
+
+        d8 = " · ".join("`%s` %s" % (v.get("clase"), _txt8(v))
+                        for v in re.get("punto_desacuerdo") or [])
+        u8 = " · ".join("`%s` %s" % (v.get("clase"), _txt8(v))
+                        for v in re.get("punto_utopico") or [])
+        del8 = " · ".join("`%s` %s" % (v.get("clase"), _txt8(v))
+                          for v in re.get("rango_negociacion") or [])
+        ks8 = " · ".join("`%s` %s" % (v.get("clase"), _txt8(v))
+                         for v in re.get("solucion_kalai_smorodinsky") or [])
+        banda8 = re.get("banda_jung_bohnenblust") or {}
+        caja8 = re.get("cota_caja_rangos") or {}
+        dist8 = re.get("distancias_cuadraticas_centros") or {}
+        viol8 = ("+".join(re.get("ks_coalicion_violada") or []) or "∅")
+        lineas += [
+            "",
+            "### Regateo, Kalai–Smorodinsky y centros del núcleo",
+            "",
+            "De los vértices extremos `V(c̃)` se toman el punto de desacuerdo",
+            "`d_i = min_v v_i`, el utópico `u_i = max_v v_i` y el rango",
+            "`Δ_i = u_i − d_i`. La solución proporcional de Kalai–Smorodinsky",
+            "`x^KS = d + τ*Δ` elige `τ* = (c̃(N) − Σd_i)/ΣΔ_i`, la fracción",
+            "del segmento que agota la eficiencia. Se publica si `x^KS` sigue",
+            "en el núcleo con la coalición testigo si no, y la dispersión del",
+            "baricentro frente al diámetro.",
+            "",
+            f"- caja `[d,u]`: `d = {d8}` · `u = {u8}` · `Δ = {del8}` · "
+            f"`ΣΔ = {_txt8(re.get('suma_rangos'))}`",
+            f"- `τ* = {_txt8(re.get('tau_kalai_smorodinsky'))}` · "
+            f"`x^KS = {ks8}` · eficiente: "
+            f"{'sí' if re.get('solucion_eficiente') else 'NO'} · en caja: "
+            f"{'sí' if re.get('ks_en_caja') else 'no'} · en núcleo: "
+            f"{'sí' if re.get('ks_en_nucleo') else 'no'}"
+            + (f" (testigo `{viol8}`, exceso "
+               f"`{_txt8(re.get('ks_exceso_maximo'))}`)"
+               if not re.get('ks_en_nucleo') else ""),
+            f"- `E₂²(x^Bar) = "
+            f"{_txt8(re.get('excentricidad_cuadratica_baricentro'))}` en la "
+            f"banda `D₂²/4 ≤ E₂² ≤ D₂²` "
+            f"(`[{_txt8(banda8.get('cota_inferior'))}, "
+            f"{_txt8(banda8.get('cota_superior'))}]`): "
+            f"{'sí' if banda8.get('se_cumple') else 'NO'} · cota de caja "
+            f"`ΣΔ_i² = {_txt8(caja8.get('suma_rangos_cuadrados'))} ≥ D₂²`: "
+            f"{'sí' if caja8.get('se_cumple') else 'NO'}",
+            f"- distancias cuadráticas: `‖x^Bar−x†‖² = "
+            f"{_txt8(dist8.get('baricentro_shapley_proyeccion'))}` · "
+            f"`‖x^Bar−x^Cheb,int‖² = "
+            f"{_txt8(dist8.get('baricentro_chebyshev_intrinseco'))}` · "
+            f"`‖x^KS−x†‖² = "
+            f"{_txt8(dist8.get('ks_shapley_proyeccion'))}` · `m = k!`: "
+            f"{'sí' if re.get('es_permutaedro') else 'no'}",
+            "",
+        ]
+
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -2557,6 +2614,82 @@ def _self_test() -> int:
                       _resellar(doc_p38f, raiz / "cliente-k-politopo-ausente")
                       == 3,
                       "paquete de Acto 37 sin politopo extremo -> rc 3"))
+
+        # --- H39_2 · regateo y centros: el verificador autonomo acepta la
+        # caja [d,u], la solucion de Kalai-Smorodinsky, la banda diametral y
+        # las distancias entre centros de k=2, y refuta tau, la bandera
+        # ks_en_nucleo y la excentricidad manipuladas; un paquete de Acto 38
+        # sin el bloque no cierra.
+        g39k2 = unificado.regateo_y_centros_nucleo(
+            juego_rep, ("a", "b"), reparacion=bl_rep, canonica=bl_l2)
+        err_g39: list[str] = []
+        vk._nk_regateo_centros(g_rep, ("a", "b"), g39k2, bl_l2, err_g39)
+        casos.append(("cliente_k_regateo_positivo", not err_g39,
+                      f"tau={g39k2['tau_kalai_smorodinsky']['texto']} "
+                      f"ks={g39k2['ks_en_nucleo']} "
+                      f"E2={g39k2['excentricidad_cuadratica_baricentro']['texto']} "
+                      f"errores={len(err_g39)}"))
+        # Hexagono k=3: tau = 1/2, x_KS = (1,1,1) = x_Bar, banda [2,8] y
+        # cota de caja 12 >= 8; ejercita la rama no degenerada.
+        juego_hex39 = {("a",): 2, ("b",): 2, ("c",): 2,
+                       ("a", "b"): 3, ("a", "c"): 3, ("b", "c"): 3,
+                       ("a", "b", "c"): 3}
+        _rep39h = unificado.reparacion_minima_nucleo(
+            juego_hex39, ("a", "b", "c"))
+        _l239h = unificado.reparacion_canonica_l2(
+            juego_hex39, ("a", "b", "c"), reparacion=_rep39h)
+        g39hex = unificado.regateo_y_centros_nucleo(
+            juego_hex39, ("a", "b", "c"), reparacion=_rep39h,
+            canonica=_l239h)
+
+        def _g39h(s, _j=juego_hex39):
+            s = tuple(sorted(s))
+            return _Fr(0) if not s else _Fr(_j[s])
+
+        err_g39h: list[str] = []
+        vk._nk_regateo_centros(_g39h, ("a", "b", "c"), g39hex, _l239h,
+                               err_g39h)
+        ok_g39hex = (
+            not err_g39h
+            and g39hex["ks_en_nucleo"]
+            and g39hex["banda_jung_bohnenblust"]["se_cumple"]
+            and g39hex["cota_caja_rangos"]["se_cumple"]
+            and g39hex["tau_kalai_smorodinsky"]["texto"] == "1/2"
+            and [v["texto"] for v in g39hex["solucion_kalai_smorodinsky"]]
+            == ["1/1", "1/1", "1/1"])
+        casos.append(("cliente_k_regateo_hexagono", ok_g39hex,
+                      f"tau=1/2 ks=(1,1,1) E2="
+                      f"{g39hex['excentricidad_cuadratica_baricentro']['texto']} "
+                      f"errores={len(err_g39h)}"))
+        g39r = _copy.deepcopy(g39k2)
+        fila = g39r["tau_kalai_smorodinsky"]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        err_g39r: list[str] = []
+        vk._nk_regateo_centros(g_rep, ("a", "b"), g39r, bl_l2, err_g39r)
+        casos.append(("cliente_k_regateo_tau", bool(err_g39r),
+                      f"tau incoherente -> {len(err_g39r)} errores"))
+        g39f = _copy.deepcopy(g39k2)
+        g39f["ks_en_nucleo"] = not g39f["ks_en_nucleo"]
+        err_g39f: list[str] = []
+        vk._nk_regateo_centros(g_rep, ("a", "b"), g39f, bl_l2, err_g39f)
+        casos.append(("cliente_k_regateo_bandera", bool(err_g39f),
+                      f"bandera ks_en_nucleo incoherente -> "
+                      f"{len(err_g39f)} errores"))
+        g39e = _copy.deepcopy(g39k2)
+        fila = g39e["excentricidad_cuadratica_baricentro"]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        err_g39e: list[str] = []
+        vk._nk_regateo_centros(g_rep, ("a", "b"), g39e, bl_l2, err_g39e)
+        casos.append(("cliente_k_regateo_excentricidad", bool(err_g39e),
+                      f"excentricidad incoherente -> {len(err_g39e)} errores"))
+        doc_g39f = _copy.deepcopy(res_k["rec"])
+        del doc_g39f["acoplamiento_k"]["regateo_y_centros_nucleo"]
+        casos.append(("cliente_k_regateo_ausente",
+                      _resellar(doc_g39f, raiz / "cliente-k-regateo-ausente")
+                      == 3,
+                      "paquete de Acto 38 sin regateo -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

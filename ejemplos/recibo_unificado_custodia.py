@@ -1918,6 +1918,24 @@ CRITERIO_POLITOPO_EXTREMO = (
     "tiene rango k (extremo verdadero). Todo es int y Fraction: cero float, "
     "cero red, cero reloj."
 )
+CRITERIO_REGATEO_CENTROS = (
+    "geometria de negociacion y dispersion central del nucleo restaurado. "
+    "Desde los vertices extremos V(c~) = Ext(C_0(c~)) se define el punto de "
+    "desacuerdo d_i = min_{v en V} v_i, el punto utopico u_i = max_{v en V} "
+    "v_i y el rango Delta_i = u_i - d_i >= 0. La solucion proporcional de "
+    "Kalai-Smorodinsky es x_KS = d + tau* Delta con tau* = "
+    "(c~(N) - sum_i d_i)/(sum_i Delta_i) en [0,1] (o d si Delta(N)=0); se "
+    "publica si x_KS pertenece al nucleo, ks_en_nucleo = [x_KS(S) <= c~(S) "
+    "para toda S propia no vacia], con la coalicion testigo de la violacion "
+    "cuando falla (esquina truncada). La excentricidad cuadratica del "
+    "baricentro E_2^2(x_Bar) = max_{v en V} ||v - x_Bar||_2^2 satisface la "
+    "banda diametral de Jung-Bohnenblust D_2^2/4 <= E_2^2(x_Bar) <= D_2^2, "
+    "con la cota de caja sum_i Delta_i^2 >= D_2^2, ambas certificadas en "
+    "exacto. Se publican las distancias cuadraticas exactas entre los cuatro "
+    "centros canonicos x_Bar, x_daga (proyeccion canonica de Shapley), "
+    "x_Cheb,int (centro de Chebyshev intrinseco) y x_KS. Todo es int y "
+    "Fraction: cero float, cero red, cero reloj."
+)
 CRITERIO_INTERIOR_RELATIVO = (
     "interior relativo del nucleo restaurado. Sobre c~ = c + dc+ se enumeran "
     "los vertices exactos del nucleo C_0(c~) y se aislan las coaliciones "
@@ -3177,6 +3195,192 @@ def politopo_extremo_nucleo(deltas: dict[tuple[str, ...], int],
         "vertices_extremos_verificados": extremos,
         "vertices_distintos": vertices_distintos,
         "radio_chebyshev_intrinseco": _racional(rho_int),
+        "verificado": verificado,
+    }
+
+
+def _membresia_nucleo(x: list, c_rep: dict, propias: list,
+                      indices: dict) -> dict:
+    """Pertenencia exacta de `x` al nucleo y coalicion testigo del exceso.
+
+    Devuelve `en_nucleo`, la coalicion propia de mayor exceso positivo
+    (desempate por tamano y orden canonico) y el exceso maximo. Se aísla para
+    poder certificar tambien la rama de violacion con un punto sintetico.
+    """
+    violadas = []
+    for s in propias:
+        exceso = sum((x[i] for i in indices[s]), Fraction(0)) - c_rep[s]
+        if exceso > 0:
+            violadas.append((exceso, len(s), s))
+    if violadas:
+        exceso_max, _tam, testigo = max(violadas,
+                                        key=lambda t: (t[0], -t[1], t[2]))
+    else:
+        exceso_max, testigo = Fraction(0), None
+    return {"en_nucleo": not violadas, "coalicion_violada": testigo,
+            "exceso_maximo": exceso_max}
+
+
+def regateo_y_centros_nucleo(deltas: dict[tuple[str, ...], int],
+                             clases: tuple[str, ...] = CLASES_K,
+                             reparacion: dict | None = None,
+                             canonica: dict | None = None,
+                             margen: dict | None = None,
+                             interior: dict | None = None,
+                             politopo: dict | None = None) -> dict:
+    """Caja de negociacion, Kalai-Smorodinsky y centros exactos del nucleo.
+
+    Sobre `c̃ = c + δc†` y los vértices extremos `V(c̃)` de H38_1 define
+    `d_i = min_v v_i`, `u_i = max_v v_i` y `Δ_i = u_i − d_i`. La solución
+    proporcional de Kalai–Smorodinsky `x^KS = d + τ* Δ` toma
+    `τ* = (c̃(N) − Σ_i d_i)/(Σ_i Δ_i)`, que vive en `[0,1]` porque todo
+    vértice es eficiente. Se publica `ks_en_nucleo` y el testigo de violación
+    (esquina truncada). La excentricidad `E₂²(x^Bar)` satisface la banda
+    `D₂²/4 ≤ E₂² ≤ D₂²` (identidad de la mediatriz sobre el par diametral) y
+    la cota de caja `Σ_i Δ_i² ≥ D₂²`; ambas se contrastan en exacto. Se miden
+    las distancias cuadráticas entre `x^Bar`, `x†`, `x^Cheb,int` y `x^KS`.
+    Todo es `int` y `Fraction`: cero `float`, cero red, cero reloj.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("regateo requiere entre dos y cinco clases")
+    if reparacion is None:
+        reparacion = reparacion_minima_nucleo(deltas, clases)
+    if canonica is None:
+        canonica = reparacion_canonica_l2(deltas, clases,
+                                          reparacion=reparacion)
+    if margen is None:
+        margen = margen_chebyshev_nucleo(deltas, clases,
+                                         reparacion=reparacion,
+                                         canonica=canonica)
+    if interior is None:
+        interior = interior_relativo_nucleo(deltas, clases,
+                                            reparacion=reparacion,
+                                            canonica=canonica, margen=margen)
+    if politopo is None:
+        politopo = politopo_extremo_nucleo(deltas, clases,
+                                           reparacion=reparacion,
+                                           canonica=canonica, margen=margen,
+                                           interior=interior)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    delta = {tuple(v["coalicion"]): _de_racional(v["valor"])
+             for v in canonica["delta_canonico"]}
+    if set(delta) != set(propias):
+        raise ValueError("regateo: delta canonico incompleto")
+    g = _g(deltas)
+    c_rep = {s: Fraction(g(s)) + delta[s] for s in propias}
+    c_rep[clases] = Fraction(g(clases))
+    indices = _indices_clases(clases)
+    verts = [[_de_racional(v) for v in fila]
+             for fila in politopo["vertices_extremos"]]
+    if not verts:
+        raise ValueError("regateo: politopo sin vertices")
+    m = len(verts)
+    baricentro = [_de_racional(v) for v in politopo["baricentro_extremo"]]
+    d2_nucleo = _de_racional(politopo["diametro_cuadratico_nucleo"])
+
+    # Caja [d, u] y rangos de negociacion.
+    desacuerdo = [min(v[i] for v in verts) for i in range(k)]
+    utopico = [max(v[i] for v in verts) for i in range(k)]
+    rango = [utopico[i] - desacuerdo[i] for i in range(k)]
+    total_rango = sum(rango, Fraction(0))
+    total_desacuerdo = sum(desacuerdo, Fraction(0))
+    total_juego = c_rep[clases]
+    if total_rango == 0:
+        tau = Fraction(0)
+        solucion = list(desacuerdo)
+    else:
+        tau = (total_juego - total_desacuerdo) / total_rango
+        solucion = [desacuerdo[i] + tau * rango[i] for i in range(k)]
+    en_caja = all(desacuerdo[i] <= solucion[i] <= utopico[i]
+                  for i in range(k))
+    suma_ks = sum(solucion, Fraction(0))
+
+    # Pertenencia al nucleo y testigo de esquina truncada.
+    membresia = _membresia_nucleo(solucion, c_rep, propias, indices)
+    ks_en_nucleo = membresia["en_nucleo"]
+    testigo_ks = membresia["coalicion_violada"]
+    exceso_ks = membresia["exceso_maximo"]
+
+    # Excentricidad del baricentro y banda de Jung-Bohnenblust.
+    excentricidad = max((_d2(v, baricentro) for v in verts), default=Fraction(0))
+    cota_inferior = d2_nucleo / 4
+    cota_superior = d2_nucleo
+    banda = cota_inferior <= excentricidad <= cota_superior
+    suma_rangos_cuadrados = sum((x * x for x in rango), Fraction(0))
+    cota_caja = suma_rangos_cuadrados >= d2_nucleo
+
+    # Cuatro centros canonicos y sus distancias cuadraticas exactas. `x†` es
+    # la proyeccion euclidea exacta de Shapley sobre C_0(c~) (H35_1).
+    phi = _shapley_diferencias(c_rep, clases)
+    y_phi = [phi[c] for c in clases]
+    x_daga = _proyeccion_least_core(c_rep, clases, y_phi,
+                                    nivel=Fraction(0))["x"]
+    x_cheb = [_de_racional(v)
+              for v in interior["centro_chebyshev_intrinseco"]]
+    d_bar_daga = _d2(baricentro, x_daga)
+    d_bar_cheb = _d2(baricentro, x_cheb)
+    d_ks_daga = _d2(solucion, x_daga)
+    verificado = (
+        tau >= 0 and tau <= 1
+        and suma_ks == total_juego
+        and en_caja
+        and total_rango == sum((utopico[i] - desacuerdo[i]
+                                for i in range(k)), Fraction(0))
+        and banda
+        and cota_caja
+        and ks_en_nucleo == (testigo_ks is None)
+        and d_bar_daga >= 0 and d_bar_cheb >= 0 and d_ks_daga >= 0
+        and politopo.get("verificado", False)
+    )
+    return {
+        "metodo": "regateo-centros-nucleo-v1",
+        "criterio": CRITERIO_REGATEO_CENTROS,
+        "clases": list(clases),
+        "num_vertices_extremos": m,
+        "punto_desacuerdo": [{"clase": c, **_racional(desacuerdo[i])}
+                             for i, c in enumerate(clases)],
+        "punto_utopico": [{"clase": c, **_racional(utopico[i])}
+                          for i, c in enumerate(clases)],
+        "rango_negociacion": [{"clase": c, **_racional(rango[i])}
+                              for i, c in enumerate(clases)],
+        "suma_rangos": _racional(total_rango),
+        "suma_rangos_cuadrados": _racional(suma_rangos_cuadrados),
+        "tau_kalai_smorodinsky": _racional(tau),
+        "solucion_kalai_smorodinsky": [
+            {"clase": c, **_racional(solucion[i])}
+            for i, c in enumerate(clases)],
+        "solucion_eficiente": suma_ks == total_juego,
+        "ks_en_caja": en_caja,
+        "ks_en_nucleo": ks_en_nucleo,
+        "ks_coalicion_violada": (list(testigo_ks)
+                                 if testigo_ks is not None else None),
+        "ks_exceso_maximo": _racional(exceso_ks),
+        "excentricidad_cuadratica_baricentro": _racional(excentricidad),
+        "diametro_cuadratico_nucleo": _racional(d2_nucleo),
+        "banda_jung_bohnenblust": {
+            "cota_inferior": _racional(cota_inferior),
+            "excentricidad": _racional(excentricidad),
+            "cota_superior": _racional(cota_superior),
+            "se_cumple": banda,
+        },
+        "cota_caja_rangos": {
+            "suma_rangos_cuadrados": _racional(suma_rangos_cuadrados),
+            "diametro_cuadratico": _racional(d2_nucleo),
+            "se_cumple": cota_caja,
+        },
+        "distancias_cuadraticas_centros": {
+            "baricentro_shapley_proyeccion": _racional(d_bar_daga),
+            "baricentro_shapley_proyeccion_radical": _forma_radical(
+                d_bar_daga),
+            "baricentro_chebyshev_intrinseco": _racional(d_bar_cheb),
+            "baricentro_chebyshev_intrinseco_radical": _forma_radical(
+                d_bar_cheb),
+            "ks_shapley_proyeccion": _racional(d_ks_daga),
+            "ks_shapley_proyeccion_radical": _forma_radical(d_ks_daga),
+        },
+        "es_permutaedro": bool(politopo.get("es_permutaedro_shapley")),
         "verificado": verificado,
     }
 
@@ -4453,6 +4657,14 @@ def acoplamiento_k(raiz: Path, union: dict,
             canonica=bloque["reparacion_canonica_l2"],
             margen=bloque["margen_chebyshev"],
             interior=bloque["interior_relativo_nucleo"])
+        # H39_1 · caja de negociacion [d, u], solucion de Kalai-Smorodinsky,
+        # banda diametral de Jung-Bohnenblust y distancias entre centros.
+        bloque["regateo_y_centros_nucleo"] = regateo_y_centros_nucleo(
+            deltas, clases, reparacion=bloque["reparacion_nucleo"],
+            canonica=bloque["reparacion_canonica_l2"],
+            margen=bloque["margen_chebyshev"],
+            interior=bloque["interior_relativo_nucleo"],
+            politopo=bloque["politopo_extremo_nucleo"])
         # H26_1 · la geometría afín y Weber viajan con el recibo.
         bloque["metricas_nucleo"] = _bloque_metricas(
             eps25, verts25, clases, x_nu, delta_union, deltas)
@@ -5457,6 +5669,17 @@ def _self_test() -> int:
         centro_shapley38 = 0
         dims_ext38 = {}
         m_por_dim38 = {}
+        # H39_1 · regateo y centros: caja [d,u], Kalai-Smorodinsky, banda de
+        # Jung-Bohnenblust y cota de caja sobre los mismos 120 juegos.
+        fallos39 = []
+        contraste39 = 0
+        ks_en_nucleo39 = 0
+        ks_fuera39 = 0
+        perm39 = 0
+        perm_ks39 = 0
+        banda39 = 0
+        caja39 = 0
+        tau_extremos39 = 0
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -6054,6 +6277,44 @@ def _self_test() -> int:
                 if not p38["dimension_cierra"]:
                     fallos38.append((familia, "dimension"))
                 contraste38 += 1
+                # H39_1 · caja de negociacion, Kalai-Smorodinsky y centros.
+                r39 = regateo_y_centros_nucleo(
+                    juego, clases24, reparacion=r33, canonica=l34,
+                    margen=m36, interior=i37, politopo=p38)
+                if not r39["verificado"]:
+                    fallos39.append((familia, "certificado"))
+                if not r39["banda_jung_bohnenblust"]["se_cumple"]:
+                    fallos39.append((familia, "banda"))
+                else:
+                    banda39 += 1
+                if not r39["cota_caja_rangos"]["se_cumple"]:
+                    fallos39.append((familia, "caja"))
+                else:
+                    caja39 += 1
+                if not r39["solucion_eficiente"]:
+                    fallos39.append((familia, "eficiencia"))
+                if not r39["ks_en_caja"]:
+                    fallos39.append((familia, "caja_ks"))
+                _tau39 = _de_racional(r39["tau_kalai_smorodinsky"])
+                if not (Fraction(0) <= _tau39 <= Fraction(1)):
+                    fallos39.append((familia, "tau"))
+                elif _tau39 in (Fraction(0), Fraction(1)):
+                    tau_extremos39 += 1
+                if r39["ks_en_nucleo"]:
+                    ks_en_nucleo39 += 1
+                else:
+                    ks_fuera39 += 1
+                if r39["es_permutaedro"]:
+                    perm39 += 1
+                    if r39["ks_en_nucleo"]:
+                        perm_ks39 += 1
+                dist39 = r39["distancias_cuadraticas_centros"]
+                for clave39 in ("baricentro_shapley_proyeccion",
+                                "baricentro_chebyshev_intrinseco",
+                                "ks_shapley_proyeccion"):
+                    if _de_racional(dist39[clave39]) < 0:
+                        fallos39.append((familia, "distancia"))
+                contraste39 += 1
         m_por_dim_legible = {d: sorted(v)
                              for d, v in sorted(m_por_dim38.items())}
         casos.append(("politopo_extremo_barrido", not fallos38,
@@ -6063,6 +6324,12 @@ def _self_test() -> int:
                       f"centro_shapley={centro_shapley38} "
                       f"m_por_dim={m_por_dim_legible}",
                       None))
+        casos.append(("regateo_centros_barrido", not fallos39,
+                      f"juegos={contraste39} fallos={len(fallos39)} "
+                      f"ks_en_nucleo={ks_en_nucleo39} ks_fuera={ks_fuera39} "
+                      f"perm={perm39} perm_ks={perm_ks39} "
+                      f"banda={banda39} caja={caja39} "
+                      f"tau_extremos={tau_extremos39}", None))
         casos.append(("interior_relativo_barrido", not fallos37,
                       f"juegos={contraste37} fallos={len(fallos37)} "
                       f"rho_int>0={rho_int_pos37} dims={dims37} "
@@ -6890,6 +7157,86 @@ def _self_test() -> int:
             and p38d0["vertices_distintos"])
         casos.append(("politopo_dim0", ok_p38d0,
                       f"m=1 dim=0 D2=0 x=8/3,-4/3,11/3 dphi=1/6", None))
+
+        # H39_1 · regateo sobre el hexagono: caja [0,2]^3, tau = 1/2,
+        # x_KS = (1,1,1) = x_Bar = phi, E2 = 2 en la banda [D2/4, D2] = [2,8]
+        # y cota de caja sum Delta^2 = 12 >= 8. Los cuatro centros coinciden.
+        r39hex = regateo_y_centros_nucleo(_j38p3, ("a", "b", "c"))
+        ok_r39hex = (
+            r39hex["verificado"] and r39hex["num_vertices_extremos"] == 6
+            and [v["texto"] for v in r39hex["punto_desacuerdo"]]
+            == ["0/1", "0/1", "0/1"]
+            and [v["texto"] for v in r39hex["punto_utopico"]]
+            == ["2/1", "2/1", "2/1"]
+            and [v["texto"] for v in r39hex["rango_negociacion"]]
+            == ["2/1", "2/1", "2/1"]
+            and r39hex["tau_kalai_smorodinsky"]["texto"] == "1/2"
+            and [v["texto"] for v in r39hex["solucion_kalai_smorodinsky"]]
+            == ["1/1", "1/1", "1/1"]
+            and r39hex["solucion_eficiente"] and r39hex["ks_en_caja"]
+            and r39hex["ks_en_nucleo"]
+            and r39hex["ks_coalicion_violada"] is None
+            and r39hex["excentricidad_cuadratica_baricentro"]["texto"] == "2/1"
+            and r39hex["diametro_cuadratico_nucleo"]["texto"] == "8/1"
+            and r39hex["banda_jung_bohnenblust"]["se_cumple"]
+            and r39hex["banda_jung_bohnenblust"]["cota_inferior"]["texto"]
+            == "2/1"
+            and r39hex["cota_caja_rangos"]["suma_rangos_cuadrados"]["texto"]
+            == "12/1"
+            and r39hex["cota_caja_rangos"]["se_cumple"]
+            and r39hex["distancias_cuadraticas_centros"][
+                "baricentro_shapley_proyeccion"]["texto"] == "0/1"
+            and r39hex["es_permutaedro"])
+        casos.append(("regateo_hexagono_k3", ok_r39hex,
+                      f"d=0 u=2 tau=1/2 ks=(1,1,1) E2=2 D2=8 caja=12",
+                      None))
+
+        # H39_1 · nucleo rigido: caja degenerada, tau = 0, x_KS = d = u = x,
+        # banda [0,0] y cota de caja 0 >= 0. La distancia de x_Bar al Shapley
+        # proyectado es la misma 1/6 del bloque H38_1.
+        r39d0 = regateo_y_centros_nucleo(_j35d0, ("a", "b", "c"))
+        ok_r39d0 = (
+            r39d0["verificado"]
+            and [v["texto"] for v in r39d0["punto_desacuerdo"]]
+            == ["8/3", "-4/3", "11/3"]
+            and [v["texto"] for v in r39d0["punto_utopico"]]
+            == ["8/3", "-4/3", "11/3"]
+            and r39d0["tau_kalai_smorodinsky"]["texto"] == "0/1"
+            and [v["texto"] for v in r39d0["solucion_kalai_smorodinsky"]]
+            == ["8/3", "-4/3", "11/3"]
+            and r39d0["ks_en_nucleo"] and r39d0["ks_en_caja"]
+            and r39d0["excentricidad_cuadratica_baricentro"]["texto"] == "0/1"
+            and r39d0["banda_jung_bohnenblust"]["se_cumple"]
+            and r39d0["cota_caja_rangos"]["suma_rangos_cuadrados"]["texto"]
+            == "0/1"
+            and r39d0["cota_caja_rangos"]["se_cumple"]
+            and r39d0["distancias_cuadraticas_centros"][
+                "baricentro_shapley_proyeccion"]["texto"] == "0/1"
+            and r39d0["distancias_cuadraticas_centros"][
+                "baricentro_chebyshev_intrinseco"]["texto"] == "0/1")
+        casos.append(("regateo_dim0_k3", ok_r39d0,
+                      f"d=u=x tau=0 E2=D2=0 caja=0 centros=0", None))
+
+        # H39_1 · canario de la rama de violacion: `_membresia_nucleo` debe
+        # rechazar el punto (2,2,0) senalando la coalicion {a,b} con exceso 1
+        # (los pares valen 3), y aceptar el centro (1,1,1).
+        _cl39 = ("a", "b", "c")
+        _pro39 = [s for s in _subconjuntos(_cl39) if s != _cl39]
+        _ind39 = _indices_clases(_cl39)
+        _fuera39 = _membresia_nucleo(
+            [Fraction(2), Fraction(2), Fraction(0)], _j38p3, _pro39, _ind39)
+        _dentro39 = _membresia_nucleo(
+            [Fraction(1), Fraction(1), Fraction(1)], _j38p3, _pro39, _ind39)
+        ok_mem39 = (
+            not _fuera39["en_nucleo"]
+            and _fuera39["coalicion_violada"] == ("a", "b")
+            and _fuera39["exceso_maximo"] == 1
+            and _dentro39["en_nucleo"]
+            and _dentro39["coalicion_violada"] is None
+            and _dentro39["exceso_maximo"] == 0)
+        casos.append(("regateo_membresia_canario", ok_mem39,
+                      f"fuera=(2,2,0) testigo=ab exceso=1 dentro=(1,1,1)",
+                      None))
 
         # H32_1 · canario real de `agent-browser`: dos camaras, muro en 3/5
         # con salto D+ - D- = 5/6 y margen -5/6. eps* ya es 0 en t=0, de

@@ -444,6 +444,22 @@ Se mide el baricentro `x^Bar = (1/m)Σv`, el diámetro cuadrático
 - vértices factibles: sí · extremos verificados (rango `k` activo): sí · baricentro factible: sí · distintos: sí
 
 
+### Regateo, Kalai–Smorodinsky y centros del núcleo
+
+De los vértices extremos `V(c̃)` se toman el punto de desacuerdo
+`d_i = min_v v_i`, el utópico `u_i = max_v v_i` y el rango
+`Δ_i = u_i − d_i`. La solución proporcional de Kalai–Smorodinsky
+`x^KS = d + τ*Δ` elige `τ* = (c̃(N) − Σd_i)/ΣΔ_i`, la fracción
+del segmento que agota la eficiencia. Se publica si `x^KS` sigue
+en el núcleo con la coalición testigo si no, y la dispersión del
+baricentro frente al diámetro.
+
+- caja `[d,u]`: `d = `cli_ejemplos` -35/1 · `documentacion` 0/1 · `nucleo` 0/1 · `pruebas` 0/1` · `u = `cli_ejemplos` 0/1 · `documentacion` 11/1 · `nucleo` 24/1 · `pruebas` 0/1` · `Δ = `cli_ejemplos` 35/1 · `documentacion` 11/1 · `nucleo` 24/1 · `pruebas` 0/1` · `ΣΔ = 70/1`
+- `τ* = 1/2` · `x^KS = `cli_ejemplos` -35/2 · `documentacion` 11/2 · `nucleo` 12/1 · `pruebas` 0/1` · eficiente: sí · en caja: sí · en núcleo: sí
+- `E₂²(x^Bar) = 961/2` en la banda `D₂²/4 ≤ E₂² ≤ D₂²` (`[961/2, 1922/1]`): sí · cota de caja `ΣΔ_i² = 1922/1 ≥ D₂²`: sí
+- distancias cuadráticas: `‖x^Bar−x†‖² = 0/1` · `‖x^Bar−x^Cheb,int‖² = 0/1` · `‖x^KS−x†‖² = 0/1` · `m = k!`: no
+
+
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;
 κ = 0 indica que las dos partes se sostienen por separado. El término
 de tercer orden mide lo que ningún par explica por sí solo.

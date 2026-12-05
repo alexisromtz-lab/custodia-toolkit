@@ -2164,6 +2164,26 @@ CRITERIO_INTERIOR_RELATIVO = (
 )
 
 
+CRITERIO_REGATEO_CENTROS = (
+    "geometria de negociacion y dispersion central del nucleo restaurado. "
+    "Desde los vertices extremos V(c~) = Ext(C_0(c~)) se define el punto de "
+    "desacuerdo d_i = min_{v en V} v_i, el punto utopico u_i = max_{v en V} "
+    "v_i y el rango Delta_i = u_i - d_i >= 0. La solucion proporcional de "
+    "Kalai-Smorodinsky es x_KS = d + tau* Delta con tau* = "
+    "(c~(N) - sum_i d_i)/(sum_i Delta_i) en [0,1] (o d si Delta(N)=0); se "
+    "publica si x_KS pertenece al nucleo, ks_en_nucleo = [x_KS(S) <= c~(S) "
+    "para toda S propia no vacia], con la coalicion testigo de la violacion "
+    "cuando falla (esquina truncada). La excentricidad cuadratica del "
+    "baricentro E_2^2(x_Bar) = max_{v en V} ||v - x_Bar||_2^2 satisface la "
+    "banda diametral de Jung-Bohnenblust D_2^2/4 <= E_2^2(x_Bar) <= D_2^2, "
+    "con la cota de caja sum_i Delta_i^2 >= D_2^2, ambas certificadas en "
+    "exacto. Se publican las distancias cuadraticas exactas entre los cuatro "
+    "centros canonicos x_Bar, x_daga (proyeccion canonica de Shapley), "
+    "x_Cheb,int (centro de Chebyshev intrinseco) y x_KS. Todo es int y "
+    "Fraction: cero float, cero red, cero reloj."
+)
+
+
 def _nk_simplex_max(A, b, c):
     """Simplex primal exacto de Bland para `max c·x`, `A x <= b`, `x >= 0`."""
     p = len(A)
@@ -2620,6 +2640,175 @@ def _nk_politopo_extremo(g, clases, bloque, rep_l2, e):
         e.append("politopo_extremo: no coincide")
     chk(e, bloque.get("verificado") is True,
         "politopo_extremo: verificado")
+
+
+def _nk_regateo_calcula(g, clases):
+    """Rehace caja [d,u], Kalai-Smorodinsky, banda y centros desde `c~`."""
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    indices = _nk_indices(clases)
+    politopo = _nk_politopo_calcula(g, clases)
+    verts = [[Fraction(v["num"], v["den"]) for v in fila]
+             for fila in politopo["vertices_extremos"]]
+    if not verts:
+        raise ValueError("regateo: nucleo sin vertices")
+    m = len(verts)
+    baricentro = [Fraction(v["num"], v["den"])
+                  for v in politopo["baricentro_extremo"]]
+    _dn = politopo["diametro_cuadratico_nucleo"]
+    d2_nucleo = Fraction(_dn["num"], _dn["den"])
+
+    desacuerdo = [min(v[i] for v in verts) for i in range(k)]
+    utopico = [max(v[i] for v in verts) for i in range(k)]
+    rango = [utopico[i] - desacuerdo[i] for i in range(k)]
+    total_rango = sum(rango, Fraction(0))
+    total_desacuerdo = sum(desacuerdo, Fraction(0))
+    total_juego = g(clases)
+    if total_rango == 0:
+        tau = Fraction(0)
+        solucion = list(desacuerdo)
+    else:
+        tau = (total_juego - total_desacuerdo) / total_rango
+        solucion = [desacuerdo[i] + tau * rango[i] for i in range(k)]
+    en_caja = all(desacuerdo[i] <= solucion[i] <= utopico[i]
+                  for i in range(k))
+    suma_ks = sum(solucion, Fraction(0))
+
+    violadas = []
+    for s in propias:
+        exceso = sum((solucion[i] for i in indices[s]), Fraction(0)) - g(s)
+        if exceso > 0:
+            violadas.append((exceso, len(s), s))
+    if violadas:
+        exceso_ks, _tam, testigo = max(violadas,
+                                       key=lambda t: (t[0], -t[1], t[2]))
+    else:
+        exceso_ks, testigo = Fraction(0), None
+    ks_en_nucleo = testigo is None
+
+    excentricidad = max((_nk_d2(v, baricentro) for v in verts),
+                        default=Fraction(0))
+    cota_inferior = d2_nucleo / 4
+    banda = cota_inferior <= excentricidad <= d2_nucleo
+    suma_rangos_cuadrados = sum((x * x for x in rango), Fraction(0))
+    cota_caja = suma_rangos_cuadrados >= d2_nucleo
+
+    marginales = _nk_marginales(g, clases)
+    y = [sum((v[i] for v in marginales), Fraction(0)) / len(marginales)
+         for i in range(k)]
+    x_daga = _nk_proyeccion_least_core(g, clases, y,
+                                       nivel=Fraction(0))["x"]
+    interior = _nk_interior_calcula(g, clases)
+    x_cheb = [Fraction(v["num"], v["den"])
+              for v in interior["centro_chebyshev_intrinseco"]]
+    d_bar_daga = _nk_d2(baricentro, x_daga)
+    d_bar_cheb = _nk_d2(baricentro, x_cheb)
+    d_ks_daga = _nk_d2(solucion, x_daga)
+    perm = (m == factorial(k)) and baricentro == y
+    verificado = (
+        tau >= 0 and tau <= 1
+        and suma_ks == total_juego
+        and en_caja
+        and total_rango == sum((utopico[i] - desacuerdo[i]
+                                for i in range(k)), Fraction(0))
+        and banda and cota_caja
+        and ks_en_nucleo == (testigo is None)
+        and d_bar_daga >= 0 and d_bar_cheb >= 0 and d_ks_daga >= 0
+        and politopo.get("verificado", False)
+    )
+    return {
+        "metodo": "regateo-centros-nucleo-v1",
+        "criterio": CRITERIO_REGATEO_CENTROS,
+        "clases": list(clases),
+        "num_vertices_extremos": m,
+        "punto_desacuerdo": [{"clase": c, **_nk_rat(desacuerdo[i])}
+                             for i, c in enumerate(clases)],
+        "punto_utopico": [{"clase": c, **_nk_rat(utopico[i])}
+                          for i, c in enumerate(clases)],
+        "rango_negociacion": [{"clase": c, **_nk_rat(rango[i])}
+                              for i, c in enumerate(clases)],
+        "suma_rangos": _nk_rat(total_rango),
+        "suma_rangos_cuadrados": _nk_rat(suma_rangos_cuadrados),
+        "tau_kalai_smorodinsky": _nk_rat(tau),
+        "solucion_kalai_smorodinsky": [
+            {"clase": c, **_nk_rat(solucion[i])}
+            for i, c in enumerate(clases)],
+        "solucion_eficiente": suma_ks == total_juego,
+        "ks_en_caja": en_caja,
+        "ks_en_nucleo": ks_en_nucleo,
+        "ks_coalicion_violada": (list(testigo)
+                                 if testigo is not None else None),
+        "ks_exceso_maximo": _nk_rat(exceso_ks),
+        "excentricidad_cuadratica_baricentro": _nk_rat(excentricidad),
+        "diametro_cuadratico_nucleo": _nk_rat(d2_nucleo),
+        "banda_jung_bohnenblust": {
+            "cota_inferior": _nk_rat(cota_inferior),
+            "excentricidad": _nk_rat(excentricidad),
+            "cota_superior": _nk_rat(d2_nucleo),
+            "se_cumple": banda,
+        },
+        "cota_caja_rangos": {
+            "suma_rangos_cuadrados": _nk_rat(suma_rangos_cuadrados),
+            "diametro_cuadratico": _nk_rat(d2_nucleo),
+            "se_cumple": cota_caja,
+        },
+        "distancias_cuadraticas_centros": {
+            "baricentro_shapley_proyeccion": _nk_rat(d_bar_daga),
+            "baricentro_shapley_proyeccion_radical": _nk_forma_radical(
+                d_bar_daga),
+            "baricentro_chebyshev_intrinseco": _nk_rat(d_bar_cheb),
+            "baricentro_chebyshev_intrinseco_radical": _nk_forma_radical(
+                d_bar_cheb),
+            "ks_shapley_proyeccion": _nk_rat(d_ks_daga),
+            "ks_shapley_proyeccion_radical": _nk_forma_radical(d_ks_daga),
+        },
+        "es_permutaedro": bool(perm),
+        "verificado": verificado,
+    }
+
+
+def _nk_regateo_centros(g, clases, bloque, rep_l2, e):
+    """Verifica caja, Kalai-Smorodinsky y centros recomputando `c~`."""
+    clases = tuple(sorted(clases))
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    claves = {"metodo", "criterio", "clases", "num_vertices_extremos",
+              "punto_desacuerdo", "punto_utopico", "rango_negociacion",
+              "suma_rangos", "suma_rangos_cuadrados",
+              "tau_kalai_smorodinsky", "solucion_kalai_smorodinsky",
+              "solucion_eficiente", "ks_en_caja", "ks_en_nucleo",
+              "ks_coalicion_violada", "ks_exceso_maximo",
+              "excentricidad_cuadratica_baricentro",
+              "diametro_cuadratico_nucleo", "banda_jung_bohnenblust",
+              "cota_caja_rangos", "distancias_cuadraticas_centros",
+              "es_permutaedro", "verificado"}
+    if not isinstance(bloque, dict) or set(bloque) != claves:
+        e.append("regateo: claves")
+        return
+    chk(e, bloque.get("metodo") == "regateo-centros-nucleo-v1",
+        "regateo: metodo")
+    chk(e, bloque.get("criterio") == CRITERIO_REGATEO_CENTROS,
+        "regateo: criterio")
+    chk(e, bloque.get("clases") == list(clases), "regateo: clases")
+    if not isinstance(rep_l2, dict):
+        e.append("regateo: reparacion L2 ausente")
+        return
+    delta = _nk_mapa_coal(rep_l2.get("delta_canonico"), "valor",
+                          "regateo: delta L2", e)
+    if delta is None or set(delta) != set(propias):
+        e.append("regateo: cobertura delta")
+        return
+    reparado = {s: g(s) + delta[s] for s in propias}
+    reparado[clases] = g(clases)
+
+    def _g_rep(s, _r=reparado):
+        t = tuple(sorted(s))
+        return Fraction(0) if not t else _r[t]
+
+    esperado = _nk_regateo_calcula(_g_rep, clases)
+    if bloque != esperado:
+        e.append("regateo: no coincide")
+    chk(e, bloque.get("verificado") is True, "regateo: verificado")
 
 
 def _nk_bloque_intervalos(vertices, clases, x_nu):
@@ -3540,7 +3729,8 @@ def nucleolo_k(ak, g, clases, phi, e):
                "sensibilidad_dual", "transicion_camara",
                "reparacion_nucleo", "reparacion_canonica_l2",
                "nucleo_restaurado_canonico", "margen_chebyshev",
-               "interior_relativo_nucleo", "politopo_extremo_nucleo")
+               "interior_relativo_nucleo", "politopo_extremo_nucleo",
+               "regateo_y_centros_nucleo")
     if n > 5:
         chk(e, all(ak.get(k) is None
                    for k in nombres + ("proyeccion_nucleo",)),
@@ -3593,6 +3783,8 @@ def nucleolo_k(ak, g, clases, phi, e):
                           ak.get("reparacion_canonica_l2"), e)
     _nk_politopo_extremo(g, clases, ak.get("politopo_extremo_nucleo"),
                          ak.get("reparacion_canonica_l2"), e)
+    _nk_regateo_centros(g, clases, ak.get("regateo_y_centros_nucleo"),
+                        ak.get("reparacion_canonica_l2"), e)
     if n <= 4:
         beta_ef = {f["clase"]: Fraction(f["valor"]["num"],
                                        f["valor"]["den"])
@@ -3632,7 +3824,8 @@ def acop_k(c, e):
              "sensibilidad_dual", "transicion_camara",
              "reparacion_nucleo", "reparacion_canonica_l2",
              "nucleo_restaurado_canonico", "margen_chebyshev",
-             "interior_relativo_nucleo", "politopo_extremo_nucleo"}
+             "interior_relativo_nucleo", "politopo_extremo_nucleo",
+             "regateo_y_centros_nucleo"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),

@@ -2811,3 +2811,100 @@ Límites medidos:
   `False` sin inferir el orden del politopo.
 - Las leyes de los pines nuevos recomputan aritmética entera y contrastan
   textos de commits fijados; no ejecutan Lean, Sage ni verificadores externos.
+
+## Acto 39 · geometría del regateo, propagación y `K8` 1703
+
+**H39_1 · caja de negociación y centros del núcleo restaurado.** El kernel
+publica `bloque["regateo_y_centros_nucleo"]` a partir de los vértices extremos
+`V(c~)` de H38. Define el desacuerdo `d_i = min_{v∈V} v_i`, el utópico
+`u_i = max_{v∈V} v_i` y el rango `Δ_i = u_i − d_i ≥ 0`; la solución de
+Kalai–Smorodinsky es `x^KS = d + τ*Δ` con
+`τ* = (c~(N) − Σ_i d_i) / Σ_i Δ_i` en `[0,1]` (o `d` si `Δ(N) = 0`), y se
+certifica `ks_en_nucleo` por exceso máximo sobre todas las coaliciones propias,
+con coalición testigo cuando falla. Además publica la excentricidad cuadrática
+del baricentro `E₂²(x^Bar)` y la banda diametral de Jung–Bohnenblust
+`D₂²/4 ≤ E₂²(x^Bar) ≤ D₂²`, la cota de caja `Σ_i Δ_i² ≥ D₂²` y las distancias
+cuadráticas exactas entre los cuatro centros (baricentro, proyección canónica,
+Chebyshev intrínseco y Kalai–Smorodinsky). Todo es `int` y `Fraction`.
+
+El hexágono `v(S) = Σ` de los `|S|` mayores de `{0,1,2}` da `d = (0,0,0)`,
+`u = (2,2,2)`, `τ = 1/2`, `x^KS = (1,1,1) = x^Bar`, `E₂² = 2`, `D₂² = 8`,
+`ΣΔ² = 12` y los cuatro centros coincidentes. El caso rígido (`dim C₀ = 0`)
+da `τ = 0`, `E₂² = D₂² = 0`. Barrido de `120` juegos: `fallos = 0`,
+`ks_en_nucleo = 120`, `ks_fuera = 0`, `banda = 120`, `caja = 120`,
+`τ` en los extremos en `39`. Búsqueda exhaustiva/aleatoria de `231 535`
+juegos `k = 3` y `16 418` `k = 4` no halló ningún `ks_en_nucleo = False`
+natural: la rama de violación se certifica con un canario sintético, no con un
+juego natural, y así se documenta (hallazgo empírico, no teorema).
+
+**H39_2 · propagación al paquete autónomo.** La plantilla registra
+`_nk_regateo_calcula` y `_nk_regateo_centros` en `nucleolo_k.nombres`; el
+verificador recalcula el bloque desde el `g` reparado y lo contrasta por
+diccionario y conjunto de claves. Kernel contra plantilla: `120` juegos,
+`total 120 mal 0`; el hexágono se rehace en el paquete. El empaquetador añade
+la sección `DICTAMEN` y los canarios `cliente_k_regateo_positivo`,
+`cliente_k_regateo_hexagono`, `cliente_k_regateo_tau`,
+`cliente_k_regateo_bandera`, `cliente_k_regateo_excentricidad` y
+`cliente_k_regateo_ausente`; self-test `141/141`.
+
+Paquetes regenerados con cuatro ficheros cada uno, `shasum -c` en `RC 0`,
+verificador byte a byte igual a la plantilla y sin rutas del hogar:
+
+| paquete | digesto | veredicto | RC |
+|---|---|---|---:|
+| `agent-browser` | `6e22a49fa24291f1` | `APTO` | 0 |
+| `formalizacion-monotile` | `bd6bb72dc7e95eec` | `APTO_CON_FRONTERA` | 0 |
+| `ace-step-ui` | `eba8fc70bcbc2b64` | `NO_APTO` | 1 |
+
+**H39_3 · `K8` al corpus externo ampliado.** El corpus pasa de `1521` a
+`1703/1703` leyes (`+182`), con `0` divergentes, `0` no medidas y `0` no
+aplica; el canario externo sube de `86/86` a `98/98`, con el limpio en `RC 0`
+y los `98` mutantes de un dígito en `RC 1`. Los ocho pines son sufijados
+(`artefactos: {}`, solo textos), de modo que ninguna ley anterior se mueve.
+
+- **PC `9642a26` · Anillo 28.** Geodésicas primas por inversión de Möbius
+  (`π_prim(k) = (1/k) Σ_{d|k} μ(k/d) N_d`), ecuación funcional de Ihara–Bass
+  (`Q₀ = 1 + 2u² − 8u³ − 3u⁴ − 16u⁵ + 8u⁶ + 16u⁸` en `K4`, exponente `2`,
+  grado `8`, `q = 3`) y Hodge simplicial 2D (`K4` `β = (1,0,1)`, `χ = 2`,
+  `6 = 5 + 1 + 0`; `C4` `β = (1,1,0)`, `4 = 3 + 0 + 1`).
+- **PC `70a4ec6` · Anillo 29.** Energía de Dirichlet–Tellegen
+  (`E_útil = ‖grad‖² = ⟨φ,b⟩`, parásita `‖rizo‖² + ‖armónica‖²`), corte
+  mínimo y Cheeger (`K4` `h = 2/3`, `α = 1/3`, `R = 4/3`; `K3` `1, 0, 3/2`;
+  `C4` `1/2`; `P4` `1/3`; partido `h = 0`, `α = 1`) con la banda
+  `h²/2 ≤ R(S) ≤ 2h`.
+- **FM `779afc1` · `H26` y `H27`.** Dualidad de Mordell–Eisenstein
+  `I₃² + 27J₃² = 4Q³` con censo `193/193/549/935`, `331` caras y `ΣJ₃ = 0`;
+  polinomio de Chevalley–Weyl `P(t) = t³ − Qt + J₃`, Verlinde
+  `S·conj(S) = 3I₃`, carácter de borde `Φ = 356` y reparto de caras
+  `181/150`.
+- **FM `8e467fa` · `H28`.** `3C₂(a,b) = a² + ab + b² + 3a + 3b`, `15` pesos
+  dominantes, `E_Q = 2034`, `E_red = 1707` y `2034 − 1707 = 327 = 3·109`;
+  clases de cara `(13,6,1,3,3,4,28)` y `(14,8,0,3,3,5,26)`.
+- **ELQ `b513ec8` · `H_ELQ_24`.** Costes de cierre `48/66/68`, `132/220/221`
+  y `297/628/631`; `64` escenarios, `9952` puntos, `8` regret positivos,
+  `8` disyunciones y `32/51` de suma de regret irreducible.
+- **ACFP `daa4a84` · `H_ZK_29` y `H_ZK_30`.** Cono tangente, multiplicidad
+  de Samuel y clasificación (`num2bits3_podado_cono_bn254`,
+  `raiz_doble_cono_bn254`, `cruce_nodal_cono_bn254`,
+  `is_zero_blindado_cono_bn254`); DAG R1CS con abanico, corte mínimo y los
+  diamantes `dag_diamante_cero_vulnerable_bn254` /
+  `dag_diamante_siete_seguro_bn254`.
+- **PUO `48700d6` · `v0.9.0`.** Ideal de Stanley–Reisner
+  `I_K = (x_{M_1},…,x_{M_r})`, identidad de Hilbert–Poincaré, criterio de
+  Reisner (`RP²` falla solo sobre `F_2`), Morse de Forman y dualidad
+  Morse–Alexander (`H_UNI_33` a `H_UNI_36`, ocho testigos).
+- **COH `fe8a1b4` · `v0.10.0`.** Orientación discreta sobre `F_2`
+  (`Sq¹ = β`, `Sq¹∘Sq¹ = 0`, página `E₂` de Bockstein, clase de Wu `ν₁`),
+  botella de Klein como `RP² # RP²` y Wasserstein-1 exacta
+  (`H_COH_20` y `H_COH_21`; `150` subcomplejos, `250` filtraciones, `1572`
+  barras, `0` fallos).
+
+Límites medidos:
+
+- La caja de negociación usa solo los vértices extremos del núcleo; no
+  enumera caras intermedias ni mide el núcleo fuera de `V`.
+- `ks_en_nucleo` se certifica coalición por coalición; no se infiere de la
+  geometría del politopo.
+- Las leyes de los pines nuevos contrastan aritmética entera y textos de
+  commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
+
