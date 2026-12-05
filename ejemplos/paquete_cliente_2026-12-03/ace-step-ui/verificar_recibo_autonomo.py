@@ -1232,6 +1232,160 @@ def _nk_bloque_dividendos(g, clases, phi):
     }
 
 
+CRITERIO_BANZHAF = (
+    "indice de Banzhaf por inversion de Mobius sobre 2^N: "
+    "beta_i = sum_{T contiene i} Delta(T)/2^(|T|-1), equivalente a "
+    "(1/2^(k-1)) sum_{S sin i} (c(S+i)-c(S)); "
+    "proyeccion eficiente beta~_i = beta_i - Delta_eff/k (proyeccion "
+    "ortogonal sobre el hiperplano eficiente), con "
+    "Delta_eff = sum_i beta_i - c(N) = sum_T (|T|/2^(|T|-1)-1) Delta(T); "
+    "para k=4 los ordenes 1 y 2 cancelan y "
+    "Delta_eff = -(1/4) sum_{|T|=3} Delta(T) - (1/2) Delta(N); "
+    "divergencia l1 exacta entre Shapley y Banzhaf eficiente; "
+    "exceso maximo y pertenencia al nucleo del reparto eficiente")
+
+
+def _nk_bloque_banzhaf(g, clases, phi):
+    """Rehace el indice de Banzhaf y la proyeccion eficiente, exactos."""
+    from itertools import combinations
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    pot = _pot(clases)
+    gv = lambda s: g(s)  # noqa: E731
+    mob = _mobius_de({"+".join(t): gv(t) for t in pot if t}, clases)
+    div = {t: mob["+".join(t)] for t in pot if t}
+    valor_gran = gv(clases)
+
+    beta_directo = {}
+    for c in clases:
+        resto = [x for x in clases if x != c]
+        total = Fraction(0)
+        for n in range(k):
+            for sub in combinations(resto, n):
+                total += gv(set(sub) | {c}) - gv(sub)
+        beta_directo[c] = total / Fraction(2 ** (k - 1))
+
+    beta = {c: Fraction(0) for c in clases}
+    for t, valor in div.items():
+        for c in t:
+            beta[c] += Fraction(valor, 2 ** (len(t) - 1))
+
+    suma_beta = sum(beta.values(), Fraction(0))
+    defecto = suma_beta - valor_gran
+
+    coeficientes = []
+    defecto_por_orden = Fraction(0)
+    for orden in range(1, k + 1):
+        terminos = [t for t in pot if len(t) == orden]
+        suma = sum(div.get(t, 0) for t in terminos)
+        coef = Fraction(orden, 2 ** (orden - 1)) - 1
+        contribucion = coef * suma
+        defecto_por_orden += contribucion
+        coeficientes.append({
+            "orden": orden,
+            "terminos": len(terminos),
+            "suma_dividendos": suma,
+            "coeficiente": _nk_rat(coef),
+            "contribucion": _nk_rat(contribucion),
+        })
+
+    beta_eficiente = {c: beta[c] - defecto / k for c in clases}
+    suma_eficiente = sum(beta_eficiente.values(), Fraction(0))
+    divergencia = sum((abs(phi[c] - beta_eficiente[c]) for c in clases),
+                      Fraction(0))
+    divergencia_bruta = sum((abs(phi[c] - beta[c]) for c in clases),
+                            Fraction(0))
+
+    exceso_max = None
+    testigo_exceso = ()
+    for sub in pot:
+        carga = sum((beta_eficiente[c] for c in sub), Fraction(0))
+        exceso = carga - gv(sub)
+        if exceso_max is None or exceso > exceso_max:
+            exceso_max, testigo_exceso = exceso, sub
+
+    discrep_beta = [c for c in clases if beta_directo[c] != beta[c]]
+    orden_superior = any(div.get(t, 0) for t in pot if len(t) >= 3)
+    suma3 = sum(div.get(t, 0) for t in pot if len(t) == 3)
+    predicho_k4 = -Fraction(suma3, 4) - Fraction(div.get(clases, 0), 2)
+
+    desplazamiento = defecto / k
+    descomposicion = []
+    phi_menos_beta = {c: Fraction(0) for c in clases}
+    phi_menos_eficiente = {c: Fraction(desplazamiento) for c in clases}
+    for orden in range(1, k + 1):
+        coef = Fraction(1, orden) - Fraction(1, 2 ** (orden - 1))
+        terminos = [t for t in pot if len(t) == orden]
+        aporte = 0
+        for t in terminos:
+            valor = div.get(t, 0)
+            for c in t:
+                phi_menos_beta[c] += coef * valor
+                phi_menos_eficiente[c] += coef * valor
+            aporte += valor
+        descomposicion.append({
+            "orden": orden,
+            "terminos": len(terminos),
+            "coeficiente": _nk_rat(coef),
+            "no_nulo": coef != 0,
+            "suma_dividendos": aporte,
+        })
+    discrepancias_phi = [c for c in clases
+                         if phi_menos_beta[c] != phi[c] - beta[c]]
+    discrepancias_eficiente = [c for c in clases
+                               if phi_menos_eficiente[c]
+                               != phi[c] - beta_eficiente[c]]
+    ordenes_activos = [d["orden"] for d in descomposicion if d["no_nulo"]]
+
+    return {
+        "metodo": "banzhaf-mobius-v1",
+        "criterio": CRITERIO_BANZHAF,
+        "clases": list(clases),
+        "indice": [{"clase": c, "valor": _nk_rat(beta[c])}
+                   for c in clases],
+        "indice_directo": [{"clase": c, "valor": _nk_rat(beta_directo[c])}
+                           for c in clases],
+        "eficiente": [{"clase": c, "valor": _nk_rat(beta_eficiente[c])}
+                      for c in clases],
+        "defecto_eficiencia": _nk_rat(defecto),
+        "coeficientes_por_orden": coeficientes,
+        "identidades": {
+            "beta_directo_discrepancias": len(discrep_beta),
+            "beta_mobius_cierra": not discrep_beta,
+            "defecto_por_orden": _nk_rat(defecto_por_orden),
+            "defecto_orden_cierra": defecto_por_orden == defecto,
+            "defecto_k4_predicho": (_nk_rat(predicho_k4) if k == 4
+                                    else None),
+            "defecto_k4_cierra": (defecto == predicho_k4 if k == 4
+                                  else None),
+            "suma_eficiente": _nk_rat(suma_eficiente),
+            "valor_gran_coalicion": valor_gran,
+            "eficiencia_cierra": suma_eficiente == valor_gran,
+        },
+        "divergencia_shapley_banzhaf_l1": _nk_rat(divergencia_bruta),
+        "divergencia_shapley_banzhaf_eficiente_l1": _nk_rat(divergencia),
+        "descomposicion_shapley_banzhaf": {
+            "por_orden": descomposicion,
+            "ordenes_activos": ordenes_activos,
+            "desplazamiento_eficiente": _nk_rat(desplazamiento),
+            "phi_menos_beta": [{"clase": c,
+                                "valor": _nk_rat(phi_menos_beta[c])}
+                               for c in clases],
+            "phi_menos_eficiente": [
+                {"clase": c, "valor": _nk_rat(phi_menos_eficiente[c])}
+                for c in clases],
+            "phi_menos_beta_cierra": not discrepancias_phi,
+            "phi_menos_eficiente_cierra": not discrepancias_eficiente,
+        },
+        "banzhaf_en_nucleo": exceso_max <= 0,
+        "exceso_max": _nk_rat(exceso_max),
+        "testigo_exceso": list(testigo_exceso),
+        "interaccion_orden_superior": orden_superior,
+        "defecto_no_nulo": defecto != 0,
+        "defecto_implica_orden_superior": (defecto == 0) or orden_superior,
+    }
+
+
 def nucleolo_k(ak, g, clases, phi, e):
     """Rehace el nucleolo y exige que los bloques geometricos coincidan."""
     n = len(clases)
@@ -1297,7 +1451,8 @@ def acop_k(c, e):
              "divergencia_shapley_nucleolo", "nucleo_vertices",
              "intervalos_nucleo", "valor_tau", "metricas_nucleo",
              "dividendos_harsanyi"}
-    chk(e, set(ak) == claves | (extra if len(clases) <= 5 else set()),
+    chk(e, set(ak) == claves | {"banzhaf"}
+        | (extra if len(clases) <= 5 else set()),
         "acoplamiento_k: claves")
     from itertools import combinations, permutations
     subs = ["+".join(sub) for n in range(1, len(clases) + 1)
@@ -1541,6 +1696,9 @@ def reparto_k(ak, g, clases, e):
     chk(e, v2 == delta2, "submodularidad: testigo2 no alcanza")
     chk(e, su.get("equivalencia_segundo_orden") is ((delta <= 0) == (delta2 <= 0)),
         "submodularidad: equivalencia")
+    # H28_1 · el bloque de Banzhaf se rehace entero y debe coincidir.
+    chk(e, ak.get("banzhaf") == _nk_bloque_banzhaf(gv, clases, phi),
+        "banzhaf: no coincide")
     nucleolo_k(ak, gv, clases, phi, e)
 
 
@@ -1625,16 +1783,20 @@ def man(a, e):
 
 
 def ver(a):
+    # El sello va primero: un byte cambiado se refuta por hash antes de
+    # gastar aritmetica exacta en contenido que ya no es el entregado.
     e = []
     chk(e, set(a) == set(G), "el paquete no tiene exactamente sus cuatro ficheros")
-    if "recibo_cliente.json" not in a:
-        return e + ["falta recibo_cliente.json"]
+    if e:
+        return e
+    man(a, e)
+    if e:
+        return e
     try:
         doc = json.loads(a["recibo_cliente.json"].decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         return e + ["recibo_cliente.json: no es JSON UTF-8"]
     cliente(doc, e)
-    man(a, e)
     return e
 
 

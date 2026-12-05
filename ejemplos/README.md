@@ -1391,6 +1391,102 @@ queda en `RC 0` y ninguna ley `NO_APLICA`.
 declarado `beb9e3a7808c/0` / actual `030702a963dc/8`); es **bloqueo externo**,
 no se repina. `__pycache__` y `*.pyc`: cero.
 
+### Acto 28 · índice de Banzhaf, proyección eficiente y `K8` Anillo 15
+
+**H28_1 · Banzhaf por dos caminos y defecto de eficiencia.** El kernel añade
+`banzhaf` a `acoplamiento_k` con el índice de Banzhaf por inversión de Möbius,
+`β_i = Σ_{T∋i} Δ(T)/2^{|T|−1}`, y lo contrasta con la definición directa
+`(1/2^{k−1}) Σ_{S∌i} (c(S∪{i}) − c(S))` sobre los `2^{k−1}` subconjuntos.
+Banzhaf no es eficiente en general: el defecto
+`Δ_eff = Σ_i β_i − c(N) = Σ_T (|T|/2^{|T|−1} − 1) Δ(T)` solo recibe términos
+de orden `≥ 3`. La proyección ortogonal sobre el hiperplano eficiente es
+`β̃ = β − (Δ_eff/k)·1`; para `k = 4` los coeficientes son `0, 0, −1/4, −1/2`.
+El bloque publica `β`, `β̃`, `Δ_eff`, la divergencia exacta
+`‖φ − β̃‖₁` (y la bruta `‖φ − β‖₁`), el exceso máximo de `β̃` y
+`banzhaf_en_nucleo`, además de la descomposición de `φ − β` por orden de
+interacción. La implicación que sí se sostiene es `Δ_eff ≠ 0 ⟹` hay
+interacción de orden `≥ 3`; el recíproco no, porque los defectos pueden
+cancelarse. Con `k = 2` el defecto es siempre `0`.
+
+El juego ternario puro `Δ({a,b,c}) = 5` lo separa todo: `β = 5/4` por clase
+(suma `15/4`), `Δ_eff = −5/4`, `β̃ = 5/3 = φ` y `‖φ − β̃‖₁ = 0`; aun así el
+reparto eficiente queda fuera del núcleo, con exceso `10/3` en `{a,b}`. En el
+barrido determinista de `120` juegos hay `59` defectos no nulos, `1` cancelado,
+`60` juegos con interacción de orden superior y `69` con `β̃` en el núcleo. El
+self-test del kernel sube a `42/42`.
+
+**H28_2 · propagación a los tres paquetes.** La plantilla autónoma incorpora
+`_nk_bloque_banzhaf`: rehace `β` desde `delta_g_subconjuntos`, comprueba la vía
+directa, `Δ_eff`, la proyección eficiente, la descomposición por orden y el
+exceso, y devuelve `RC 3` si un solo racional no coincide. El empaquetador añade
+cuatro canarios H28_2 (índice, eficiente, defecto y divergencia) y sube a
+`96/96`. Los tres paquetes conservan sus cuatro ficheros y sus manifiestos:
+
+| cliente | `β` (cli, doc, núcleo, pruebas) | `β̃` | `Δ_eff` | `‖φ−β̃‖₁` | en núcleo | exc. máx | digesto | veredicto | `RC` |
+|---|---|---|---:|---:|---|---:|---|---|---:|
+| `agent-browser` | `−1/2, −1/2, 1/2, 0` | `−3/8, −3/8, 5/8, 1/8` | `−1/2` | `1/4` | no | `3/8` | `048066ea12aea27d` | `APTO` | 0 |
+| `formalizacion-monotile` | `−35/2, 11/2, 12, 0` | igual | `0/1` | `0/1` | sí | `0/1` | `15525e8e7518d476` | `APTO_CON_FRONTERA` | 0 |
+| `ace-step-ui` | `0, 2, 4, 0` | igual | `0/1` | `0/1` | sí | `0/1` | `df3bbc65c08c8e42` | `NO_APTO` | 1 |
+
+En `agent-browser` el defecto `−1/2` procede solo del orden `3`
+(`−1/4 · 2`) y del orden `4` (nulo); la proyección mueve cada cuota `+1/8` y
+deja un exceso de `3/8` en `{cli, núcleo, pruebas}`. En los otros dos no hay dividendos de orden `≥ 3`, `β = φ` y la proyección
+no cambia nada.
+
+**H28_3 · `K8` Anillo 15: cohomología, `v0.4.0` y `H_ELQ_14b`.** Los pines
+fijan `cohomologia-consistencia-ia 03f6283`, `auditoria-circuitos-fp 56a39e0`
+y `exact-lattice-quantiles 5e909ce`. Las `266` leyes nuevas llevan el corpus
+externo de `292` a `558` (`0` divergentes, `0` no medidas, `0` no aplica):
+
+- **Cohomología** (`196`; `184` en el recibo, `5` en el README y `7` en la
+  teoría). Los `13` haces se reparten en `6` sobre `Q`, `6` sobre `Z` y `1`
+  sobre `Z/2`; el auditor rehace el rango del borde, `dim H⁰`, `dim H¹`, la
+  parte libre y la torsión como `|det|` o producto de factores invariantes.
+  El banco determinista (`100`, semilla `20261204`, LCG
+  `1103515245/12345 mod 2^31`) cierra Euler–Poincaré en `100/100` sobre `Q` y
+  `100/100` sobre `Z/m`, con `0` fallos y las huellas publicadas. Los `1872`
+  casos de ciclos cumplen `(P−1) | R`: escala `2` con `P=4`, torsión `3`;
+  escala `3` con `P=8`, torsión `7`; signos orientables con parte libre `1`;
+  Möbius con `P=−1` y torsión `2`. La identidad de pesos se comprueba sobre
+  `4096` pares —no `2⁶` subconjuntos, sino `2¹²` pares— con `m=6`, `B=2`,
+  `w_i = B^m + B^{m−1−i}` y `0` fallos; el calibre canónico da
+  `aristas_paralelas → [2]` (peso `9`), `triangulo_afin → [2]` (peso `9`) y
+  `triangulos_compartidos → [2,4]` (peso `69`).
+  La corrección matemática es explícita: la ley «el nucleolo está en el
+  núcleo» **no** vale para el juego de consistencia, que es de
+  beneficio/sinergia (`v(S)=1` si el subhaz inducido es incompatible) y puede
+  tener núcleo vacío. En `triangulos_compartidos` el nucleolo declarado
+  `(1/3, 1/3, 1/6, 1/6)` viola la coalición `{0,1,2}` (`5/6 < 1`). El auditor
+  mide eficiencia, racionalidad individual y Shapley recomputado sobre las
+  `n!` permutaciones; el juego de coste de reparación, que sí admite núcleo,
+  vive en `atribucion_coste` (`(2/3, 2/3, 1/3, 1/3)` con exceso `0`).
+- **`auditoria-circuitos-fp v0.4.0`** (`62`; `53` en el recibo, `4` en el
+  README y `5` en la teoría). Los `4` casos de pertenencia a ideal/radical se
+  rehacen en `F_p[x,t]`: la identidad directa `g = Σ h_i·f_i` solo se publica
+  para `implicado_ideal`; el caso radical se certifica con
+  `1 = Σ h_i·f_i + h_t(1−tg)` y cofactores en tres variables, y el producto de
+  polinomios alinea grados a la derecha en vez de truncar. Los `5` casos
+  p-ádicos viven sobre `F_5`, con rango jacobiano y nulidad exactos, testigo
+  dual `λᵀJ = 0` y `λᵀc ≠ 0` (obstrucción `c=4`, testigo `[1]`), ramas
+  `2/0/1`, discriminantes `4/3/0`, y la cúspide con una sola rama.
+- **`H_ELQ_14b`** (`8`). Las tablas de `118`, `358` y `912` estados se leen con
+  sus raíces `14/17`, `27/38` y `3/5`, la trayectoria
+  `coloca, migra, coloca` sobre `165` minutos y el testigo
+  `((30, 45), (30, 60, 90))`.
+
+Canario externo: `27/27` mutantes de un dígito caen con `RC 1` y el limpio
+queda en `RC 0` con `0` leyes `NO_APLICA`; las agujas nuevas cubren el recibo
+de cohomología, su README y su teoría, el README `v0.4.0` y el `readme14`.
+
+**H28_4 · cierre.** Batería: `recibo_unificado` `42/42`,
+`empaquetar_b2b` `96/96`, `auditar_conservacion` `68/68`, `verify_all`
+`24/24` y `custodia-audit` `8/8`. Los tres verificadores de paquete dan `RC 0`
+con `102 039`, `103 766` y `104 463` mutaciones. `verify_all --handoff-check`
+sigue `RC 1` (`2/10`: `investigacion-espectral-fibracion` declarado
+`5e038ff92c6e/0` / actual `10ea7aee46a8/0`, y `formalizacion-monotile`
+declarado `beb9e3a7808c/0` / actual `090552257c4c/0`); es **bloqueo externo**,
+no se repina ni se edita el handoff. `__pycache__` y `*.pyc`: cero.
+
 ## Lo que este índice no dice
 
 - No re-mide los sujetos: los conteos son los de cada dictamen, con su fecha y

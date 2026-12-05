@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `2d44d4e388060a07` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `8e483014fe1c2353` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `404c5ae29de7e7f5` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `c4510750e327c9d1` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `ad5c23c499e9d1db` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `a669faa0d66c745e` |
 
 - materia medida: 14
 - identidad entre aristas: cierra
@@ -235,6 +235,28 @@ submodular.
 | 2 | 6 | -4 | 4 | 0 | 2 | 0 | -2 |
 | 3 | 4 | 2 | 2 | 1 | 0 | 2 | 0 |
 | 4 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+### Índice de Banzhaf y proyección eficiente
+
+El índice de Banzhaf mide el poder por diferencias marginales
+con la mitad del peso de Shapley: `β_i = (1/2^{k−1}) Σ_{S∌i}
+[c(S∪i)−c(S)]`. Por inversión de Möbius equivale a
+`Σ_{T∋i} Δ(T)/2^{|T|−1}`. No es eficiente en general; su defecto
+`Δ_eff = Σ_i β_i − c(N)` solo recibe dividendos de orden `≥ 3`.
+Restarlo por igual, `β̃ = β − (Δ_eff/k)·1`, es la proyección
+ortogonal sobre el hiperplano eficiente.
+
+- método: `banzhaf-mobius-v1` · dos vías coinciden: sí · eficiencia: cierra
+- defecto Δ_eff: -1/2 · por orden cierra: sí · k=4 predicho: -1/2
+- divergencia ℓ1 φ−β: 1/2 · φ−β̃: 1/4
+- Banzhaf eficiente en el núcleo: no · exceso máximo: 3/8 · testigo `cli_ejemplos+nucleo+pruebas`
+
+| clase | β | β̃ | φ−β̃ |
+| --- | ---: | ---: | ---: |
+| `cli_ejemplos` | -1/2 | -3/8 | 1/24 |
+| `documentacion` | -1/2 | -3/8 | 1/24 |
+| `nucleo` | 1/2 | 5/8 | 1/24 |
+| `pruebas` | 0/1 | 1/8 | -1/8 |
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;
 κ = 0 indica que las dos partes se sostienen por separado. El término

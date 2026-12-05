@@ -687,6 +687,52 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
                 f"{fila['suma_absoluta']} | {fila['positivos']} | "
                 f"{fila['negativos']} | {fila['maximo']} | "
                 f"{fila['minimo']} |")
+    bz = ak.get("banzhaf") or {}
+    if bz:
+        idt = bz.get("identidades") or {}
+        des = bz.get("descomposicion_shapley_banzhaf") or {}
+        testigo = "+".join(bz.get("testigo_exceso") or []) or "∅"
+        lineas += [
+            "",
+            "### Índice de Banzhaf y proyección eficiente",
+            "",
+            "El índice de Banzhaf mide el poder por diferencias marginales",
+            "con la mitad del peso de Shapley: `β_i = (1/2^{k−1}) Σ_{S∌i}",
+            "[c(S∪i)−c(S)]`. Por inversión de Möbius equivale a",
+            "`Σ_{T∋i} Δ(T)/2^{|T|−1}`. No es eficiente en general; su defecto",
+            "`Δ_eff = Σ_i β_i − c(N)` solo recibe dividendos de orden `≥ 3`.",
+            "Restarlo por igual, `β̃ = β − (Δ_eff/k)·1`, es la proyección",
+            "ortogonal sobre el hiperplano eficiente.",
+            "",
+            f"- método: `{bz.get('metodo')}` · dos vías coinciden: "
+            f"{'sí' if idt.get('beta_mobius_cierra') else 'no'} · "
+            f"eficiencia: "
+            f"{'cierra' if idt.get('eficiencia_cierra') else 'NO cierra'}",
+            f"- defecto Δ_eff: {bz['defecto_eficiencia']['texto']} · "
+            f"por orden cierra: "
+            f"{'sí' if idt.get('defecto_orden_cierra') else 'no'} · "
+            f"k=4 predicho: "
+            f"{(idt.get('defecto_k4_predicho') or {}).get('texto', '—')}",
+            f"- divergencia ℓ1 φ−β: "
+            f"{bz['divergencia_shapley_banzhaf_l1']['texto']} · φ−β̃: "
+            f"{bz['divergencia_shapley_banzhaf_eficiente_l1']['texto']}",
+            f"- Banzhaf eficiente en el núcleo: "
+            f"{'sí' if bz.get('banzhaf_en_nucleo') else 'no'} · "
+            f"exceso máximo: {bz['exceso_max']['texto']} · "
+            f"testigo `{testigo}`",
+            "",
+            "| clase | β | β̃ | φ−β̃ |",
+            "| --- | ---: | ---: | ---: |",
+        ]
+        eficiente = {f["clase"]: f["valor"]["texto"]
+                     for f in bz.get("eficiente") or []}
+        difs = {f["clase"]: f["valor"]["texto"]
+                for f in des.get("phi_menos_eficiente") or []}
+        for fila in bz.get("indice") or []:
+            c = fila["clase"]
+            lineas.append(
+                f"| `{c}` | {fila['valor']['texto']} | "
+                f"{eficiente.get(c, '—')} | {difs.get(c, '—')} |")
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -1592,6 +1638,37 @@ def _self_test() -> int:
         casos.append(("cliente_k_exceso",
                       _resellar(doc_x, raiz / "cliente-k-exceso") == 3,
                       "exceso maximo incoherente -> rc 3"))
+        # --- H28_2 · Banzhaf y proyeccion eficiente, un canario por campo
+        # exacto: indice, reparto eficiente, defecto y divergencia.
+        doc_b = _copy.deepcopy(res_k["rec"])
+        fila = doc_b["acoplamiento_k"]["banzhaf"]["indice"][0]["valor"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_banzhaf",
+                      _resellar(doc_b, raiz / "cliente-k-banzhaf") == 3,
+                      "indice de Banzhaf incoherente -> rc 3"))
+        doc_e = _copy.deepcopy(res_k["rec"])
+        fila = doc_e["acoplamiento_k"]["banzhaf"]["eficiente"][0]["valor"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_banzhaf_eficiente",
+                      _resellar(doc_e, raiz / "cliente-k-banzhaf-ef") == 3,
+                      "proyeccion eficiente incoherente -> rc 3"))
+        doc_f = _copy.deepcopy(res_k["rec"])
+        fila = doc_f["acoplamiento_k"]["banzhaf"]["defecto_eficiencia"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_defecto_eficiencia",
+                      _resellar(doc_f, raiz / "cliente-k-deff") == 3,
+                      "defecto de eficiencia incoherente -> rc 3"))
+        doc_l = _copy.deepcopy(res_k["rec"])
+        fila = doc_l["acoplamiento_k"]["banzhaf"][
+            "divergencia_shapley_banzhaf_eficiente_l1"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_divergencia_banzhaf",
+                      _resellar(doc_l, raiz / "cliente-k-div-bz") == 3,
+                      "divergencia Shapley-Banzhaf incoherente -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

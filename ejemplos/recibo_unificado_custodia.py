@@ -1654,6 +1654,18 @@ CRITERIO_DIVIDENDOS = (
     "brecha Weber-Nucleo = exceso maximo de los k! marginales y cuantos "
     "quedan fuera del nucleo")
 
+CRITERIO_BANZHAF = (
+    "indice de Banzhaf por inversion de Mobius sobre 2^N: "
+    "beta_i = sum_{T contiene i} Delta(T)/2^(|T|-1), equivalente a "
+    "(1/2^(k-1)) sum_{S sin i} (c(S+i)-c(S)); "
+    "proyeccion eficiente beta~_i = beta_i - Delta_eff/k (proyeccion "
+    "ortogonal sobre el hiperplano eficiente), con "
+    "Delta_eff = sum_i beta_i - c(N) = sum_T (|T|/2^(|T|-1)-1) Delta(T); "
+    "para k=4 los ordenes 1 y 2 cancelan y "
+    "Delta_eff = -(1/4) sum_{|T|=3} Delta(T) - (1/2) Delta(N); "
+    "divergencia l1 exacta entre Shapley y Banzhaf eficiente; "
+    "exceso maximo y pertenencia al nucleo del reparto eficiente")
+
 
 def _segunda_diferencia(g, r, i: str, j: str) -> int:
     """`c(R|ij) + c(R) - c(R|i) - c(R|j)`, la obstruccion de segundo orden.
@@ -1790,6 +1802,168 @@ def _bloque_dividendos(deltas: dict[tuple[str, ...], int],
     }
 
 
+def _bloque_banzhaf(deltas: dict[tuple[str, ...], int],
+                    clases: tuple[str, ...],
+                    phi: dict[str, Fraction]) -> dict:
+    """Indice de Banzhaf, proyeccion eficiente y defecto de eficiencia.
+
+    El indice se calcula por las dos vias que la teoria declara iguales:
+    la definicion directa `(1/2^(k-1)) sum_S [c(S+i)-c(S)]` y la inversion de
+    Mobius `sum_{T contiene i} Delta(T)/2^(|T|-1)`. La proyeccion eficiente
+    `beta~ = beta - Delta_eff/k` es la proyeccion ortogonal de `beta` sobre el
+    hiperplano `sum_i x_i = c(N)`. El defecto `Delta_eff` solo recibe terminos
+    de orden `>= 3`; para `k = 4` los coeficientes son `0, 0, -1/4, -1/2`.
+    """
+    from itertools import combinations
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    g = _g(deltas)
+    potencia = _potencia(clases)
+    div = descomposicion_mobius(deltas)["mobius"]
+    valor_gran = g(clases)
+
+    # Via 1: definicion directa por diferencias marginales.
+    beta_directo: dict[str, Fraction] = {}
+    for c in clases:
+        resto = [x for x in clases if x != c]
+        total = Fraction(0)
+        for n in range(k):
+            for sub in combinations(resto, n):
+                total += g(set(sub) | {c}) - g(sub)
+        beta_directo[c] = total / Fraction(2 ** (k - 1))
+
+    # Via 2: inversion de Mobius. Es la que se publica como `beta`.
+    beta = {c: Fraction(0) for c in clases}
+    for t in potencia:
+        if not t:
+            continue
+        for c in t:
+            beta[c] += Fraction(div.get(t, 0), 2 ** (len(t) - 1))
+
+    suma_beta = sum(beta.values(), Fraction(0))
+    defecto = suma_beta - valor_gran
+
+    # Contribucion de cada orden: (|T|/2^(|T|-1) - 1) * Delta(T).
+    coeficientes = []
+    defecto_por_orden = Fraction(0)
+    for orden in range(1, k + 1):
+        terminos = [t for t in potencia if len(t) == orden]
+        suma = sum(div.get(t, 0) for t in terminos)
+        coef = Fraction(orden, 2 ** (orden - 1)) - 1
+        contribucion = coef * suma
+        defecto_por_orden += contribucion
+        coeficientes.append({
+            "orden": orden,
+            "terminos": len(terminos),
+            "suma_dividendos": suma,
+            "coeficiente": _racional(coef),
+            "contribucion": _racional(contribucion),
+        })
+
+    beta_eficiente = {c: beta[c] - defecto / k for c in clases}
+    suma_eficiente = sum(beta_eficiente.values(), Fraction(0))
+
+    divergencia = sum((abs(phi[c] - beta_eficiente[c]) for c in clases),
+                      Fraction(0))
+    divergencia_bruta = sum((abs(phi[c] - beta[c]) for c in clases),
+                            Fraction(0))
+
+    exceso_max: Fraction | None = None
+    testigo_exceso: tuple[str, ...] = ()
+    for sub in potencia:
+        carga = sum((beta_eficiente[c] for c in sub), Fraction(0))
+        exceso = carga - g(sub)
+        if exceso_max is None or exceso > exceso_max:
+            exceso_max, testigo_exceso = exceso, sub
+    assert exceso_max is not None
+
+    discrep_beta = [c for c in clases if beta_directo[c] != beta[c]]
+    orden_superior = any(div.get(t, 0) for t in potencia if len(t) >= 3)
+    suma3 = sum(div.get(t, 0) for t in potencia if len(t) == 3)
+    predicho_k4 = -Fraction(suma3, 4) - Fraction(div.get(clases, 0), 2)
+
+    # Descomposicion exacta de la divergencia por orden de interaccion.
+    # phi_i - beta_i = sum_{T contiene i} (1/|T| - 1/2^(|T|-1)) Delta(T); los
+    # ordenes 1 y 2 cancelan, de modo que solo los dividendos de orden >= 3
+    # separan a Shapley de Banzhaf. La proyeccion eficiente anade a cada
+    # coordenada el mismo desplazamiento Delta_eff/k.
+    desplazamiento = defecto / k
+    descomposicion = []
+    phi_menos_beta = {c: Fraction(0) for c in clases}
+    phi_menos_eficiente = {c: Fraction(desplazamiento) for c in clases}
+    for orden in range(1, k + 1):
+        coef = Fraction(1, orden) - Fraction(1, 2 ** (orden - 1))
+        terminos = [t for t in potencia if len(t) == orden]
+        aporte = 0
+        for t in terminos:
+            valor = div.get(t, 0)
+            for c in t:
+                phi_menos_beta[c] += coef * valor
+                phi_menos_eficiente[c] += coef * valor
+            aporte += valor
+        descomposicion.append({
+            "orden": orden,
+            "terminos": len(terminos),
+            "coeficiente": _racional(coef),
+            "no_nulo": coef != 0,
+            "suma_dividendos": aporte,
+        })
+    discrepancias_phi = [c for c in clases
+                         if phi_menos_beta[c] != phi[c] - beta[c]]
+    discrepancias_eficiente = [c for c in clases
+                               if phi_menos_eficiente[c]
+                               != phi[c] - beta_eficiente[c]]
+    ordenes_activos = [d["orden"] for d in descomposicion if d["no_nulo"]]
+
+    return {
+        "metodo": "banzhaf-mobius-v1",
+        "criterio": CRITERIO_BANZHAF,
+        "clases": list(clases),
+        "indice": [{"clase": c, "valor": _racional(beta[c])}
+                   for c in clases],
+        "indice_directo": [{"clase": c, "valor": _racional(beta_directo[c])}
+                           for c in clases],
+        "eficiente": [{"clase": c, "valor": _racional(beta_eficiente[c])}
+                      for c in clases],
+        "defecto_eficiencia": _racional(defecto),
+        "coeficientes_por_orden": coeficientes,
+        "identidades": {
+            "beta_directo_discrepancias": len(discrep_beta),
+            "beta_mobius_cierra": not discrep_beta,
+            "defecto_por_orden": _racional(defecto_por_orden),
+            "defecto_orden_cierra": defecto_por_orden == defecto,
+            "defecto_k4_predicho": (_racional(predicho_k4) if k == 4
+                                    else None),
+            "defecto_k4_cierra": (defecto == predicho_k4 if k == 4
+                                  else None),
+            "suma_eficiente": _racional(suma_eficiente),
+            "valor_gran_coalicion": valor_gran,
+            "eficiencia_cierra": suma_eficiente == valor_gran,
+        },
+        "divergencia_shapley_banzhaf_l1": _racional(divergencia_bruta),
+        "divergencia_shapley_banzhaf_eficiente_l1": _racional(divergencia),
+        "descomposicion_shapley_banzhaf": {
+            "por_orden": descomposicion,
+            "ordenes_activos": ordenes_activos,
+            "desplazamiento_eficiente": _racional(desplazamiento),
+            "phi_menos_beta": [{"clase": c,
+                                "valor": _racional(phi_menos_beta[c])}
+                               for c in clases],
+            "phi_menos_eficiente": [
+                {"clase": c, "valor": _racional(phi_menos_eficiente[c])}
+                for c in clases],
+            "phi_menos_beta_cierra": not discrepancias_phi,
+            "phi_menos_eficiente_cierra": not discrepancias_eficiente,
+        },
+        "banzhaf_en_nucleo": exceso_max <= 0,
+        "exceso_max": _racional(exceso_max),
+        "testigo_exceso": list(testigo_exceso),
+        "interaccion_orden_superior": orden_superior,
+        "defecto_no_nulo": defecto != 0,
+        "defecto_implica_orden_superior": (defecto == 0) or orden_superior,
+    }
+
+
 def _medir_parte(raiz: Path, clases: tuple[str, ...], clasificador) -> tuple[int, int]:
     """Materializa las clases pedidas y devuelve `(ficheros, ΔG)`."""
     import shutil
@@ -1868,6 +2042,8 @@ def acoplamiento_k(raiz: Path, union: dict,
         "reparto": reparto_shapley(deltas, clases),
         "nucleo": nucleo_deficit(deltas, phi, clases),
         "submodularidad": defecto_submodularidad(deltas, clases),
+        # H28_1 · indice de Banzhaf, proyeccion eficiente y defecto exacto.
+        "banzhaf": _bloque_banzhaf(deltas, clases, phi),
         "identidad": {
             "suma_componentes": suma,
             "delta_g_union": delta_union,
@@ -2798,6 +2974,11 @@ def _self_test() -> int:
         div_pos_sup27 = 0
         pares_pos27 = 0
         hist_en27 = {}
+        fallos28 = []
+        deff_no_nulo28 = 0
+        deff_cancel28 = 0
+        bz_nucleo28 = 0
+        bz_sup28 = 0
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -2939,6 +3120,28 @@ def _self_test() -> int:
                     div_pos_sup27 += 1
                 if obs27["segundas_positivas"] > 0:
                     pares_pos27 += 1
+                # H28_1 · Banzhaf por las dos vias (definicion directa e
+                # inversion de Mobius), proyeccion eficiente, defecto de
+                # eficiencia y divergencia exacta con Shapley.
+                bz28 = _bloque_banzhaf(juego, clases24, phi24)
+                des28 = bz28["descomposicion_shapley_banzhaf"]
+                if not (bz28["identidades"]["beta_mobius_cierra"]
+                        and bz28["identidades"]["eficiencia_cierra"]
+                        and bz28["identidades"]["defecto_orden_cierra"]
+                        and bz28["identidades"]["defecto_k4_cierra"]
+                        and des28["phi_menos_beta_cierra"]
+                        and des28["phi_menos_eficiente_cierra"]):
+                    fallos28.append((familia, "identidad"))
+                if bz28["defecto_no_nulo"]:
+                    deff_no_nulo28 += 1
+                    if not bz28["interaccion_orden_superior"]:
+                        fallos28.append((familia, "defecto_sin_orden_sup"))
+                elif bz28["interaccion_orden_superior"]:
+                    deff_cancel28 += 1
+                if bz28["banzhaf_en_nucleo"]:
+                    bz_nucleo28 += 1
+                if bz28["interaccion_orden_superior"]:
+                    bz_sup28 += 1
         casos.append(("nucleolo_barrido", not fallos24,
                       f"juegos=120 fallos={len(fallos24)} "
                       f"rondas_max={rondas24}", None))
@@ -3011,6 +3214,57 @@ def _self_test() -> int:
                       f"div_pos_sup={div_pos_sup27} "
                       f"segundas_pos={pares_pos27} en_nucleo={hist_en27}",
                       None))
+
+        # H28_1 · juego ternario puro: solo Delta(abc) = 5. Banzhaf reparte
+        # 5/4 por clase (suma 15/4), el defecto es -5/4 y la proyeccion
+        # eficiente 5/3 coincide exactamente con Shapley: en un juego de un
+        # solo dividendo de orden |N|, Shapley ya es el Banzhaf eficiente.
+        triple = {("a",): 0, ("b",): 0, ("c",): 0,
+                  ("a", "b"): 0, ("a", "c"): 0, ("b", "c"): 0,
+                  ("a", "b", "c"): 5}
+        phi_tri = _shapley_diferencias(triple, ("a", "b", "c"))
+        bz_tri = _bloque_banzhaf(triple, ("a", "b", "c"), phi_tri)
+        _btri = {v["clase"]: Fraction(v["valor"]["num"], v["valor"]["den"])
+                 for v in bz_tri["indice"]}
+        _etri = {v["clase"]: Fraction(v["valor"]["num"], v["valor"]["den"])
+                 for v in bz_tri["eficiente"]}
+        ok_tri = (all(_btri[c] == Fraction(5, 4) for c in ("a", "b", "c"))
+                  and bz_tri["defecto_eficiencia"]["texto"] == "-5/4"
+                  and all(_etri[c] == Fraction(5, 3)
+                          for c in ("a", "b", "c"))
+                  and bz_tri["identidades"]["eficiencia_cierra"]
+                  and bz_tri["identidades"]["defecto_orden_cierra"]
+                  and bz_tri["descomposicion_shapley_banzhaf"][
+                      "phi_menos_eficiente_cierra"]
+                  and bz_tri["divergencia_shapley_banzhaf_eficiente_l1"][
+                      "texto"] == "0/1"
+                  and not bz_tri["banzhaf_en_nucleo"]
+                  and bz_tri["exceso_max"]["texto"] == "10/3"
+                  and bz_tri["testigo_exceso"] == ["a", "b"])
+        casos.append(("banzhaf_ternario", ok_tri,
+                      f"beta={_btri['a']} beta~={_etri['a']} "
+                      f"deff={bz_tri['defecto_eficiencia']['texto']} "
+                      f"exceso={bz_tri['exceso_max']['texto']}", None))
+
+        # H28_2 · con k = 2 el indice siempre es eficiente: los coeficientes
+        # del defecto son 1 - 1 = 0 y 2/2 - 1 = 0. No hay defecto posible.
+        par = {("a",): 1, ("b",): 1, ("a", "b"): 3}
+        phi_par = _shapley_diferencias(par, ("a", "b"))
+        bz_par = _bloque_banzhaf(par, ("a", "b"), phi_par)
+        ok_par = (bz_par["defecto_eficiencia"]["texto"] == "0/1"
+                  and bz_par["identidades"]["eficiencia_cierra"]
+                  and bz_par["indice"][0]["valor"]["texto"] == "3/2"
+                  and bz_par["divergencia_shapley_banzhaf_eficiente_l1"][
+                      "texto"] == "0/1")
+        casos.append(("banzhaf_k2_eficiente", ok_par,
+                      f"beta={bz_par['indice'][0]['valor']['texto']} "
+                      f"deff={bz_par['defecto_eficiencia']['texto']}", None))
+
+        casos.append(("banzhaf_barrido", not fallos28,
+                      f"juegos=120 fallos={len(fallos28)} "
+                      f"deff_no_nulo={deff_no_nulo28} "
+                      f"deff_cancelado={deff_cancel28} "
+                      f"orden_sup={bz_sup28} en_nucleo={bz_nucleo28}", None))
 
         # H25_1 · barrido simetrico: c(S) solo depende de |S|. Cuando τ esta
         # definido y el nucleo no es vacio (ε* <= 0), τ debe coincidir con ν.
@@ -3093,6 +3347,26 @@ def _self_test() -> int:
                       f"d={mk.get('dimension_afin')} "
                       f"vol={_vol_k.get('texto')} "
                       f"weber={_weber_k}", None))
+        # H28_1 · el recibo real publica Banzhaf, la proyeccion eficiente y
+        # el defecto con las identidades cerradas y la divergencia con phi.
+        bz_k = kk.get("banzhaf") or {}
+        _bzid = bz_k.get("identidades") or {}
+        _bzdes = bz_k.get("descomposicion_shapley_banzhaf") or {}
+        ok_bz_k = (bz_k.get("metodo") == "banzhaf-mobius-v1"
+                   and len(bz_k.get("indice") or []) == 4
+                   and len(bz_k.get("eficiente") or []) == 4
+                   and _bzid.get("beta_mobius_cierra") is True
+                   and _bzid.get("eficiencia_cierra") is True
+                   and _bzid.get("defecto_orden_cierra") is True
+                   and _bzid.get("defecto_k4_cierra") is True
+                   and _bzdes.get("phi_menos_beta_cierra") is True
+                   and _bzdes.get("phi_menos_eficiente_cierra") is True
+                   and isinstance(bz_k.get("banzhaf_en_nucleo"), bool)
+                   and bz_k.get("defecto_implica_orden_superior") is True)
+        casos.append(("banzhaf_k4", ok_bz_k,
+                      f"deff={bz_k.get('defecto_eficiencia', {}).get('texto')} "
+                      f"l1={bz_k.get('divergencia_shapley_banzhaf_eficiente_l1', {}).get('texto')} "
+                      f"nucleo={bz_k.get('banzhaf_en_nucleo')}", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 

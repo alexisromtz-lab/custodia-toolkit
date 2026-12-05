@@ -2286,11 +2286,12 @@ RAICES_K8_EXTERNAS = {
     "sintesis-corpus-b2b": "~/sintesis-corpus-b2b",
     "protocol-core": "~/protocol-core",
     "auditoria-circuitos-fp": "~/auditoria-circuitos-fp",
+    "cohomologia-consistencia-ia": "~/cohomologia-consistencia-ia",
 }
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
     "exact-lattice-quantiles": {
-        "commit": "6ba3c8f93f94cd50524fdaa2a72289c2c39ef171",
+        "commit": "5e909ce07c1e20335fb5c191b6861b03ccaea5dc",
         "artefactos": {
             "capacidad": "src/exact_lattice_quantiles/manifests/"
                          "recibo_capacidad_20261203.json",
@@ -2304,6 +2305,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "readme10_11": "README.md",
             "readme12": "README.md",
             "readme13": "README.md",
+            "readme14": "README.md",
         },
     },
     "formalizacion-monotile": {
@@ -2342,13 +2344,25 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         },
     },
     "auditoria-circuitos-fp": {
-        "commit": "23e42791d4f23d2edd17b3a75cba016cf7ba1d20",
+        "commit": "56a39e090234c0b3ae50c785314c252a27d354f9",
         "artefactos": {
             "recibo": "RECIBO_CIRCUITO_FP.json",
         },
         "textos": {
             "readme03": "README.md",
             "teoria03": "TEORIA_CIRCUITOS_FP.md",
+            "readme04": "README.md",
+            "teoria04": "TEORIA_CIRCUITOS_FP.md",
+        },
+    },
+    "cohomologia-consistencia-ia": {
+        "commit": "03f6283b81190dfa2dc845d0e3764a030653b404",
+        "artefactos": {
+            "recibo": "RECIBO_COHOMOLOGIA.json",
+        },
+        "textos": {
+            "readme": "README.md",
+            "teoria": "TEORIA_COHOMOLOGIA_IA.md",
         },
     },
 }
@@ -4314,11 +4328,19 @@ def k8_elq_readme13(reg: Registro, rel: str, texto: str) -> None:
 
 
 def _acfp_poly_mul(a: list, b: list, p: int) -> dict:
-    """Producto exacto de dos polinomios en representación dispersa."""
+    """Producto exacto de dos polinomios en representación dispersa.
+
+    Los vectores de grado se alinean a la derecha con ceros hasta la misma
+    longitud: un polinomio en `(x,t)` puede multiplicarse por otro en `x`.
+    """
+    ancho = max((len(e) for e, _ in a), default=0)
+    ancho = max(ancho, max((len(e) for e, _ in b), default=0))
     salida: dict[tuple[int, ...], int] = {}
     for ea, ca in a:
+        aa = tuple(ea) + (0,) * (ancho - len(ea))
         for eb, cb in b:
-            grado = tuple(x + y for x, y in zip(ea, eb))
+            bb = tuple(eb) + (0,) * (ancho - len(eb))
+            grado = tuple(x + y for x, y in zip(aa, bb))
             salida[grado] = (salida.get(grado, 0) + ca * cb) % p
     return {k: v for k, v in salida.items() if v % p}
 
@@ -4342,6 +4364,43 @@ def _acfp_identidad(caso: dict) -> bool:
     return total == {(0,) * k: 1}
 
 
+def k8_elq_readme14(reg: Registro, rel: str, texto: str) -> None:
+    """H_ELQ_14b: la tabla de potenciales y su trayectoria certificada.
+
+    Recomputa los tres tamaños de tabla (`118`, `358`, `912`) y sus valores
+    raíz (`14/17`, `27/38`, `3/5`) leyendo la sección del certificado.
+    """
+    tramo = texto.split("## A table that certifies every potential", 1)
+    cuerpo = tramo[1].split("\n## ", 1)[0] if len(tramo) == 2 else ""
+    plano = re.sub(r"\s+", " ", cuerpo)
+    _k8_ley(reg, f"K8.{rel}.14.titulo", rel, True, bool(cuerpo),
+            "el README publica H_ELQ_14b")
+    estados = [int(x) for x in re.findall(r"`(\d+)` states", cuerpo)]
+    valores = [(int(a), int(b))
+               for a, b in re.findall(r"`(\d+)/(\d+)`", cuerpo)]
+    _k8_ley(reg, f"K8.{rel}.14.tablas", rel,
+            [118, 358, 912], estados,
+            "las tablas tienen 118, 358 y 912 estados")
+    _k8_ley(reg, f"K8.{rel}.14.valores", rel,
+            [(14, 17), (27, 38), (3, 5)], valores,
+            "los valores raíz son 14/17, 27/38 y 3/5")
+    _k8_ley(reg, f"K8.{rel}.14.raiz", rel, True,
+            "the root value is `14/17`" in plano,
+            "la raíz de la tabla mínima es 14/17")
+    _k8_ley(reg, f"K8.{rel}.14.trayectoria", rel, True,
+            "`coloca, migra, coloca`" in plano,
+            "la trayectoria ejecutada es coloca, migra, coloca")
+    _k8_ley(reg, f"K8.{rel}.14.minutos", rel, True,
+            "over `165` minutes served" in plano,
+            "la trayectoria sirve 165 minutos")
+    _k8_ley(reg, f"K8.{rel}.14.testigo", rel, True,
+            "`((30, 45), (30, 60, 90))`" in plano,
+            "el testigo canónico está declarado")
+    _k8_ley(reg, f"K8.{rel}.14.frontera", rel, True,
+            "not every state the game could reach" in plano,
+            "la frontera de la tabla es explícita")
+
+
 def k8_acfp_recibo(reg: Registro, rel: str, doc: dict) -> None:
     """v0.3.0: certificados de Nullstellensatz efectivo (H_ZK_7).
 
@@ -4357,8 +4416,8 @@ def k8_acfp_recibo(reg: Registro, rel: str, doc: dict) -> None:
     por_nombre = {c.get("nombre"): c for c in casos if isinstance(c, dict)}
     estados = [((c.get("resultado") or {}).get("estado")) for c in casos
                if isinstance(c, dict)]
-    _k8_ley(reg, f"K8.{rel}.03.version", rel, "0.3.0", doc.get("version"),
-            "el recibo declara v0.3.0")
+    _k8_ley(reg, f"K8.{rel}.03.version", rel, "0.4.0", doc.get("version"),
+            "el recibo declara v0.4.0")
     _k8_ley(reg, f"K8.{rel}.03.primo", rel, 101, doc.get("p"),
             "el campo base es F_101")
     _k8_ley(reg, f"K8.{rel}.03.cierres", rel, 4,
@@ -4427,6 +4486,741 @@ def k8_acfp_teoria(reg: Registro, rel: str, texto: str) -> None:
                 "el determinante nulo deja 101 testigos módulo p²")
 
 
+def k8_acfp_implicacion(reg: Registro, rel: str, doc: dict) -> None:
+    """H_ZK_8: pertenencia a ideal y radical certificada por identidades.
+
+    El auditor rehace `g = Σ h_i·f_i`, la identidad de Rabinowitsch en
+    `F_p[x,t]` y la refutación por evaluación, sin ejecutar Buchberger.
+    """
+    casos = doc.get("implicacion")
+    if not isinstance(casos, list) or len(casos) != 4:
+        reg.no_medido(f"K8.{rel}.04a.casos", "externo", "K8", "lectura", rel,
+                      "el recibo v4 no publica los cuatro casos de ideal")
+        return
+    estados = sorted(((c.get("resultado") or {}).get("estado"))
+                     for c in casos if isinstance(c, dict))
+    _k8_ley(reg, f"K8.{rel}.04a.estados", rel,
+            ["implicado_ideal", "implicado_radical", "no_implicado",
+             "presupuesto_agotado"], estados,
+            "los cuatro estados de H_ZK_8, uno por caso")
+    for caso in casos:
+        nombre = caso.get("nombre")
+        res = caso.get("resultado") or {}
+        estado = res.get("estado")
+        if estado == "implicado_ideal":
+            _k8_ley(reg, f"K8.{rel}.04a.id.{nombre}", rel, True,
+                    _acfp_identidad_objetivo(caso),
+                    f"g = Σ h_i·f_i para {nombre}")
+        if estado == "implicado_radical":
+            _k8_ley(reg, f"K8.{rel}.04a.rabinowitsch.{nombre}", rel, True,
+                    _acfp_rabinowitsch(caso),
+                    f"1 = Σ h_i·f_i + h_t(1-tg) para {nombre}")
+            _k8_ley(reg, f"K8.{rel}.04a.extension.{nombre}", rel,
+                    len(caso.get("objetivo") or [{}]) and
+                    len((caso.get("objetivo") or [{}])[0][0]) + 1
+                    if caso.get("objetivo") else None,
+                    res.get("dimension_extension"),
+                    "el anillo extendido añade la variable t")
+        if estado == "no_implicado":
+            p = caso.get("p")
+            punto = res.get("testigo")
+            _k8_ley(reg, f"K8.{rel}.04a.refuta.{nombre}", rel, True,
+                    _acfp_refuta(caso, punto, p),
+                    f"{punto} anula I y no anula g")
+        if estado == "presupuesto_agotado":
+            _k8_ley(reg, f"K8.{rel}.04a.presupuesto.{nombre}", rel, 0,
+                    caso.get("max_pasos"),
+                    "max_pasos = 0 agota Buchberger sin conclusión")
+
+
+def k8_acfp_obstruccion(reg: Registro, rel: str, doc: dict) -> None:
+    """H_ZK_9: obstrucción dual en p² y ramificación proyectada en p³.
+
+    Recalcula el rango jacobiano, la identidad dual `λᵀJ = 0` con
+    `λᵀc ≠ 0`, la compatibilidad `J·u₀ = -c`, el discriminante y las raíces
+    del polinomio proyectado, y evalúa cada rama módulo `p³`.
+    """
+    casos = doc.get("obstruccion_p_adica")
+    if not isinstance(casos, list) or len(casos) != 5:
+        reg.no_medido(f"K8.{rel}.04b.casos", "externo", "K8", "lectura", rel,
+                      "el recibo v4 no publica los cinco casos p-ádicos")
+        return
+    _k8_ley(reg, f"K8.{rel}.04b.primo", rel, [5],
+            sorted({c.get("p") for c in casos if isinstance(c, dict)}),
+            "todos los casos viven sobre F_5")
+    for caso in casos:
+        nombre = caso.get("nombre")
+        res = caso.get("resultado") or {}
+        p = caso.get("p")
+        base = caso.get("base") or []
+        jac = res.get("jacobiano_mod_p") or []
+        k = len(base)
+        rango = _acfp_rango_mod(jac, p) if jac else None
+        _k8_ley(reg, f"K8.{rel}.04b.rango.{nombre}", rel,
+                res.get("rango_jacobiano"), rango,
+                f"rango exacto de J en F_{p}")
+        _k8_ley(reg, f"K8.{rel}.04b.nulidad.{nombre}", rel,
+                res.get("nulidad_jacobiano"),
+                None if rango is None else k - rango,
+                f"nulidad = {k} - rango")
+        p2 = res.get("nivel_p2") or {}
+        if p2.get("estado") == "obstruccion_lineal_p2":
+            lam = p2.get("testigo_dual") or []
+            _k8_ley(reg, f"K8.{rel}.04b.dual_j.{nombre}", rel,
+                    [0] * k,
+                    _acfp_mat_vec(lam, jac, p, transpuesto=True),
+                    "λᵀJ ≡ 0 (mod p)")
+            c = p2.get("c") or []
+            dual_c = _acfp_dot(lam, c, p)
+            _k8_ley(reg, f"K8.{rel}.04b.dual_c.{nombre}", rel,
+                    p2.get("producto_dual_c"), dual_c,
+                    "λᵀc es el testigo dual de la incompatibilidad")
+            _k8_ley(reg, f"K8.{rel}.04b.dual_no_nulo.{nombre}", rel, True,
+                    dual_c != 0, "λᵀc ≠ 0 (mod p)")
+            _k8_ley(reg, f"K8.{rel}.04b.c.{nombre}", rel,
+                    [x % p for x in _acfp_c(caso, p)],
+                    [x % p for x in c],
+                    "c = F(w*)/p (mod p) en la base w*")
+        elif p2.get("estado") == "compatible_p2":
+            u0 = p2.get("levantamiento_particular") or []
+            c = p2.get("c") or []
+            _k8_ley(reg, f"K8.{rel}.04b.compatible.{nombre}", rel,
+                    [0] * k,
+                    _acfp_mat_vec(u0, jac, p, sumar=c),
+                    "J·u₀ + c ≡ 0 (mod p)")
+            for i, vector in enumerate(p2.get("base_kernel") or []):
+                _k8_ley(reg, f"K8.{rel}.04b.kernel.{nombre}.{i}", rel,
+                        [0] * k, _acfp_mat_vec(vector, jac, p),
+                        "J·ker ≡ 0 (mod p)")
+        p3 = res.get("nivel_p3")
+        if not isinstance(p3, dict):
+            continue
+        coef = (p3.get("polinomio_proyectado") or {}).get("coeficientes")
+        if not isinstance(coef, list) or len(coef) != 3:
+            reg.no_medido(f"K8.{rel}.04b.poly.{nombre}", "externo", "K8",
+                          "lectura", rel, "no hay polinomio proyectado")
+            continue
+        disc = (coef[1] * coef[1] - 4 * coef[0] * coef[2]) % p
+        raices = [t for t in range(p)
+                  if (coef[0] + coef[1] * t + coef[2] * t * t) % p == 0]
+        _k8_ley(reg, f"K8.{rel}.04b.disc.{nombre}", rel,
+                p3.get("discriminante_mod_p"), disc,
+                "discriminante b² - 4ac (mod p)")
+        _k8_ley(reg, f"K8.{rel}.04b.raices.{nombre}", rel,
+                raices, (p3.get("polinomio_proyectado") or {}).get("raices"),
+                "las raíces del proyectado, enumeradas")
+        _k8_ley(reg, f"K8.{rel}.04b.ramas.{nombre}", rel,
+                len(raices), p3.get("cantidad_ramas"),
+                "una rama por raíz admisible")
+        _k8_ley(reg, f"K8.{rel}.04b.ramas_lista.{nombre}", rel,
+                len(raices), len(p3.get("ramas") or []),
+                "la lista de ramas tiene el tamaño declarado")
+        for i, rama in enumerate(p3.get("ramas") or []):
+            w = rama.get("w") or []
+            u = rama.get("u") or []
+            v = rama.get("v") or []
+            reconstruido = [base[j] + p * u[j] + p * p * v[j]
+                            for j in range(k)]
+            _k8_ley(reg, f"K8.{rel}.04b.w.{nombre}.{i}", rel,
+                    reconstruido, w, "w = w* + p·u + p²·v")
+            _k8_ley(reg, f"K8.{rel}.04b.f.{nombre}.{i}", rel,
+                    [0] * len(caso.get("sistema") or []),
+                    [_acfp_eval(poly, w, p ** 3)
+                     for poly in caso.get("sistema") or []],
+                    "F(w) ≡ 0 (mod p³) en la rama")
+
+
+def k8_coh_recibo(reg: Registro, rel: str, doc: dict) -> None:
+    """H_COH_1–H_COH_5: 13 haces, banco determinista y calibre canónico.
+
+    Recomputa el rango del borde sobre `Q`, la torsión como `|det|` en los
+    ciclos cuadrados, la ley `(P-1) | R`, los `1872` casos y los `4096`
+    pares de la identidad de pesos base 2.
+    """
+    _k8_ley(reg, f"K8.{rel}.01.esquema", rel,
+            "cohomologia-consistencia-ia", doc.get("esquema"),
+            "el recibo declara el esquema de cohomología")
+    _k8_ley(reg, f"K8.{rel}.01.version", rel, "0.2.0", doc.get("version"),
+            "el recibo declara v0.2.0")
+    _k8_ley(reg, f"K8.{rel}.01.aritmetica", rel, "int+Fraction (cero float)",
+            doc.get("aritmetica"), "aritmética entera exacta")
+    _k8_ley(reg, f"K8.{rel}.01.sha256", rel,
+            _sha256(_canon({k: v for k, v in doc.items()
+                            if k != "sha256"})), doc.get("sha256"),
+            "sha256(cuerpo sin sha256)")
+    sistemas = doc.get("sistemas")
+    if not isinstance(sistemas, list) or len(sistemas) != 13:
+        reg.no_medido(f"K8.{rel}.02.sistemas", "externo", "K8", "lectura",
+                      rel, "el recibo no publica los trece sistemas")
+        return
+    anillos = [s.get("anillo") for s in sistemas if isinstance(s, dict)]
+    _k8_ley(reg, f"K8.{rel}.02.sistemas", rel, 13, len(sistemas),
+            "trece sistemas en el recibo")
+    _k8_ley(reg, f"K8.{rel}.02.anillo_q", rel, 6, anillos.count("Q"),
+            "seis haces sobre Q")
+    _k8_ley(reg, f"K8.{rel}.02.anillo_z", rel, 6, anillos.count("Z"),
+            "seis haces sobre Z")
+    _k8_ley(reg, f"K8.{rel}.02.anillo_zm", rel, 1, anillos.count("Zm"),
+            "un haz sobre Z/2")
+    for s in sistemas:
+        nombre = s.get("nombre")
+        A, columnas, filas = _coh_borde(s)
+        rango = _coh_rango(A)
+        coh = s.get("cohomologia") or {}
+        anillo = s.get("anillo")
+        declarado = coh.get("rango")
+        if declarado is None and anillo == "Zm":
+            declarado = coh.get("rango_sobre_Q")
+        _k8_ley(reg, f"K8.{rel}.02.{nombre}.rango", rel,
+                declarado, rango, "rango exacto sobre Q")
+        if anillo == "Zm":
+            modulo = s.get("modulo")
+            _k8_ley(reg, f"K8.{rel}.02.{nombre}.h0", rel,
+                    modulo ** (columnas - rango), coh.get("orden_H0"),
+                    "|H^0| = m^(columnas - rango)")
+        else:
+            _k8_ley(reg, f"K8.{rel}.02.{nombre}.h0", rel,
+                    coh.get("dim_H0"), columnas - rango,
+                    "dim H^0 = columnas - rango")
+        if anillo == "Q":
+            _k8_ley(reg, f"K8.{rel}.02.{nombre}.h1", rel,
+                    coh.get("dim_H1"), filas - rango,
+                    "dim H^1 = filas - rango")
+        elif anillo == "Zm":
+            modulo = s.get("modulo")
+            _k8_ley(reg, f"K8.{rel}.02.{nombre}.h1", rel,
+                    coh.get("dim_H1_Fp"), filas - rango,
+                    "dim H^1 sobre F_p = filas - rango")
+            _k8_ley(reg, f"K8.{rel}.02.{nombre}.h1_orden", rel,
+                    modulo ** (filas - rango), coh.get("orden_H1"),
+                    "|H^1| = m^(filas - rango)")
+        else:
+            _k8_ley(reg, f"K8.{rel}.02.{nombre}.libre", rel,
+                    coh.get("rango_libre_H1"), filas - rango,
+                    "parte libre de H^1 = filas - rango")
+            if filas == columnas and rango == columnas:
+                det = abs(_det_entero(A))
+                _k8_ley(reg, f"K8.{rel}.02.{nombre}.det", rel,
+                        det,
+                        _producto(coh.get("factores_invariantes") or []),
+                        "|det| = producto de los factores invariantes")
+                _k8_ley(reg, f"K8.{rel}.02.{nombre}.torsion", rel,
+                        det if det > 1 else 1, coh.get("torsion"),
+                        "el cokernel de un borde cuadrado tiene orden |det|")
+            else:
+                _k8_ley(reg, f"K8.{rel}.02.{nombre}.torsion", rel, 1,
+                        coh.get("torsion"),
+                        "rango deficiente: sin torsión entera")
+        soporte = s.get("soporte_minimo") or {}
+        tam = soporte.get("tamano")
+        soportes = soporte.get("soportes") or []
+        _k8_ley(reg, f"K8.{rel}.03.{nombre}.tamano", rel,
+                min((len(x) for x in soportes), default=0), tam,
+                "el tamaño es el mínimo de los soportes publicados")
+        _k8_ley(reg, f"K8.{rel}.03.{nombre}.unico", rel,
+                len(soportes) == 1, soporte.get("unico"),
+                "único syss hay un solo soporte mínimo")
+        _coh_atribucion(reg, rel, nombre, s.get("atribucion") or {})
+
+    banco = doc.get("banco") or {}
+    _k8_ley(reg, f"K8.{rel}.02.banco", rel, 100, banco.get("cantidad"),
+            "100 haces en el banco determinista")
+    _k8_ley(reg, f"K8.{rel}.02.semilla", rel, 20261204, banco.get("semilla"),
+            "semilla fija del generador")
+    _k8_ley(reg, f"K8.{rel}.02.generador", rel,
+            "LCG 1103515245/12345 mod 2^31", banco.get("generador"),
+            "el banco usa un LCG declarado")
+    ident = banco.get("identidades") or {}
+    _k8_ley(reg, f"K8.{rel}.02.euler_q", rel, 100, ident.get("Q_euler_ok"),
+            "Euler-Poincaré cierra en los 100 haces sobre Q")
+    _k8_ley(reg, f"K8.{rel}.02.euler_zm", rel, 100,
+            ident.get("Zm_euler_finito_ok"),
+            "Euler-Poincaré cierra en los 100 haces sobre Z/m")
+    _k8_ley(reg, f"K8.{rel}.02.banco_fallos", rel, 0, ident.get("fallos"),
+            "el banco determinista no tiene fallos")
+    _k8_ley(reg, f"K8.{rel}.02.hash_q", rel,
+            "a0e6b9b622442736bcf9f0313df9f3ed9528856b10b4b0f08038c098510e0289",
+            banco.get("sobre_Q_hash"), "huella de los 100 casos sobre Q")
+    _k8_ley(reg, f"K8.{rel}.02.hash_zm", rel,
+            "a904eb30111cb8adc22120f79495ac47239672d4e78bf979fc4a200a47b15c35",
+            banco.get("sobre_Zm_hash"), "huella de los 100 casos sobre Z/m")
+
+    ciclos = doc.get("ciclos") or {}
+    cb = ciclos.get("banco") or {}
+    _k8_ley(reg, f"K8.{rel}.04.casos", rel, 1872, cb.get("casos"),
+            "el banco de ciclos tiene 1872 casos")
+    _k8_ley(reg, f"K8.{rel}.04.holonomia_ok", rel, 1872,
+            cb.get("holonomia_ok"),
+            "la ley (P-1)|R coincide en los 1872 casos")
+    _k8_ley(reg, f"K8.{rel}.04.fallos", rel, [], cb.get("fallos"),
+            "el banco de ciclos no tiene fallos")
+    _k8_ley(reg, f"K8.{rel}.04.longitudes", rel, [2, 3],
+            cb.get("longitudes"), "ciclos de longitud 2 y 3")
+    _k8_ley(reg, f"K8.{rel}.04.valores", rel, [-1, 0, 1],
+            cb.get("valores"), "restricciones en {-1, 0, 1}")
+    _k8_ley(reg, f"K8.{rel}.04.factores", rel, [-1, 0, 1, 2],
+            cb.get("factores"), "desplazamientos en {-1, 0, 1, 2}")
+    _k8_ley(reg, f"K8.{rel}.04.huella", rel,
+            "bedeac9bc59266888ade54969833464779b5b35aedc3b4b94529b366d86bffc3",
+            cb.get("huella_casos"), "huella de los 1872 casos")
+    inv = ciclos.get("invertible") or {}
+    _k8_ley(reg, f"K8.{rel}.04.invertible", rel, True, inv.get("unimodular"),
+            "el ciclo unimodular no produce torsión")
+    _k8_ley(reg, f"K8.{rel}.04.invertible_torsion", rel, 1,
+            inv.get("torsion"), "torsión trivial con restricción invertible")
+    _k8_ley(reg, f"K8.{rel}.04.invertible_libre", rel, 1,
+            inv.get("rango_libre_H1"), "H^1 libre de rango 1")
+    for ciclo in ciclos.get("sistemas") or []:
+        nombre = ciclo.get("nombre")
+        mapas = ciclo.get("mapas") or []
+        producto = _producto(mapas) if mapas else None
+        residuo = ciclo.get("residuo")
+        predicha = None if producto is None else (
+            1 if producto == 1 else abs(producto - 1))
+        libre = None if producto is None else (1 if producto == 1 else 0)
+        soluble = None if producto is None else (
+            residuo == 0 if producto == 1 else residuo % (producto - 1) == 0)
+        _k8_ley(reg, f"K8.{rel}.04.{nombre}.producto", rel, producto,
+                ciclo.get("producto"), "P = producto de los mapas")
+        _k8_ley(reg, f"K8.{rel}.04.{nombre}.torsion", rel, predicha,
+                ciclo.get("torsion_predicha"),
+                "la torsión predicha es |P-1|")
+        _k8_ley(reg, f"K8.{rel}.04.{nombre}.libre", rel, libre,
+                ciclo.get("rango_libre_predicho"),
+                "H^1 libre syss P = 1")
+        _k8_ley(reg, f"K8.{rel}.04.{nombre}.soluble", rel, soluble,
+                ciclo.get("soluble"), "soluble syss (P-1) | R")
+        _k8_ley(reg, f"K8.{rel}.04.{nombre}.coincide", rel, True,
+                ciclo.get("coincide"),
+                "la predicción coincide con la cohomología exacta")
+
+    pond = doc.get("ponderado") or {}
+    ident = pond.get("identidad_combinatoria") or {}
+    base = ident.get("base")
+    m = ident.get("m")
+    casos = ident.get("casos")
+    _k8_ley(reg, f"K8.{rel}.05.casos", rel, 4096, casos,
+            "4096 pares de subconjuntos con m = 6")
+    _k8_ley(reg, f"K8.{rel}.05.fallos", rel, 0, ident.get("fallos"),
+            "la identidad de orden no tiene fallos")
+    if isinstance(base, int) and isinstance(m, int):
+        _k8_ley(reg, f"K8.{rel}.05.pesos", rel, True,
+                _coh_identidad_pesos(base, m),
+                "w(S) = |S|·B^m + código_B(S) en los 4096 subconjuntos")
+    for sistema in pond.get("sistemas") or []:
+        nombre = sistema.get("nombre")
+        b = sistema.get("base")
+        mm = sistema.get("m")
+        if not isinstance(b, int) or not isinstance(mm, int):
+            reg.no_medido(f"K8.{rel}.05.{nombre}.base", "externo", "K8",
+                          "lectura", rel, "base o m no son enteros")
+            continue
+        esperados = [Fraction(_coh_peso(i, mm, b), 1) for i in range(mm)]
+        _k8_ley(reg, f"K8.{rel}.05.{nombre}.pesos", rel, esperados,
+                [_fraccion(x) for x in sistema.get("pesos") or []],
+                "w_i = B^m + B^{m-1-i}")
+        soporte = sistema.get("soporte_ponderado") or {}
+        canonico = soporte.get("canonico") or []
+        ideal = sistema.get("identidad_base") or {}
+        _k8_ley(reg, f"K8.{rel}.05.{nombre}.coincide", rel, True,
+                ideal.get("coincide"),
+                "el mínimo ponderado es el calibre canónico")
+        _k8_ley(reg, f"K8.{rel}.05.{nombre}.calibre", rel,
+                ideal.get("canonico"), canonico,
+                "el calibre declarado coincide con el canónico")
+        _k8_ley(reg, f"K8.{rel}.05.{nombre}.peso", rel,
+                sum((esperados[i] for i in canonico), Fraction(0)),
+                _fraccion(soporte.get("peso")),
+                "el peso es la suma de los pesos del calibre")
+        _k8_ley(reg, f"K8.{rel}.05.{nombre}.tamano", rel,
+                len(canonico), soporte.get("tamano"),
+                "el tamaño es el del calibre")
+
+    hip = doc.get("hipotesis") or {}
+    _k8_ley(reg, f"K8.{rel}.01.hipotesis", rel,
+            ["H_COH_1", "H_COH_2", "H_COH_3", "H_COH_4", "H_COH_5"],
+            sorted(hip), "las cinco hipótesis quedan verificadas")
+    _k8_ley(reg, f"K8.{rel}.01.estados", rel, {"verificada"},
+            {v.get("estado") for v in hip.values() if isinstance(v, dict)},
+            "ninguna hipótesis queda en el aire")
+
+
+def k8_coh_readme(reg: Registro, rel: str, texto: str) -> None:
+    """README: las cinco hipótesis verificadas y el tamaño del banco."""
+    _k8_ley(reg, f"K8.{rel}.01.cinco", rel, True,
+            all(f"`H_COH_{i}`" in texto for i in range(1, 6)),
+            "el README enumera las cinco hipótesis")
+    _k8_ley(reg, f"K8.{rel}.01.verificadas", rel, 5,
+            texto.count(": verificada."),
+            "las cinco hipótesis se declaran verificadas")
+    _k8_ley(reg, f"K8.{rel}.04.ley", rel, True,
+            "(P−1) | R" in texto, "el README publica la ley de holonomía")
+    _k8_ley(reg, f"K8.{rel}.04.casos", rel, True,
+            "`1872` casos de banco" in texto,
+            "el README declara los 1872 casos")
+    _k8_ley(reg, f"K8.{rel}.05.casos", rel, True,
+            "`4096` pares de subconjuntos" in texto,
+            "el README declara los 4096 pares")
+
+
+def k8_coh_teoria(reg: Registro, rel: str, texto: str) -> None:
+    """H_COH_4/5: la ley `(P-1)|R`, la torsión y el calibre canónico."""
+    _k8_ley(reg, f"K8.{rel}.04.titulo", rel, True,
+            "### H_COH_4 — holonomía de ciclos y torsión" in texto,
+            "la teoría enuncia H_COH_4")
+    _k8_ley(reg, f"K8.{rel}.05.titulo", rel, True,
+            "### H_COH_5 — pesos exactos y calibre canónico" in texto,
+            "la teoría enuncia H_COH_5")
+    m = re.search(r"`(\d+)` casos del banco determinista", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.04.banco", "externo", "K8", "lectura", rel,
+                      "no se encuentra el banco de 1872 casos")
+    else:
+        _k8_ley(reg, f"K8.{rel}.04.banco", rel, 1872, int(m.group(1)),
+                "1872 casos de banco")
+    m = re.search(r"`(\d+)` pares de subconjuntos", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.05.pares", "externo", "K8", "lectura", rel,
+                      "no se encuentran los 4096 pares")
+    else:
+        _k8_ley(reg, f"K8.{rel}.05.pares", rel, 4096, int(m.group(1)),
+                "4096 pares de subconjuntos")
+    _k8_ley(reg, f"K8.{rel}.04.ley", rel, True,
+            "(P − 1) | R" in texto and "|P − 1|" in texto,
+            "la teoría publica el criterio y el orden de torsión")
+    _k8_ley(reg, f"K8.{rel}.04.huella", rel, True,
+            "bedeac9bc59266888ade54969833464779b5b35aedc3b4b94529b366d86bffc3"
+            in texto, "la huella del banco aparece en la teoría")
+    _k8_ley(reg, f"K8.{rel}.05.calibre", rel, True,
+            "`aristas_paralelas → [2]` (peso `9`)" in texto
+            and "`triangulos_compartidos → [2,4]`" in texto
+            and "`69`" in texto,
+            "el calibre canónico y sus pesos están declarados")
+
+
+def _coh_atribucion(reg: Registro, rel: str, nombre: str,
+                    atribucion: dict) -> None:
+    """Eficiencia y núcleo de los juegos de reparación (H_COH_3)."""
+    n = atribucion.get("n")
+    for etiqueta in ("consistencia", "estructural"):
+        juego = atribucion.get(f"juego_{etiqueta}")
+        reparto = atribucion.get(f"shapley_{etiqueta}")
+        nucleolo = atribucion.get(f"nucleolo_{etiqueta}")
+        if not (isinstance(n, int) and isinstance(juego, list)
+                and isinstance(reparto, list)):
+            continue
+        total = sum((_fraccion(x) for x in reparto), Fraction(0))
+        _k8_ley(reg, f"K8.{rel}.03.{nombre}.{etiqueta}.eficiencia", rel,
+                _fraccion(juego[-1]) if juego else None, total,
+                "el reparto agota el coste c(N)")
+        _k8_ley(reg, f"K8.{rel}.03.{nombre}.{etiqueta}.shapley", rel,
+                _coh_shapley(juego, n),
+                [_fraccion(x) for x in
+                 atribucion.get(f"shapley_{etiqueta}") or []],
+                "φ_i recomputado sobre las n! permutaciones")
+        if isinstance(nucleolo, list):
+            _k8_ley(reg, f"K8.{rel}.03.{nombre}.{etiqueta}.imputacion", rel,
+                    True, _coh_imputacion(juego, nucleolo, n),
+                    "el nucleolo es una imputación eficiente e individualmente racional")
+
+
+def _coh_shapley(juego: list, n: int) -> list[Fraction]:
+    """Valor de Shapley exacto por enumeración de las `n!` permutaciones."""
+    from itertools import permutations
+    from math import factorial
+    valores = [_fraccion(x) for x in juego]
+    if len(valores) != 1 << n:
+        return []
+    phi = [Fraction(0)] * n
+    for perm in permutations(range(n)):
+        mascara = 0
+        for i in perm:
+            phi[i] += valores[mascara | (1 << i)] - valores[mascara]
+            mascara |= 1 << i
+    total = factorial(n)
+    return [x / total for x in phi]
+
+
+def _coh_imputacion(juego: list, reparto: list, n: int) -> bool:
+    """Eficiencia `Σ x = v(N)` y racionalidad individual `x_i ≥ v({i})`."""
+    valores = [_fraccion(x) for x in reparto]
+    if len(valores) != n or len(juego) != 1 << n:
+        return False
+    if sum(valores, Fraction(0)) != _fraccion(juego[-1]):
+        return False
+    return all(valores[i] >= _fraccion(juego[1 << i]) for i in range(n))
+
+
+def _producto(valores: list) -> int:
+    total = 1
+    for valor in valores:
+        total *= valor
+    return total
+
+
+def _fraccion(valor: object) -> Fraction:
+    if isinstance(valor, Fraction):
+        return valor
+    if isinstance(valor, int) and not isinstance(valor, bool):
+        return Fraction(valor)
+    if isinstance(valor, str):
+        return Fraction(valor)
+    return Fraction(0)
+
+
+def _coh_peso(indice: int, m: int, base: int) -> int:
+    return base ** m + base ** (m - 1 - indice)
+
+
+def _coh_identidad_pesos(base: int, m: int) -> bool:
+    total = 1 << m
+    for mascara in range(total):
+        peso = sum(_coh_peso(i, m, base) for i in range(m)
+                   if mascara >> i & 1)
+        codigo = 0
+        for i in range(m):
+            codigo = codigo * base + (1 if mascara >> i & 1 else 0)
+        if peso != bin(mascara).count("1") * base ** m + codigo:
+            return False
+    return True
+
+
+def _coh_borde(s: dict) -> tuple[list[list[int]], int, int]:
+    """Matriz entera del borde `d0 : C^0 -> C^1` de un haz celular."""
+    d = s.get("definicion") or {}
+    dim_v = d.get("dim_v") or []
+    dim_e = d.get("dim_e") or []
+    off_v, total = [], 0
+    for x in dim_v:
+        off_v.append(total)
+        total += x
+    off_e, total = [], 0
+    for x in dim_e:
+        off_e.append(total)
+        total += x
+    A = [[0] * sum(dim_v) for _ in range(sum(dim_e))]
+    bloques = {(f[0], f[1]): f[2] for f in d.get("restricciones") or []}
+    for e, (u, w) in enumerate(d.get("aristas") or []):
+        for extremo, signo in ((w, 1), (u, -1)):
+            bloque = bloques.get((e, extremo))
+            if bloque is None:
+                continue
+            for i, fila in enumerate(bloque):
+                for j, valor in enumerate(fila):
+                    A[off_e[e] + i][off_v[extremo] + j] += signo * valor
+    return A, sum(dim_v), sum(dim_e)
+
+
+def _coh_rango(A: list[list[int]]) -> int:
+    a = [[Fraction(v) for v in fila] for fila in A]
+    filas = len(a)
+    columnas = len(a[0]) if filas else 0
+    r = 0
+    for c in range(columnas):
+        piv = next((i for i in range(r, filas) if a[i][c]), None)
+        if piv is None:
+            continue
+        a[r], a[piv] = a[piv], a[r]
+        pv = a[r][c]
+        for i in range(filas):
+            if i != r and a[i][c]:
+                f = a[i][c] / pv
+                a[i] = [x - f * y for x, y in zip(a[i], a[r])]
+        r += 1
+        if r == filas:
+            break
+    return r
+
+
+def _det_entero(A: list[list[int]]) -> int:
+    a = [[Fraction(v) for v in fila] for fila in A]
+    n = len(a)
+    det = Fraction(1)
+    for c in range(n):
+        piv = next((i for i in range(c, n) if a[i][c]), None)
+        if piv is None:
+            return 0
+        if piv != c:
+            a[c], a[piv] = a[piv], a[c]
+            det = -det
+        det *= a[c][c]
+        for i in range(c + 1, n):
+            if a[i][c]:
+                f = a[i][c] / a[c][c]
+                a[i] = [x - f * y for x, y in zip(a[i], a[c])]
+    return int(det)
+
+
+def _acfp_rango_mod(matriz: list[list[int]], p: int) -> int:
+    a = [[v % p for v in fila] for fila in matriz]
+    filas = len(a)
+    columnas = len(a[0]) if filas else 0
+    r = 0
+    for c in range(columnas):
+        piv = next((i for i in range(r, filas) if a[i][c]), None)
+        if piv is None:
+            continue
+        a[r], a[piv] = a[piv], a[r]
+        inv = pow(a[r][c], -1, p)
+        a[r] = [(v * inv) % p for v in a[r]]
+        for i in range(filas):
+            if i != r and a[i][c]:
+                f = a[i][c]
+                a[i] = [(x - f * y) % p for x, y in zip(a[i], a[r])]
+        r += 1
+        if r == filas:
+            break
+    return r
+
+
+def _acfp_mat_vec(vector: list[int], matriz: list[list[int]], p: int,
+                  transpuesto: bool = False, sumar: list[int] | None = None
+                  ) -> list[int]:
+    filas = len(matriz[0]) if transpuesto and matriz else len(matriz)
+    salida = []
+    for i in range(filas):
+        if transpuesto:
+            valor = sum((vector[j] * matriz[j][i]
+                         for j in range(len(matriz))), 0)
+        else:
+            valor = sum((matriz[i][j] * vector[j]
+                         for j in range(len(matriz[i]))), 0)
+        if sumar is not None:
+            valor += sumar[i]
+        salida.append(valor % p)
+    return salida
+
+
+def _acfp_dot(a: list[int], b: list[int], p: int) -> int:
+    return sum((x * y for x, y in zip(a, b)), 0) % p
+
+
+def _acfp_eval(poly: list, punto: list[int], modulo: int) -> int:
+    total = 0
+    for grado, coef in poly:
+        term = coef
+        for e, w in zip(grado, punto):
+            term = term * pow(w, e, modulo)
+        total = (total + term) % modulo
+    return total
+
+
+def _acfp_c(caso: dict, p: int) -> list[int]:
+    """`c = F(w*)/p (mod p)` recalculado desde el sistema."""
+    base = caso.get("base") or []
+    salida = []
+    for poly in caso.get("sistema") or []:
+        valor = _acfp_eval(poly, base, p * p)
+        if valor % p:
+            return [0] * len(base)
+        salida.append((valor // p) % p)
+    return salida
+
+
+def _acfp_refuta(caso: dict, punto: list[int], p: int) -> bool:
+    if not isinstance(punto, list):
+        return False
+    gens = caso.get("generadores") or []
+    objective = caso.get("objetivo") or []
+    return (all(_acfp_eval(g, punto, p) == 0 for g in gens)
+            and _acfp_eval(objective, punto, p) != 0)
+
+
+def _acfp_identidad_objetivo(caso: dict) -> bool:
+    """Rehace `Σ h_i·f_i = g (mod p)` sin ejecutar Buchberger."""
+    res = caso.get("resultado") or {}
+    gens = caso.get("generadores") or []
+    cofs = res.get("cofactores")
+    objetivo = caso.get("objetivo")
+    p = caso.get("p")
+    if (not isinstance(cofs, list) or len(cofs) != len(gens) or not gens
+            or not isinstance(objetivo, list) or not isinstance(p, int)):
+        return False
+    total: dict[tuple, int] = {}
+    for gen, cof in zip(gens, cofs):
+        for grado, coef in _acfp_poly_mul(cof, gen, p).items():
+            total[grado] = (total.get(grado, 0) + coef) % p
+    total = {k: v for k, v in total.items() if v % p}
+    meta = {tuple(grado): coef % p for grado, coef in objetivo}
+    meta = {k: v for k, v in meta.items() if v % p}
+    return total == meta
+
+
+def _acfp_rabinowitsch(caso: dict) -> bool:
+    """Rehace `1 = Σ h_i·f_i + h_t(1-tg)` en `F_p[x,t]`."""
+    res = caso.get("resultado") or {}
+    gens = caso.get("generadores") or []
+    cofs = res.get("cofactores")
+    h_t = res.get("cofactor_rabinowitsch")
+    objetivo = caso.get("objetivo") or []
+    p = caso.get("p")
+    if (not isinstance(cofs, list) or len(cofs) != len(gens)
+            or not isinstance(h_t, list) or not isinstance(p, int)):
+        return False
+    k = len((objetivo[0][0] if objetivo else []) or [])
+    ancho = k + 1
+
+    def ancho_fijo(grado) -> tuple:
+        return tuple(grado) + (0,) * (ancho - len(grado))
+
+    total: dict[tuple, int] = {}
+    for gen, cof in zip(gens, cofs):
+        for grado, coef in _acfp_poly_mul(cof, gen, p).items():
+            clave = ancho_fijo(grado)
+            total[clave] = (total.get(clave, 0) + coef) % p
+    uno_menos_tg: dict[tuple, int] = {(0,) * ancho: 1}
+    for grado, coef in objetivo:
+        clave = ancho_fijo(list(grado) + [1])
+        uno_menos_tg[clave] = (uno_menos_tg.get(clave, 0) - coef) % p
+    for grado, coef in _acfp_poly_mul(h_t, [[g, c] for g, c in
+                                            uno_menos_tg.items()], p).items():
+        clave = ancho_fijo(grado)
+        total[clave] = (total.get(clave, 0) + coef) % p
+    total = {g: v for g, v in total.items() if v % p}
+    return total == {(0,) * ancho: 1}
+
+
+def k8_acfp_readme04(reg: Registro, rel: str, texto: str) -> None:
+    """README v0.4.0: las tablas de H_ZK_8 y H_ZK_9."""
+    _k8_ley(reg, f"K8.{rel}.04.titulo8", rel, True,
+            "## Pertenencia a ideal y radical `v0.4.0`: H_ZK_8" in texto,
+            "el README declara H_ZK_8 en v0.4.0")
+    _k8_ley(reg, f"K8.{rel}.04.titulo9", rel, True,
+            "## Obstrucción y ramificación p-ádica `v0.4.0`: H_ZK_9"
+            in texto, "el README declara H_ZK_9 en v0.4.0")
+    tramo = texto.split("## Pertenencia a ideal y radical", 1)
+    cuerpo = tramo[1].split("\n## ", 1)[0] if len(tramo) == 2 else ""
+    filas = re.findall(r"^\| `([a-z_]+)` \|", cuerpo, re.MULTILINE)
+    _k8_ley(reg, f"K8.{rel}.04.tabla8", rel,
+            ["implicado_ideal", "implicado_radical", "no_implicado",
+             "presupuesto_agotado", "no_decidido"], filas,
+            "la tabla publica los cinco estados de H_ZK_8")
+    _k8_ley(reg, f"K8.{rel}.04.ramas", rel, True,
+            "| `ramificacion_residuo` | \(1\) | dos" in texto
+            and "| `ramificacion_no_residuo` | \(2\) | ninguna" in texto
+            and "| `ramificacion_cero` | \(0\) | una" in texto,
+            "las tres ramas del caso cuadrático están tabuladas")
+
+
+def k8_acfp_teoria04(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA §13–14: Rabinowitsch efectivo y ramificación p-ádica."""
+    _k8_ley(reg, f"K8.{rel}.04.titulo8", rel, True,
+            "## 13. Pertenencia a ideal y radical (H_ZK_8)" in texto,
+            "la teoría enuncia H_ZK_8")
+    _k8_ley(reg, f"K8.{rel}.04.titulo9", rel, True,
+            "## 14. Obstrucción y ramificación p-ádica (H_ZK_9)" in texto,
+            "la teoría enuncia H_ZK_9")
+    _k8_ley(reg, f"K8.{rel}.04.rabinowitsch", rel, True,
+            "1=\\sum_{i=1}^m h_i f_i+h_t\\,(1-tg)" in texto,
+            "la identidad de Rabinowitsch aparece escrita")
+    _k8_ley(reg, f"K8.{rel}.04.limite", rel, True,
+            "20000" in texto and "presupuesto_agotado" in texto,
+            "la cota de ramificación y su estado están declarados")
+    _k8_ley(reg, f"K8.{rel}.04.p3", rel, True,
+            "F(w)\\equiv0\\pmod{p^3}" in texto,
+            "la teoría exige F(w) ≡ 0 (mod p³) por rama")
+
+
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
     ("protocol-core", "anillos10_12"): k8_protocol_anillos,
@@ -4437,8 +5231,13 @@ K8_TEXTOS = {
     ("exact-lattice-quantiles", "readme10_11"): k8_elq_readme10_11,
     ("exact-lattice-quantiles", "readme12"): k8_elq_readme12,
     ("exact-lattice-quantiles", "readme13"): k8_elq_readme13,
+    ("exact-lattice-quantiles", "readme14"): k8_elq_readme14,
     ("auditoria-circuitos-fp", "readme03"): k8_acfp_readme,
     ("auditoria-circuitos-fp", "teoria03"): k8_acfp_teoria,
+    ("auditoria-circuitos-fp", "readme04"): k8_acfp_readme04,
+    ("auditoria-circuitos-fp", "teoria04"): k8_acfp_teoria04,
+    ("cohomologia-consistencia-ia", "readme"): k8_coh_readme,
+    ("cohomologia-consistencia-ia", "teoria"): k8_coh_teoria,
 }
 
 
@@ -4499,6 +5298,10 @@ def auditar_externos(raices: dict[str, Path],
             k8_protocol_nodal(reg, rel, doc)
         elif nombre == "auditoria-circuitos-fp" and clave == "recibo":
             k8_acfp_recibo(reg, rel, doc)
+            k8_acfp_implicacion(reg, rel, doc)
+            k8_acfp_obstruccion(reg, rel, doc)
+        elif nombre == "cohomologia-consistencia-ia" and clave == "recibo":
+            k8_coh_recibo(reg, rel, doc)
 
     for (nombre, clave), texto in sorted(textos.items()):
         rel = f"{nombre}/{clave}"
@@ -6149,6 +6952,7 @@ _MUTACIONES_EXTERNAS = (
     ("protocol-core", "recibo", ("incidencia", "nucleo")),
     ("exact-lattice-quantiles", "estaciones", ("sha256",)),
     ("auditoria-circuitos-fp", "recibo", ("p",)),
+    ("cohomologia-consistencia-ia", "recibo", ("banco", "cantidad")),
 )
 
 
@@ -6168,6 +6972,12 @@ _MUTACIONES_EXTERNAS_TEXTO = (
     ("exact-lattice-quantiles", "readme13", "executes `7` migrations"),
     ("auditoria-circuitos-fp", "readme03", "`v0.3.0`: H_ZK_7"),
     ("auditoria-circuitos-fp", "teoria03", "\\(101\\) testigos"),
+    ("auditoria-circuitos-fp", "readme04",
+     "| `ramificacion_residuo` | \\(1\\) | dos"),
+    ("cohomologia-consistencia-ia", "readme", "`4096` pares de subconjuntos"),
+    ("cohomologia-consistencia-ia", "teoria",
+     "`1872` casos del banco determinista"),
+    ("exact-lattice-quantiles", "readme14", "`118` states"),
 )
 
 
