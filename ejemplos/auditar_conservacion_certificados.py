@@ -2291,7 +2291,7 @@ RAICES_K8_EXTERNAS = {
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
     "exact-lattice-quantiles": {
-        "commit": "5e909ce07c1e20335fb5c191b6861b03ccaea5dc",
+        "commit": "857565b835f89edc6461146e3eb4bfa2eb9ccc04",
         "artefactos": {
             "capacidad": "src/exact_lattice_quantiles/manifests/"
                          "recibo_capacidad_20261203.json",
@@ -2306,6 +2306,8 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "readme12": "README.md",
             "readme13": "README.md",
             "readme14": "README.md",
+            "readme15": "README.md",
+            "readme16": "README.md",
         },
     },
     "formalizacion-monotile": {
@@ -2350,7 +2352,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         },
     },
     "auditoria-circuitos-fp": {
-        "commit": "56a39e090234c0b3ae50c785314c252a27d354f9",
+        "commit": "9c6bda0960133bb2b923273b081c23f9ff25e843",
         "artefactos": {
             "recibo": "RECIBO_CIRCUITO_FP.json",
         },
@@ -2359,6 +2361,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "teoria03": "TEORIA_CIRCUITOS_FP.md",
             "readme04": "README.md",
             "teoria04": "TEORIA_CIRCUITOS_FP.md",
+            "readme06": "README.md",
         },
     },
     "cohomologia-consistencia-ia": {
@@ -4654,6 +4657,93 @@ def k8_elq_readme14(reg: Registro, rel: str, texto: str) -> None:
             "la frontera de la tabla es explícita")
 
 
+def k8_elq_readme15(reg: Registro, rel: str, texto: str) -> None:
+    """H_ELQ_15: trayectoria con brecha exacta y cociente canónico.
+
+    Recomputa los testigos de la certificación por paso y del cociente
+    canónico: órbitas de 6/24/120 órdenes, medias 80/99, 175/246 y 871/1650, y
+    clases 70/204/525 con valores 35/59, 102/179 y 175/304.
+    """
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.15.titulo_a", rel, True,
+            "## The exact gap of every arrival" in texto,
+            "el README publica H_ELQ_15a")
+    _k8_ley(reg, f"K8.{rel}.15.titulo_b", rel, True,
+            "## A smaller state space that keeps the value" in texto,
+            "el README publica H_ELQ_15b")
+    _k8_ley(reg, f"K8.{rel}.15.telescopio", rel, True,
+            "R_0 - V^pi = sum_t delta_t" in plano,
+            "la brecha telescopa por paso")
+    _k8_ley(reg, f"K8.{rel}.15.cuatro", rel, True,
+            "`R_0 = 33/41`, `V^pi = 30/41`, `V* = 27/38`" in plano
+            and "`delta = (3/41, 0, 0, 0)`" in plano,
+            "la cuarta llegada deja una brecha estricta 3/41")
+    _k8_ley(reg, f"K8.{rel}.15.orbitas", rel,
+            [6, 24, 120], [int(x) for x in re.findall(
+                r"covers `(\d+)` orders", plano)],
+            "las órbitas cubren 6, 24 y 120 órdenes")
+    _k8_ley(reg, f"K8.{rel}.15.medias", rel,
+            [(80, 99), (175, 246), (871, 1650)],
+            [(int(a), int(b)) for a, b in re.findall(
+                r"\(mean `(\d+)/(\d+)`\)", plano)],
+            "las medias son 80/99, 175/246 y 871/1650")
+    _k8_ley(reg, f"K8.{rel}.15.cociente", rel, True,
+            "`70` classes (`35/59`), `204` (`102/179`) and `525` "
+            "(`175/304`)" in plano,
+            "el cociente deja 70, 204 y 525 clases con sus valores")
+    _k8_ley(reg, f"K8.{rel}.15.discrepancias", rel, True,
+            "with `0` discrepancies" in plano,
+            "el cociente conserva el valor con 0 discrepancias")
+
+
+def k8_elq_readme16(reg: Registro, rel: str, texto: str) -> None:
+    """H_ELQ_16: ventana acotada y cociente por bisimulación.
+
+    La cadena `V*_[0,B] >= V*_[a,b] >= V^pi_[a,b]` parte la brecha en
+    `7/17` más `0` sobre el testigo de 496 estados; el cociente pasa de 126
+    clases canónicas a 100 por bisimulación y conserva la raíz en `7/17`.
+    """
+    plano = re.sub(r"\s+", " ", texto)
+    tramo = texto.split("## A bounded window that is not the whole day", 1)
+    cuerpo = tramo[1].split("\n## Exactness", 1)[0] if len(tramo) == 2 else ""
+    _k8_ley(reg, f"K8.{rel}.16.titulo_a", rel, True,
+            "## A bounded window that is not the whole day" in texto,
+            "el README publica H_ELQ_16a")
+    _k8_ley(reg, f"K8.{rel}.16.titulo_b", rel, True,
+            "## A quotient coarser than the canonical one" in texto,
+            "el README publica H_ELQ_16b")
+    _k8_ley(reg, f"K8.{rel}.16.cadena", rel, True,
+            "V*_[0,B](s0) >= V*_[a,b](s0) >= V^pi_[a,b](s0)" in plano,
+            "la cadena de ventanas está declarada")
+    _k8_ley(reg, f"K8.{rel}.16.particion", rel, True,
+            "`Delta_ventana = 7/17`" in plano
+            and "`14/17`" in plano and "`7/17`" in plano,
+            "la brecha se parte en 7/17 de ventana y 0 de arrepentimiento")
+    _k8_ley(reg, f"K8.{rel}.16.estados", rel, 496,
+            int(min([int(x) for x in re.findall(
+                r"has `(\d+)` states", cuerpo)] or [0])),
+            "la tabla acotada tiene 496 estados")
+    _k8_ley(reg, f"K8.{rel}.16.clases", rel, [126, 100],
+            [int(x) for x in re.findall(
+                r"to `(\d+)` (?:canonical |bisimulation )classes", plano)],
+            "el cociente comprime 496 en 126 y luego en 100 clases")
+    _k8_ley(reg, f"K8.{rel}.16.bisim", rel,
+            [(70, 204, 525), (62, 165, 380)],
+            [(int(a), int(b), int(c)) for a, b, c in re.findall(
+                r"keeps `(\d+)`, `(\d+)` and `(\d+)`", cuerpo)],
+            "la bisimulación deja 62/165/380 frente a 70/204/525 canónicas")
+    _k8_ley(reg, f"K8.{rel}.16.politica", rel,
+            [(7, 17), (7, 17), (11, 32)],
+            [(int(a), int(b)) for a, b in re.findall(
+                r"^\| [345] \| `(\d+)/(\d+)` \|", cuerpo, re.MULTILINE)],
+            "la política óptima alcanza 7/17, 7/17 y 11/32")
+    _k8_ley(reg, f"K8.{rel}.16.brechas", rel,
+            [(4, 51), (4, 51), (3, 64)],
+            [(int(a), int(b)) for a, b in re.findall(
+                r"\| `(\d+)/(\d+)` \|$", cuerpo, re.MULTILINE)],
+            "las brechas de la política son 4/51, 4/51 y 3/64")
+
+
 def k8_acfp_recibo(reg: Registro, rel: str, doc: dict) -> None:
     """v0.3.0: certificados de Nullstellensatz efectivo (H_ZK_7).
 
@@ -4669,8 +4759,11 @@ def k8_acfp_recibo(reg: Registro, rel: str, doc: dict) -> None:
     por_nombre = {c.get("nombre"): c for c in casos if isinstance(c, dict)}
     estados = [((c.get("resultado") or {}).get("estado")) for c in casos
                if isinstance(c, dict)]
-    _k8_ley(reg, f"K8.{rel}.03.version", rel, "0.4.0", doc.get("version"),
-            "el recibo declara v0.4.0")
+    _k8_ley(reg, f"K8.{rel}.03.version", rel, "0.6.0", doc.get("version"),
+            "el recibo declara v0.6.0")
+    _k8_ley(reg, f"K8.{rel}.03.esquema", rel,
+            "auditoria-circuitos-fp/recibo-v6", doc.get("esquema"),
+            "el recibo usa el esquema v6")
     _k8_ley(reg, f"K8.{rel}.03.primo", rel, 101, doc.get("p"),
             "el campo base es F_101")
     _k8_ley(reg, f"K8.{rel}.03.cierres", rel, 4,
@@ -4696,6 +4789,68 @@ def k8_acfp_recibo(reg: Registro, rel: str, doc: dict) -> None:
     _k8_ley(reg, f"K8.{rel}.03.residuo_fp", rel, 100,
             pow(2, (101 - 1) // 2, 101),
             "2 no es residuo cuadrático módulo 101")
+
+    # H_ZK_11/H_ZK_12 · v0.6.0: el recibo v6 añade cuatro circuitos binarios
+    # iden3 (`.r1cs` v1, `.wtns` v2), la dimensión exacta del cociente para
+    # el gadget blindado y la colisión modular de `LessThan(3)`.
+    bins = doc.get("circuitos_binarios")
+    if not isinstance(bins, list) or len(bins) != 4:
+        reg.no_medido(f"K8.{rel}.06.binarios", "externo", "K8", "lectura",
+                      rel, "el recibo v6 no publica los cuatro circuitos")
+        return
+    por = {c.get("nombre"): c for c in bins if isinstance(c, dict)}
+    p_bn = int(
+        "218882428718392752222464057452572750885483644004160343436982041865"
+        "75808495617")
+    _k8_ley(reg, f"K8.{rel}.06.nombres", rel,
+            ["less_than3_blindado_bn254", "less_than3_vulnerable_bn254",
+             "num2bits3_blindado_bn254", "num2bits3_vulnerable_bn254"],
+            sorted(por), "los cuatro gadgets declarados son los esperados")
+    _k8_ley(reg, f"K8.{rel}.06.primo", rel, [p_bn] * 4,
+            [c.get("p") for c in bins], "los cuatro circuitos usan BN254")
+    _k8_ley(reg, f"K8.{rel}.06.formatos", rel,
+            [("iden3-r1cs-v1", "iden3-wtns-v2")] * 4,
+            [(c.get("formato"), c.get("formato_wtns")) for c in bins],
+            "los formatos son `.r1cs` v1 y `.wtns` v2")
+    _k8_ley(reg, f"K8.{rel}.06.digestos", rel, [True] * 8,
+            [hashlib.sha256(bytes.fromhex(c.get(k) or "")).hexdigest()
+             == c.get(h) for c in bins
+             for k, h in (("r1cs_hex", "r1cs_sha256"),
+                          ("wtns_hex", "wtns_sha256"))],
+            "los SHA-256 de `.r1cs` y `.wtns` se recalculan")
+
+    def _dims(nombre: str) -> list:
+        q = por.get(nombre, {}).get("cociente") or {}
+        return [((ch.get("certificado") or {}).get("dimension"),
+                 (ch.get("certificado") or {}).get("dimension_positiva"))
+                for ch in q.get("chequeos") or []]
+
+    _k8_ley(reg, f"K8.{rel}.06.cociente_num", rel,
+            [(None, True)] * 10 + [(1, False)] * 8 + [(0, False)] * 2,
+            _dims("num2bits3_vulnerable_bn254")
+            + _dims("num2bits3_blindado_bn254"),
+            "num2bits3 vulnerable queda positivo; el blindado da dim 1 "
+            "en 0..7 y dim 0 en 8 y p-1")
+    _k8_ley(reg, f"K8.{rel}.06.cociente_less", rel,
+            [(None, True)] * 3 + [(1, False), (1, False), (0, False)],
+            _dims("less_than3_vulnerable_bn254")
+            + _dims("less_than3_blindado_bn254"),
+            "less_than3 vulnerable queda positivo; el blindado da dim 1,1,0")
+    col = (por.get("less_than3_vulnerable_bn254") or {}).get(
+        "colision_modular") or {}
+    _k8_ley(reg, f"K8.{rel}.06.colision", rel,
+            (3, 1, True), (col.get("n_bits"), col.get("salida_compartida"),
+                           ((col.get("declaracion_a") or {}).get("publico")
+                            != (col.get("declaracion_b") or {}).get("publico"))),
+            "LessThan(3) comparte salida 1 con públicos distintos")
+    aud = (por.get("num2bits3_vulnerable_bn254") or {}).get(
+        "auditoria") or {}
+    _k8_ley(reg, f"K8.{rel}.06.wtns", rel, True,
+            aud.get("tipo") == "colision_explicita"
+            and (aud.get("testigo_a") or [None]) != (aud.get("testigo_b") or [])
+            and (aud.get("testigo_a") or [None])[0]
+            == (aud.get("testigo_b") or [None])[0],
+            "el `.wtns` exhibe dos testigos distintos con el mismo público")
 
 
 def k8_acfp_readme(reg: Registro, rel: str, texto: str) -> None:
@@ -5455,6 +5610,38 @@ def k8_acfp_readme04(reg: Registro, rel: str, texto: str) -> None:
             "las tres ramas del caso cuadrático están tabuladas")
 
 
+def k8_acfp_readme06(reg: Registro, rel: str, texto: str) -> None:
+    """README v0.5.0–v0.6.0: puente iden3, cociente y `.wtns` (H_ZK_10–12)."""
+    _k8_ley(reg, f"K8.{rel}.06.version", rel, True,
+            "Versión `0.6.0`." in texto,
+            "el README declara la versión 0.6.0")
+    _k8_ley(reg, f"K8.{rel}.06.titulo10", rel, True,
+            "## Puente binario iden3 `.r1cs` `v0.5.0`: H_ZK_10" in texto,
+            "el README declara H_ZK_10 en v0.5.0")
+    _k8_ley(reg, f"K8.{rel}.06.titulo11", rel, True,
+            "## Dimensión del cociente `v0.6.0`: H_ZK_11" in texto,
+            "el README declara H_ZK_11 en v0.6.0")
+    _k8_ley(reg, f"K8.{rel}.06.titulo12", rel, True,
+            "## Testigo iden3 `.wtns` y desbordamiento modular `v0.6.0`: "
+            "H_ZK_12" in texto,
+            "el README declara H_ZK_12 en v0.6.0")
+    _k8_ley(reg, f"K8.{rel}.06.potencias", rel, True,
+            "cada variable tiene una potencia pura en el ideal inicial" in texto,
+            "H_ZK_11 exige una potencia pura por variable")
+    _k8_ley(reg, f"K8.{rel}.06.dimension", rel, True,
+            "`dimension = |base_estandar|`" in texto,
+            "la dimensión del cociente es la base estándar")
+    _k8_ley(reg, f"K8.{rel}.06.posicion", rel, True,
+            "`dimension_positiva`" in texto,
+            "el estado de dimensión positiva está declarado")
+    _k8_ley(reg, f"K8.{rel}.06.wtns", rel, True,
+            "`wtns\\x02\\x00\\x00\\x00`" in texto,
+            "H_ZK_12 declara la cabecera `.wtns` v2")
+    _k8_ley(reg, f"K8.{rel}.06.colision", rel, True,
+            "(p-8,0)" in texto and "out=1" in texto,
+            "H_ZK_12 publica la colisión modular de LessThan(3)")
+
+
 def k8_acfp_teoria04(reg: Registro, rel: str, texto: str) -> None:
     """TEORIA §13–14: Rabinowitsch efectivo y ramificación p-ádica."""
     _k8_ley(reg, f"K8.{rel}.04.titulo8", rel, True,
@@ -5487,10 +5674,13 @@ K8_TEXTOS = {
     ("exact-lattice-quantiles", "readme12"): k8_elq_readme12,
     ("exact-lattice-quantiles", "readme13"): k8_elq_readme13,
     ("exact-lattice-quantiles", "readme14"): k8_elq_readme14,
+    ("exact-lattice-quantiles", "readme15"): k8_elq_readme15,
+    ("exact-lattice-quantiles", "readme16"): k8_elq_readme16,
     ("auditoria-circuitos-fp", "readme03"): k8_acfp_readme,
     ("auditoria-circuitos-fp", "teoria03"): k8_acfp_teoria,
     ("auditoria-circuitos-fp", "readme04"): k8_acfp_readme04,
     ("auditoria-circuitos-fp", "teoria04"): k8_acfp_teoria04,
+    ("auditoria-circuitos-fp", "readme06"): k8_acfp_readme06,
     ("cohomologia-consistencia-ia", "readme"): k8_coh_readme,
     ("cohomologia-consistencia-ia", "teoria"): k8_coh_teoria,
 }
@@ -7241,6 +7431,12 @@ _MUTACIONES_EXTERNAS_TEXTO = (
     ("cohomologia-consistencia-ia", "teoria",
      "`1872` casos del banco determinista"),
     ("exact-lattice-quantiles", "readme14", "`118` states"),
+    ("exact-lattice-quantiles", "readme15",
+     "`70` classes (`35/59`)"),
+    ("exact-lattice-quantiles", "readme16",
+     "has `496` states"),
+    ("auditoria-circuitos-fp", "readme06",
+     r"wtns\x02\x00\x00\x00"),
 )
 
 

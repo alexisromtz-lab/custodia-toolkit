@@ -770,6 +770,43 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             "least core y la holgura pitagórica se anula.",
             "",
         ]
+    db = ak.get("dualidad_bondareva") or {}
+    if db:
+        col = db.get("colecciones_optimas") or []
+        mus = sorted({p["cobertura"]["texto"] for p in col})
+        tensas = ["`" + "+".join(s) + "`" for s in
+                  db.get("coaliciones_tensas") or []]
+        lineas += [
+            "",
+            "### Dualidad Bondareva–Shapley y casco afín tenso",
+            "",
+            "El least core primal tiene por dual las colecciones balanceadas",
+            "`λ_S ≥ 0` sobre coaliciones propias, con `Σ_S λ_S = 1` y cobertura",
+            "común `μ = Σ_{S∋i} λ_S`. La identidad exacta es",
+            "`μ·c(N) − Σ_S λ_S·c(S) = ε*`; el conjunto tenso",
+            "`E*(c) = {S : v(S) = c(S)+ε* en todo vértice}` coincide con la",
+            "unión de soportes duales óptimos. Su rango fija la dimensión:",
+            "`dim C_ε* = k − rango{1_N, 1_S : S ∈ E*}`. El margen del núcleo",
+            "es `−ε*`.",
+            "",
+            f"- método: `{db.get('metodo')}` · ε*: "
+            f"{db.get('epsilon_least_core', {}).get('texto')} · margen "
+            f"del núcleo: {db.get('margen_nucleo', {}).get('texto')} "
+            f"({'no vacío' if db.get('nucleo_no_vacio') else 'vacío'})",
+            f"- colecciones óptimas: {db.get('numero_colecciones')} · "
+            f"identidad: "
+            f"{'cierra' if db.get('identidad_cierra') else 'NO cierra'} · "
+            f"μ: {', '.join(mus)}",
+            f"- coaliciones tensas: {db.get('numero_tensas')} · rango "
+            f"{db.get('rango_afin_tenso')} · dimensión "
+            f"{db.get('dimension_verificada')} (vértices "
+            f"{db.get('dimension_vertices')}) · "
+            f"{'coincide' if db.get('dimension_cierra') else 'NO coincide'}",
+            f"- `E*(c)` igual al soporte dual: "
+            f"{'sí' if db.get('tenso_igual_soporte') else 'no'}",
+            f"- coaliciones tensas: {' · '.join(tensas) or '∅'}",
+            "",
+        ]
 
     lineas += [
         "",
@@ -1558,7 +1595,13 @@ def _self_test() -> int:
                                      .get("texto"), str)
                       and ak.get("kohlberg", {}).get("verificado") is True
                       and ak.get("divergencia_shapley_nucleolo", {})
-                      .get("no_negativa") is True,
+                      .get("no_negativa") is True
+                      and ak.get("dualidad_bondareva", {})
+                      .get("identidad_cierra") is True
+                      and ak.get("dualidad_bondareva", {})
+                      .get("dimension_cierra") is True
+                      and ak.get("dualidad_bondareva", {})
+                      .get("tenso_igual_soporte") is True,
                       f"rc={corrida_k.returncode} "
                       f"pares={len(ak.get('pares', []))} "
                       f"kappa_total={ak.get('kappa_total')} "
@@ -1733,6 +1776,30 @@ def _self_test() -> int:
         casos.append(("cliente_k_proyeccion_punto",
                       _resellar(doc_w, raiz / "cliente-k-proy-punto") == 3,
                       "punto proyectado incoherente -> rc 3"))
+        # --- H30_2 · dualidad Bondareva-Shapley: un canario por el peso
+        # dual, por la dimension tensa y por el margen del nucleo.
+        doc_z = _copy.deepcopy(res_k["rec"])
+        fila = doc_z["acoplamiento_k"]["dualidad_bondareva"][
+            "colecciones_optimas"][0]["pesos"][0]["peso"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_dual_peso",
+                      _resellar(doc_z, raiz / "cliente-k-dual-peso") == 3,
+                      "peso dual incoherente -> rc 3"))
+        doc_h = _copy.deepcopy(res_k["rec"])
+        fila = doc_h["acoplamiento_k"]["dualidad_bondareva"]
+        fila["dimension_verificada"] += 1
+        casos.append(("cliente_k_dual_dimension",
+                      _resellar(doc_h, raiz / "cliente-k-dual-dim") == 3,
+                      "dimension tensa incoherente -> rc 3"))
+        doc_q = _copy.deepcopy(res_k["rec"])
+        fila = doc_q["acoplamiento_k"]["dualidad_bondareva"][
+            "margen_nucleo"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_dual_margen",
+                      _resellar(doc_q, raiz / "cliente-k-dual-margen") == 3,
+                      "margen del nucleo incoherente -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

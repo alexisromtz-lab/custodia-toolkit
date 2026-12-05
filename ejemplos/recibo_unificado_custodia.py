@@ -1103,6 +1103,111 @@ def _vertices_least_core(deltas: dict[tuple[str, ...], int],
     return eps, vertices
 
 
+CRITERIO_BONDAREVA = (
+    "dualidad Bondareva-Shapley exacta: todo optimo del least core admite pesos "
+    "lam_S >= 0 sobre coaliciones propias con sum_S lam_S = 1 y cobertura comun "
+    "mu = sum_{S contiene i} lam_S; la identidad primal-dual es "
+    "mu*c(N) - sum_S lam_S*c(S) = eps*; el conjunto tenso es "
+    "E*(c) = {S propia : v(S) = c(S)+eps* para todo vertice v del least core}; "
+    "codim C_eps dentro de x(N)=c(N) = rango{1_S : S en E*} modulo 1_N, luego "
+    "dim C_eps = k - rango{1_N, 1_S : S en E*}; subgradiente de eps* respecto "
+    "de c: d/dc(N) = mu y d/dc(S) = -lam_S")
+
+
+def _colecciones_optimas(deltas: dict[tuple[str, ...], int],
+                         clases: tuple[str, ...],
+                         eps: Fraction) -> list[tuple]:
+    """Colecciones balanceadas minimales que alcanzan `eps*`, con `Σλ = 1`.
+
+    Devuelve `(mu, pesos)` por colección, con `pesos` una tupla
+    `(coalicion, peso)` ordenada. El optimo del dual es la cara convexa de
+    estas colecciones; su union de soportes es el conjunto tenso.
+    """
+    g = _g(deltas)
+    total = frozenset({clases})
+    salida = []
+    for b in _colecciones_minimas(clases):
+        if frozenset(s for s, _ in b) == total:
+            continue
+        mu = sum((w for s, w in b if clases[0] in s), Fraction(0))
+        obj = mu * g(clases) - sum((w * g(s) for s, w in b), Fraction(0))
+        if obj == eps:
+            salida.append((mu, tuple(sorted(b))))
+    return salida
+
+
+def dualidad_bondareva(deltas: dict[tuple[str, ...], int],
+                       clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Certificado dual exacto del least core y casco afín tenso `E*(c)`.
+
+    El primal `min eps` con `x(N)=c(N)` y `x(S) >= c(S)+eps` tiene por dual
+    las colecciones balanceadas: `eps* = max [mu*c(N) - Σ lam_S*c(S)]`. Se
+    enumeran todas las colecciones minimales optimas, se verifica la identidad
+    para cada una y se calcula `E*(c)` contra los vertices exactos del least
+    core. La dimension se obtiene por rango entero y se contrasta con la
+    dimension afin de los vertices: las dos vias deben coincidir.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if k < 2:
+        raise ValueError("dualidad requiere al menos dos clases")
+    if not (2 <= k <= 5):
+        raise ValueError("dualidad requiere entre dos y cinco clases")
+    eps, vertices = _vertices_least_core(deltas, clases)
+    g = _g(deltas)
+    indices = _indices_clases(clases)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    optimas = _colecciones_optimas(deltas, clases, eps)
+    if not optimas:
+        raise ValueError("dualidad sin colecciones optimas")
+    # E*(c): coaliciones activas en todo el least core (basta en los vertices).
+    tensas = [s for s in propias
+              if all(_exceso_nu(v, indices, g, s) == eps for v in vertices)]
+    soporte_dual: set[tuple[str, ...]] = set()
+    pesos = []
+    for mu, coleccion in optimas:
+        obj = mu * g(clases) - sum((w * g(s) for s, w in coleccion),
+                                   Fraction(0))
+        pesos.append({
+            "cobertura": _racional(mu),
+            "pesos": [{"coalicion": list(s), "peso": _racional(w)}
+                      for s, w in coleccion],
+            "objetivo": _racional(obj),
+            "cierra": obj == eps,
+            "subgradiente": {
+                "c_N": _racional(mu),
+                "c_S": {("+".join(s)): _racional(-w) for s, w in coleccion},
+            },
+        })
+        soporte_dual.update(s for s, _ in coleccion)
+    fila_n = [1] * k
+    rango = _rango_entero(
+        [fila_n] + [_fila_sub(s, indices, k) for s in tensas])
+    dim = k - rango
+    dim_vertices = _rango_afin(vertices)
+    return {
+        "metodo": "bondareva-shapley-dual-v1",
+        "criterio": CRITERIO_BONDAREVA,
+        "clases": list(clases),
+        "epsilon_least_core": _racional(eps),
+        "margen_nucleo": _racional(-eps),
+        "nucleo_no_vacio": -eps >= 0,
+        "delta_g_union": g(clases),
+        "colecciones_optimas": pesos,
+        "numero_colecciones": len(pesos),
+        "identidad_cierra": all(p["cierra"] for p in pesos),
+        "coaliciones_tensas": [list(s) for s in tensas],
+        "numero_tensas": len(tensas),
+        "soporte_dual": sorted([list(s) for s in soporte_dual],
+                               key=lambda x: (len(x), x)),
+        "tenso_igual_soporte": sorted(tensas) == sorted(soporte_dual),
+        "rango_afin_tenso": rango,
+        "dimension_verificada": dim,
+        "dimension_vertices": dim_vertices,
+        "dimension_cierra": dim == dim_vertices,
+    }
+
+
 def _bloque_vertices(eps: Fraction, vertices: list,
                      clases: tuple[str, ...], delta_union: int) -> dict:
     filas = []
@@ -2249,6 +2354,9 @@ def acoplamiento_k(raiz: Path, union: dict,
         bloque["intervalos_nucleo"] = _bloque_intervalos(
             verts25, clases, x_nu)
         bloque["valor_tau"] = valor_tau(deltas, clases)
+        # H30_1 · certificado dual exacto de Bondareva-Shapley y casco afin
+        # tenso E*(c) con dimension contrastada por dos vias exactas.
+        bloque["dualidad_bondareva"] = dualidad_bondareva(deltas, clases)
         # H26_1 · la geometría afín y Weber viajan con el recibo.
         bloque["metricas_nucleo"] = _bloque_metricas(
             eps25, verts25, clases, x_nu, delta_union, deltas)
@@ -3172,6 +3280,11 @@ def _self_test() -> int:
         fallos29 = []
         proy_nu29 = 0
         pit_pos29 = 0
+        fallos30 = []
+        dim30 = {}
+        col30 = 0
+        tens30 = 0
+        mu30 = set()
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -3404,6 +3517,27 @@ def _self_test() -> int:
                         res29[q] -= mun29
                     if any(v != 0 for v in res29):
                         fallos29.append((familia, "kkt", o29["objetivo"]))
+                # H30_1 · certificado dual exacto: identidad primal-dual,
+                # E*(c) igual al soporte dual, dimension por dos vias y
+                # margen del nucleo.
+                d30 = dualidad_bondareva(juego, clases24)
+                if not (d30["identidad_cierra"]
+                        and d30["tenso_igual_soporte"]
+                        and d30["dimension_cierra"]
+                        and d30["nucleo_no_vacio"] == (eps24 <= 0)
+                        and _de_racional(d30["margen_nucleo"]) == -eps24):
+                    fallos30.append((familia, "identidad"))
+                if any(_de_racional(p["objetivo"]) != eps24
+                       for p in d30["colecciones_optimas"]):
+                    fallos30.append((familia, "objetivo"))
+                if d30["numero_tensas"] != len(d30["coaliciones_tensas"]):
+                    fallos30.append((familia, "tensas"))
+                dim30[d30["dimension_verificada"]] = (
+                    dim30.get(d30["dimension_verificada"], 0) + 1)
+                col30 = max(col30, d30["numero_colecciones"])
+                tens30 = max(tens30, d30["numero_tensas"])
+                mu30.update(p["cobertura"]["texto"]
+                            for p in d30["colecciones_optimas"])
         casos.append(("nucleolo_barrido", not fallos24,
                       f"juegos=120 fallos={len(fallos24)} "
                       f"rondas_max={rondas24}", None))
@@ -3587,6 +3721,64 @@ def _self_test() -> int:
                       f"x={[str(v) for v in pr_par['x']]} "
                       f"d2={_d2(pr_par['x'], [Fraction(0), Fraction(3)])}", None))
 
+        # H30_1 · canario dual de dos clases: c(a)=c(b)=1, c(ab)=3. El unico
+        # reparto estable es (3/2,3/2), eps*=1/2, mu=1/2 y ambas coaliciones
+        # unitarias son tensas; rango{1_N,1_a,1_b}=2 y dim C_eps=0.
+        d30k2 = dualidad_bondareva(par_proy, ("a", "b"))
+        _p30k2 = d30k2["colecciones_optimas"][0]
+        ok_d30k2 = (
+            d30k2["epsilon_least_core"]["texto"] == "1/2"
+            and d30k2["margen_nucleo"]["texto"] == "-1/2"
+            and d30k2["nucleo_no_vacio"] is False
+            and d30k2["identidad_cierra"] and d30k2["tenso_igual_soporte"]
+            and d30k2["coaliciones_tensas"] == [["a"], ["b"]]
+            and d30k2["rango_afin_tenso"] == 2
+            and d30k2["dimension_verificada"] == 0
+            and d30k2["dimension_cierra"]
+            and _p30k2["cobertura"]["texto"] == "1/2"
+            and {p["coalicion"][0]: p["peso"]["texto"]
+                 for p in _p30k2["pesos"]} == {"a": "1/2", "b": "1/2"}
+            and _p30k2["subgradiente"]["c_N"]["texto"] == "1/2"
+            and _p30k2["subgradiente"]["c_S"]["a"]["texto"] == "-1/2")
+        casos.append(("dualidad_k2", ok_d30k2,
+                      f"eps={d30k2['epsilon_least_core']['texto']} "
+                      f"mu={_p30k2['cobertura']['texto']} "
+                      f"tensas={d30k2['numero_tensas']} "
+                      f"dim={d30k2['dimension_verificada']}", None))
+
+        # H30_1 · canario real de `agent-browser`: c(nucleo)=c(nucleo+pruebas)
+        # = 2 y el resto 0. eps*=0, el least core es el singleton {0}, las 12
+        # coaliciones propias con exceso 0 son tensas y su rango es k=4, de
+        # modo que dim C_eps=0. Las 21 colecciones optimas tienen mu variable
+        # (1/2, 1/3, 2/3, 2/5, 3/5, 3/4) y todas cierran la identidad.
+        d30ab = dualidad_bondareva(ab, ab_clases)
+        ok_d30ab = (
+            d30ab["epsilon_least_core"]["texto"] == "0/1"
+            and d30ab["margen_nucleo"]["texto"] == "0/1"
+            and d30ab["nucleo_no_vacio"] is True
+            and d30ab["numero_colecciones"] == 21
+            and d30ab["numero_tensas"] == 12
+            and d30ab["rango_afin_tenso"] == 4
+            and d30ab["dimension_verificada"] == 0
+            and d30ab["dimension_cierra"]
+            and d30ab["identidad_cierra"] and d30ab["tenso_igual_soporte"]
+            and [list(s) for s in d30ab["coaliciones_tensas"]]
+            == [["cli"], ["doc"], ["pruebas"], ["cli", "doc"],
+                ["cli", "nucleo"], ["cli", "pruebas"], ["doc", "nucleo"],
+                ["doc", "pruebas"], ["cli", "doc", "nucleo"],
+                ["cli", "doc", "pruebas"], ["cli", "nucleo", "pruebas"],
+                ["doc", "nucleo", "pruebas"]]
+            and {p["cobertura"]["texto"]
+                 for p in d30ab["colecciones_optimas"]}
+            == {"1/2", "1/3", "2/3", "2/5", "3/5", "3/4"}
+            and all(p["cierra"] for p in d30ab["colecciones_optimas"]))
+        casos.append(("dualidad_agent_browser", ok_d30ab,
+                      f"col={d30ab['numero_colecciones']} "
+                      f"tensas={d30ab['numero_tensas']} "
+                      f"rango={d30ab['rango_afin_tenso']} "
+                      f"mu={sorted({p['cobertura']['texto'] for p in d30ab['colecciones_optimas']})}",
+                      None))
+
         casos.append(("banzhaf_barrido", not fallos28,
                       f"juegos=120 fallos={len(fallos28)} "
                       f"deff_no_nulo={deff_no_nulo28} "
@@ -3596,6 +3788,11 @@ def _self_test() -> int:
         casos.append(("proyeccion_barrido", not fallos29,
                       f"juegos=120 fallos={len(fallos29)} "
                       f"proy_nu={proy_nu29} pit_pos={pit_pos29}", None))
+
+        casos.append(("dualidad_barrido", not fallos30,
+                      f"juegos=120 fallos={len(fallos30)} dims={dim30} "
+                      f"col_max={col30} tensas_max={tens30} "
+                      f"mu={sorted(mu30)}", None))
 
         # H25_1 · barrido simetrico: c(S) solo depende de |S|. Cuando τ esta
         # definido y el nucleo no es vacio (ε* <= 0), τ debe coincidir con ν.
@@ -3713,6 +3910,30 @@ def _self_test() -> int:
                       f"objetivos={[o.get('objetivo') for o in _py_objs]} "
                       f"pit={[o.get('holgura_pitagorica_nu', {}).get('texto') for o in _py_objs]}",
                       None))
+        db_k = kk.get("dualidad_bondareva") or {}
+        _eps_db = _de_racional(db_k.get("epsilon_least_core") or {}) \
+            if db_k.get("epsilon_least_core") else None
+        ok_db_k = (db_k.get("metodo") == "bondareva-shapley-dual-v1"
+                   and db_k.get("epsilon_least_core", {}).get("texto")
+                   == eb.get("texto")
+                   and _eps_db is not None
+                   and _de_racional(db_k.get("margen_nucleo") or {})
+                   == -_eps_db
+                   and db_k.get("nucleo_no_vacio") == (_eps_db <= 0)
+                   and db_k.get("identidad_cierra") is True
+                   and db_k.get("tenso_igual_soporte") is True
+                   and db_k.get("dimension_cierra") is True
+                   and db_k.get("numero_colecciones")
+                   == len(db_k.get("colecciones_optimas") or [])
+                   and db_k.get("numero_tensas")
+                   == len(db_k.get("coaliciones_tensas") or [])
+                   and isinstance(db_k.get("rango_afin_tenso"), int)
+                   and isinstance(db_k.get("dimension_verificada"), int))
+        casos.append(("dualidad_k4", ok_db_k,
+                      f"eps={db_k.get('epsilon_least_core', {}).get('texto')} "
+                      f"col={db_k.get('numero_colecciones')} "
+                      f"tensas={db_k.get('numero_tensas')} "
+                      f"dim={db_k.get('dimension_verificada')}", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 

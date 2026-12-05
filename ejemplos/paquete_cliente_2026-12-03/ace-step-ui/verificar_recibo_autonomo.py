@@ -615,6 +615,90 @@ def _nk_bloque_vertices(eps, vertices, clases, delta_union):
     }
 
 
+CRITERIO_BONDAREVA = (
+    "dualidad Bondareva-Shapley exacta: todo optimo del least core admite pesos "
+    "lam_S >= 0 sobre coaliciones propias con sum_S lam_S = 1 y cobertura comun "
+    "mu = sum_{S contiene i} lam_S; la identidad primal-dual es "
+    "mu*c(N) - sum_S lam_S*c(S) = eps*; el conjunto tenso es "
+    "E*(c) = {S propia : v(S) = c(S)+eps* para todo vertice v del least core}; "
+    "codim C_eps dentro de x(N)=c(N) = rango{1_S : S en E*} modulo 1_N, luego "
+    "dim C_eps = k - rango{1_N, 1_S : S en E*}; subgradiente de eps* respecto "
+    "de c: d/dc(N) = mu y d/dc(S) = -lam_S")
+
+
+def _nk_collecciones_optimas(g, clases, eps):
+    """Colecciones balanceadas minimales que alcanzan `eps*`, con `Σλ = 1`."""
+    total = frozenset({clases})
+    salida = []
+    for b in _nk_minimas(clases):
+        if frozenset(s for s, _ in b) == total:
+            continue
+        mu = sum((w for s, w in b if clases[0] in s), Fraction(0))
+        obj = mu * g(clases) - sum((w * g(s) for s, w in b), Fraction(0))
+        if obj == eps:
+            salida.append((mu, tuple(sorted(b))))
+    return salida
+
+
+def _nk_dualidad(g, clases):
+    """Certificado dual exacto y casco afin tenso `E*(c)`."""
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("dualidad requiere entre dos y cinco clases")
+    eps, vertices = _nk_vertices(g, clases)
+    indices = _nk_indices(clases)
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    optimas = _nk_collecciones_optimas(g, clases, eps)
+    if not optimas:
+        raise ValueError("dualidad sin colecciones optimas")
+    tensas = [s for s in propias
+              if all(_nk_exceso(v, indices, g, s) == eps for v in vertices)]
+    soporte_dual = set()
+    pesos = []
+    for mu, coleccion in optimas:
+        obj = mu * g(clases) - sum((w * g(s) for s, w in coleccion),
+                                   Fraction(0))
+        pesos.append({
+            "cobertura": _nk_rat(mu),
+            "pesos": [{"coalicion": list(s), "peso": _nk_rat(w)}
+                      for s, w in coleccion],
+            "objetivo": _nk_rat(obj),
+            "cierra": obj == eps,
+            "subgradiente": {
+                "c_N": _nk_rat(mu),
+                "c_S": {("+".join(s)): _nk_rat(-w) for s, w in coleccion},
+            },
+        })
+        soporte_dual.update(s for s, _ in coleccion)
+    fila_n = [1] * k
+    rango = _nk_rango(
+        [fila_n] + [_nk_fila(s, indices, k) for s in tensas])
+    dim = k - rango
+    dim_vertices = _nk_rango_afin(vertices)
+    return {
+        "metodo": "bondareva-shapley-dual-v1",
+        "criterio": CRITERIO_BONDAREVA,
+        "clases": list(clases),
+        "epsilon_least_core": _nk_rat(eps),
+        "margen_nucleo": _nk_rat(-eps),
+        "nucleo_no_vacio": -eps >= 0,
+        "delta_g_union": g(clases),
+        "colecciones_optimas": pesos,
+        "numero_colecciones": len(pesos),
+        "identidad_cierra": all(p["cierra"] for p in pesos),
+        "coaliciones_tensas": [list(s) for s in tensas],
+        "numero_tensas": len(tensas),
+        "soporte_dual": sorted([list(s) for s in soporte_dual],
+                               key=lambda x: (len(x), x)),
+        "tenso_igual_soporte": sorted(tensas) == sorted(soporte_dual),
+        "rango_afin_tenso": rango,
+        "dimension_verificada": dim,
+        "dimension_vertices": dim_vertices,
+        "dimension_cierra": dim == dim_vertices,
+    }
+
+
 def _nk_bloque_intervalos(vertices, clases, x_nu):
     filas = []
     for i, c in enumerate(clases):
@@ -1525,7 +1609,7 @@ def nucleolo_k(ak, g, clases, phi, e):
     nombres = ("nucleolo", "epsilon_least_core", "kohlberg",
                "divergencia_shapley_nucleolo", "nucleo_vertices",
                "intervalos_nucleo", "valor_tau", "metricas_nucleo",
-               "dividendos_harsanyi")
+               "dividendos_harsanyi", "dualidad_bondareva")
     if n > 5:
         chk(e, all(ak.get(k) is None
                    for k in nombres + ("proyeccion_nucleo",)),
@@ -1560,6 +1644,8 @@ def nucleolo_k(ak, g, clases, phi, e):
     if ak.get("dividendos_harsanyi") != _nk_bloque_dividendos(
             g, clases, phi):
         e.append("dividendos_harsanyi: no coincide")
+    if ak.get("dualidad_bondareva") != _nk_dualidad(g, clases):
+        e.append("dualidad_bondareva: no coincide")
     if n <= 4:
         beta_ef = {f["clase"]: Fraction(f["valor"]["num"],
                                        f["valor"]["den"])
@@ -1595,7 +1681,7 @@ def acop_k(c, e):
     extra = {"nucleolo", "epsilon_least_core", "kohlberg",
              "divergencia_shapley_nucleolo", "nucleo_vertices",
              "intervalos_nucleo", "valor_tau", "metricas_nucleo",
-             "dividendos_harsanyi"}
+             "dividendos_harsanyi", "dualidad_bondareva"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),

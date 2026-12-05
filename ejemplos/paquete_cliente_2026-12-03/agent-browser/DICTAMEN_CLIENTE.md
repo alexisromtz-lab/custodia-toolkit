@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `2a04ad520a2b4386` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `0ce15dd9e72291ba` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `aa2aa83996770507` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `02f95fe3e3a2e3b6` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `3c3ac388fb08de71` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `e88498231284c082` |
 
 - materia medida: 14
 - identidad entre aristas: cierra
@@ -277,6 +277,24 @@ mide cuánto queda fuera del tramo recto hacia el nucleolo.
 Un `μ_N` negativo solo corrige la eficiencia; los `μ_S` propios
 quedan no negativos. Si `π_C(y) = ν`, el reparto ya estaba en el
 least core y la holgura pitagórica se anula.
+
+
+### Dualidad Bondareva–Shapley y casco afín tenso
+
+El least core primal tiene por dual las colecciones balanceadas
+`λ_S ≥ 0` sobre coaliciones propias, con `Σ_S λ_S = 1` y cobertura
+común `μ = Σ_{S∋i} λ_S`. La identidad exacta es
+`μ·c(N) − Σ_S λ_S·c(S) = ε*`; el conjunto tenso
+`E*(c) = {S : v(S) = c(S)+ε* en todo vértice}` coincide con la
+unión de soportes duales óptimos. Su rango fija la dimensión:
+`dim C_ε* = k − rango{1_N, 1_S : S ∈ E*}`. El margen del núcleo
+es `−ε*`.
+
+- método: `bondareva-shapley-dual-v1` · ε*: 0/1 · margen del núcleo: 0/1 (no vacío)
+- colecciones óptimas: 21 · identidad: cierra · μ: 1/2, 1/3, 2/3, 2/5, 3/4, 3/5
+- coaliciones tensas: 12 · rango 4 · dimensión 0 (vértices 0) · coincide
+- `E*(c)` igual al soporte dual: sí
+- coaliciones tensas: `cli_ejemplos` · `documentacion` · `pruebas` · `cli_ejemplos+documentacion` · `cli_ejemplos+nucleo` · `cli_ejemplos+pruebas` · `documentacion+nucleo` · `documentacion+pruebas` · `cli_ejemplos+documentacion+nucleo` · `cli_ejemplos+documentacion+pruebas` · `cli_ejemplos+nucleo+pruebas` · `documentacion+nucleo+pruebas`
 
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;

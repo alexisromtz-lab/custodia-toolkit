@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 1 | 5 | 0 | `fcf73904d301902a` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `c153bf49cc4ca38f` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `85faf33c0adcc39f` |
+| `D` | deriva declarativa | sí | 1 | 5 | 0 | `90093b9c42aff24d` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `fdb9b739bccf7016` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `22483ec47c007ce9` |
 
 - materia medida: 17
 - identidad entre aristas: cierra
@@ -296,6 +296,24 @@ mide cuánto queda fuera del tramo recto hacia el nucleolo.
 Un `μ_N` negativo solo corrige la eficiencia; los `μ_S` propios
 quedan no negativos. Si `π_C(y) = ν`, el reparto ya estaba en el
 least core y la holgura pitagórica se anula.
+
+
+### Dualidad Bondareva–Shapley y casco afín tenso
+
+El least core primal tiene por dual las colecciones balanceadas
+`λ_S ≥ 0` sobre coaliciones propias, con `Σ_S λ_S = 1` y cobertura
+común `μ = Σ_{S∋i} λ_S`. La identidad exacta es
+`μ·c(N) − Σ_S λ_S·c(S) = ε*`; el conjunto tenso
+`E*(c) = {S : v(S) = c(S)+ε* en todo vértice}` coincide con la
+unión de soportes duales óptimos. Su rango fija la dimensión:
+`dim C_ε* = k − rango{1_N, 1_S : S ∈ E*}`. El margen del núcleo
+es `−ε*`.
+
+- método: `bondareva-shapley-dual-v1` · ε*: 0/1 · margen del núcleo: 0/1 (no vacío)
+- colecciones óptimas: 5 · identidad: cierra · μ: 1/2, 1/3, 2/3
+- coaliciones tensas: 6 · rango 3 · dimensión 1 (vértices 1) · coincide
+- `E*(c)` igual al soporte dual: sí
+- coaliciones tensas: `cli_ejemplos` · `pruebas` · `cli_ejemplos+pruebas` · `documentacion+nucleo` · `cli_ejemplos+documentacion+nucleo` · `documentacion+nucleo+pruebas`
 
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;

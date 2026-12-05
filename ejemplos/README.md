@@ -1546,6 +1546,101 @@ verificadores de paquete dan `RC 0/0/1` con `113 727`, `114 317` y `115 190`
 mutaciones. `verify_all --handoff-check` sigue `RC 1` (`2/10`) por el mismo
 bloqueo externo.
 
+### Acto 30 · dualidad Bondareva–Shapley exacta y `K8` externo
+
+**H30_1 · certificado dual y casco afín tenso.** El least core se calcula con
+`ε* = min{ε : x(N)=c(N), x(S) ≥ c(S)+ε ∀S⊊N}`. Su dual son las colecciones
+balanceadas de coaliciones propias, `λ_S ≥ 0` con `Σ_S λ_S = 1`; con
+`μ = Σ_{S∋i} λ_S` (la cobertura es la misma para toda clase `i`), la identidad
+primal–dual exacta es
+
+```
+μ·c(N) − Σ_S λ_S·c(S) = ε*.
+```
+
+El conjunto tenso es `E*(c) = {S ⊊ N : v(S) = c(S)+ε* para todo vértice v del
+least core}`; coincide con la unión de los soportes de todas las colecciones
+minimales óptimas. Su rango fija la dimensión afín,
+`dim C_ε* = k − rango{1_N, 1_S : S ∈ E*}`, contrastada contra el rango de los
+vértices. El margen del núcleo se publica como `−ε*` (no negativo si el núcleo
+no es vacío) y el subgradiente como `∂ε*/∂c(N) = μ`, `∂ε*/∂c(S) = −λ_S`.
+
+El kernel añade `CRITERIO_BONDAREVA`, `_colecciones_optimas` y
+`dualidad_bondareva`, y lo inserta en `acoplamiento_k` para `2 ≤ n ≤ 5`. Cuatro
+canarios nuevos llevan el self-test a `50/50`: `dualidad_k2` (`ε* = 1/2`,
+`μ = 1/2`, `2` tensas, `dim = 0`, margen `−1/2`), `dualidad_k4` (`ε* = 0`,
+`5` colecciones, `6` tensas, `dim = 1`), `dualidad_agent_browser`
+(`21` colecciones, `12` tensas, rango `4`, `dim = 0`) y `dualidad_barrido`
+(`120` juegos, `0` fallos, `dim ∈ {0: 40, 1: 30, 2: 50}`, `col_max = 3`,
+`tensas_max = 6`; coberturas observadas `1/2, 1/3, 2/3, 2/5, 3/4, 3/5`).
+
+En los tres paquetes el núcleo resulta no vacío y la identidad, el casco tenso
+y la dimensión cierran por las dos vías:
+
+| paquete | `ε*` | margen | colecciones | tensas | rango | `dim` | `dim` vértices |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `agent-browser` | `0` | `0` | 21 | 12 | 4 | 0 | 0 |
+| `formalizacion-monotile` | `0` | `0` | 1 | 2 | 2 | 2 | 2 |
+| `ace-step-ui` | `0` | `0` | 5 | 6 | 3 | 1 | 1 |
+
+**H30_2 · plantilla, paquetes y canarios.** La plantilla incorpora
+`_nk_collecciones_optimas` y `_nk_dualidad`, rehace el bloque desde las
+partidas y exige igualdad exacta con `dualidad_bondareva` cuando `n ≤ 5`; para
+`n > 5` exige que el bloque esté ausente. El empaquetador añade la sección
+«Dualidad Bondareva–Shapley y casco afín tenso» al dictamen legible y tres
+canarios (`cliente_k_dual_peso`, `cliente_k_dual_dimension`,
+`cliente_k_dual_margen`), que devuelven `RC 3` ante un peso, una dimensión o un
+margen incoherentes; su self-test pasa a `102/102`.
+
+Los paquetes se regeneraron desde clones `--shared` en los commits fijados:
+
+| paquete | digesto | veredicto | RC |
+|---|---|---|---|
+| `agent-browser` | `df0580979e99c4a4` | `APTO` | 0 |
+| `formalizacion-monotile` | `4fa33ee1dc2a9c12` | `APTO_CON_FRONTERA` | 0 |
+| `ace-step-ui` | `23dfff1b8c325384` | `NO_APTO` | 1 |
+
+`shasum -a 256 -c` cierra en los tres, no aparece ninguna ruta `/Users/marlene`
+y dos emisiones desde la misma raíz de medición son idénticas byte a byte. Los
+digestos de arista incorporan la raíz medida —propiedad del recibo de arista
+desde el Acto 18—, así que dos clones distintos del mismo commit coinciden en
+etiqueta, commit, árbol, `h16`, veredicto y cierre del paquete, pero no en esos
+digestos opacos.
+
+**H30_3 · `K8` externo: ELQ `857565b` y ACFP `9c6bda0`.** Los pines se mueven
+a `exact-lattice-quantiles 857565b` y `auditoria-circuitos-fp 9c6bda0`
+(`v0.6.0`). Las `35` leyes nuevas llevan el corpus externo de `596` a `631/631`
+(`0` divergentes, `0` no medidas, `0` no aplica).
+
+- **H_ELQ_15** (`8`): la brecha telescopa por paso (`R_0 − V^π = Σ_t δ_t`),
+  con `R_0 = 33/41`, `V^π = 30/41`, `V* = 27/38` y `δ = (3/41, 0, 0, 0)`; las
+  órbitas cubren `6`, `24` y `120` órdenes, las medias son `80/99`, `175/246`
+  y `871/1650`, y el cociente deja `70`, `204` y `525` clases con valores
+  `35/59`, `102/179` y `175/304`, con `0` discrepancias.
+- **H_ELQ_16** (`9`): la cadena `V*_[0,B] ≥ V*_[a,b] ≥ V^π_[a,b]` parte la
+  brecha en `Δ_ventana = 7/17` más `0` de arrepentimiento; la tabla acotada
+  tiene `496` estados, el cociente canónico pasa `496 → 126` y la
+  bisimulación a `100`, conservando `62/165/380` frente a `70/204/525`; las
+  políticas óptimas alcanzan `7/17`, `7/17` y `11/32` con brechas `4/51`,
+  `4/51` y `3/64`.
+- **ACFP README v0.6.0** (`9`): H_ZK_10–12, potencia pura por variable,
+  `dimension = |base_estandar|`, cabecera `.wtns` v2 y colisión modular
+  `(p−8, 0)` con `out = 1` en `LessThan(3)`.
+- **ACFP recibo v6** (`9`): cuatro circuitos binarios iden3 (`.r1cs` v1,
+  `.wtns` v2) sobre BN254, con los `8` SHA-256 de `.r1cs`/`.wtns` recalculados;
+  el cociente da `dim = 1` en `0..7` y `0` en `8` y `p−1` para `num2bits3`
+  blindado, `1,1,0` para `less_than3`, y el `.wtns` exhibe dos testigos
+  distintos con el mismo público.
+
+El canario externo añade tres mutaciones (arriba a `34/34`): una por cada
+texto nuevo de ELQ (`readme15`, `readme16`) y una para el README de ACFP.
+
+**H30_4 · cierre.** `recibo_unificado` `50/50`, `empaquetar_b2b` `102/102`,
+`auditar_conservacion` `68/68` y `--externos --canario-externos` `631/631` y
+`34/34`, `verify_all` `24/24` y `custodia-audit` `8/8`. Los tres verificadores
+de paquete dan `RC 0/0/1`. `verify_all --handoff-check` sigue `RC 1` (`2/10`)
+por el mismo bloqueo externo, que no se repina.
+
 ## Lo que este índice no dice
 
 - No re-mide los sujetos: los conteos son los de cada dictamen, con su fecha y
@@ -1653,3 +1748,13 @@ bloqueo externo.
   `π = ν` en `agent-browser` es una coincidencia medida (`141/240` en el
   barrido), no una ley general; la holgura pitagórica positiva en `43` casos
   recuerda que la geodésica no siempre pasa por el nucleolo.
+- El Acto 30 certifica el dual del least core de la tabla `c(S) = ΔG(S)`, no la
+  justicia del reparto: `margen_nucleo = −ε* ≥ 0` dice que esa tabla tiene
+  núcleo no vacío, no que el sistema real lo tenga. La identidad se comprueba
+  sobre las colecciones minimales óptimas del dual —no sobre todo el dual
+  continuo— y el casco tenso se contrasta con los vértices exactos para
+  `2 ≤ n ≤ 5`; fuera de ese rango el bloque se rechaza, no se aproxima. Las
+  leyes nuevas de ELQ y ACFP leen lo que los textos y el recibo v6 declaran:
+  verifican que no se contradicen y que los SHA-256 de `.r1cs`/`.wtns`
+  recomputan, no que los circuitos se ejecuten ni que la colisión modular
+  comprometa un despliegue.
