@@ -1902,6 +1902,22 @@ CRITERIO_MARGEN_CHEBYSHEV = (
     "con A d = e_{S*} y suma_i d_i = 0: el excedente se redistribuye sin "
     "mover la eficiencia. Todo es int y Fraction; cero float, cero red."
 )
+CRITERIO_POLITOPO_EXTREMO = (
+    "representacion V-politopica exacta del nucleo restaurado. Sobre "
+    "c~ = c + dc+ se enumeran todos los vertices extremos V(c~) = "
+    "Ext(C_0(c~)) resolviendo en Fraction los subsistemas de rango k formados "
+    "por la eficiencia x(N)=c~(N) y k-1 desigualdades activas x(S)=c~(S), "
+    "filtrando factibilidad y deduplicando. Se publica el baricentro "
+    "x_Bar = (1/m) sum_j v^(j), el diametro cuadratico exacto "
+    "D_2^2(C_0) = max_{u,v en V} ||u-v||_2^2, la distancia cuadratica "
+    "||x_Bar - phi(c~)||_2^2 al valor de Shapley y la bandera de permutaedro "
+    "de Shapley (m = k! y x_Bar = phi(c~)). Se certifica la equivalencia "
+    "D_2^2 > 0 si y solo si m >= 2 si y solo si dim C_0 >= 1 si y solo si "
+    "rho*_int > 0, la cota de Caratheodory-Minkowski m >= dim C_0 + 1, la "
+    "factibilidad de cada vertice y que su conjunto de restricciones activas "
+    "tiene rango k (extremo verdadero). Todo es int y Fraction: cero float, "
+    "cero red, cero reloj."
+)
 CRITERIO_INTERIOR_RELATIVO = (
     "interior relativo del nucleo restaurado. Sobre c~ = c + dc+ se enumeran "
     "los vertices exactos del nucleo C_0(c~) y se aislan las coaliciones "
@@ -3014,6 +3030,153 @@ def interior_relativo_nucleo(deltas: dict[tuple[str, ...], int],
         "brecha_intrinseca_chebyshev": _racional(brecha),
         "primal_factible": primal_factible,
         "certificado_dual": dual,
+        "verificado": verificado,
+    }
+
+
+def politopo_extremo_nucleo(deltas: dict[tuple[str, ...], int],
+                            clases: tuple[str, ...] = CLASES_K,
+                            reparacion: dict | None = None,
+                            canonica: dict | None = None,
+                            margen: dict | None = None,
+                            interior: dict | None = None) -> dict:
+    """Vertices extremos exactos del nucleo, baricentro y diametro cuadratico.
+
+    Sobre `c̃ = c + δc†` enumera los puntos extremos `V(c̃) = Ext(C₀(c̃))`
+    resolviendo en `Fraction` los subsistemas de rango `k` formados por la
+    eficiencia y `k−1` desigualdades activas, filtra factibilidad y deduplica.
+    Publica el baricentro `x^Bar = (1/m) Σ_j v^(j)`, el diámetro cuadrático
+    `D₂² = max_{u,v ∈ V} ‖u−v‖₂²`, la distancia `‖x^Bar − φ(c̃)‖₂²` al valor de
+    Shapley y la bandera de permutaedro `m = k!` con `x^Bar = φ(c̃)`. Certifica
+    la equivalencia `D₂² > 0 ⇔ m ≥ 2 ⇔ dim C₀ ≥ 1 ⇔ ρ*_int > 0`, la cota de
+    Carathéodory–Minkowski `m ≥ dim C₀ + 1`, la factibilidad de cada vértice y
+    que su conjunto de restricciones activas tiene rango `k`. Todo es `int` y
+    `Fraction`: cero `float`, cero red, cero reloj.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("politopo extremo requiere entre dos y cinco clases")
+    if reparacion is None:
+        reparacion = reparacion_minima_nucleo(deltas, clases)
+    if canonica is None:
+        canonica = reparacion_canonica_l2(deltas, clases,
+                                          reparacion=reparacion)
+    if margen is None:
+        margen = margen_chebyshev_nucleo(deltas, clases,
+                                        reparacion=reparacion,
+                                        canonica=canonica)
+    if interior is None:
+        interior = interior_relativo_nucleo(deltas, clases,
+                                            reparacion=reparacion,
+                                            canonica=canonica, margen=margen)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    delta = {tuple(v["coalicion"]): _de_racional(v["valor"])
+             for v in canonica["delta_canonico"]}
+    if set(delta) != set(propias):
+        raise ValueError("politopo extremo: delta canonico incompleto")
+    g = _g(deltas)
+    c_rep = {s: Fraction(g(s)) + delta[s] for s in propias}
+    c_rep[clases] = Fraction(g(clases))
+    indices = _indices_clases(clases)
+    eps = epsilon_least_core(c_rep, clases)
+    if eps > 0:
+        raise ValueError("politopo extremo: el nucleo no esta restaurado")
+    verts = _vertices_nivel(c_rep, clases, Fraction(0))
+    if not verts:
+        raise ValueError("politopo extremo: nucleo sin vertices")
+    # Orden canonico por coordenadas para que el recibo sea reproducible.
+    verts = sorted(verts, key=lambda v: tuple(v))
+    m = len(verts)
+    dim = _rango_afin(verts)
+    dim_cierra = (margen.get("dim_core") == dim
+                  and interior.get("dim_core") == dim)
+    rho_int = _de_racional(interior["radio_chebyshev_intrinseco"])
+
+    # Baricentro extremo y certificados de factibilidad / extremalidad.
+    baricentro = [sum((v[i] for v in verts), Fraction(0)) / m
+                  for i in range(k)]
+    factibles = True
+    extremos = True
+    for v in verts:
+        if sum(v, Fraction(0)) != c_rep[clases]:
+            factibles = False
+        if any(sum((v[i] for i in indices[s]), Fraction(0)) > c_rep[s]
+               for s in propias):
+            factibles = False
+        activas = [s for s in propias
+                   if sum((v[i] for i in indices[s]), Fraction(0)) == c_rep[s]]
+        filas = [[1] * k] + [[1 if c in s else 0 for c in clases]
+                             for s in activas]
+        if _rango_entero(filas) != k:
+            extremos = False
+    baricentro_factible = (
+        sum(baricentro, Fraction(0)) == c_rep[clases]
+        and all(sum((baricentro[i] for i in indices[s]), Fraction(0))
+                <= c_rep[s] for s in propias))
+
+    # Diametro cuadratico exacto y par que lo alcanza.
+    diametro = Fraction(-1)
+    par_i = par_j = 0
+    for i in range(m):
+        for j in range(i, m):
+            valor = _d2(verts[i], verts[j])
+            if valor > diametro:
+                diametro, par_i, par_j = valor, i, j
+    phi = _shapley_diferencias(c_rep, clases)
+    y = [phi[c] for c in clases]
+    distancia_shapley = _d2(baricentro, y)
+    permutaedro_completo = m == factorial(k)
+    permutaedro = permutaedro_completo and baricentro == y
+    cotas = m >= dim + 1
+    equivalencia = ((diametro > 0) == (m >= 2)
+                    == (dim >= 1) == (rho_int > 0))
+    # Un poliedro de dimension 0 tiene un unico punto: m = 1 y D2 = 0.
+    coherencia_vertice = (dim == 0) == (m == 1)
+    vertices_distintos = len({tuple(v) for v in verts}) == m
+    verificado = (
+        m >= 1 and dim_cierra and equivalencia and cotas
+        and factibles and extremos and baricentro_factible
+        and coherencia_vertice and vertices_distintos
+        and diametro >= 0 and distancia_shapley >= 0
+        and permutaedro == (permutaedro_completo and baricentro == y)
+        and (not permutaedro or distancia_shapley == 0)
+    )
+    return {
+        "metodo": "politopo-extremo-nucleo-v1",
+        "criterio": CRITERIO_POLITOPO_EXTREMO,
+        "clases": list(clases),
+        "dim_core": dim,
+        "dimension_cierra": dim_cierra,
+        "num_vertices_extremos": m,
+        "vertices_extremos": [
+            [{"clase": c, **_racional(v[i])} for i, c in enumerate(clases)]
+            for v in verts],
+        "baricentro_extremo": [{"clase": c, **_racional(baricentro[i])}
+                               for i, c in enumerate(clases)],
+        "diametro_cuadratico_nucleo": _racional(diametro),
+        "par_diametral": {
+            "i": par_i,
+            "j": par_j,
+            "distancia_cuadrada": _racional(diametro),
+        },
+        "distancia_l2_baricentro_shapley": _forma_radical(distancia_shapley),
+        "distancia_l2_baricentro_shapley_cuadrada": _racional(
+            distancia_shapley),
+        "shapley_restaurado": [{"clase": c, **_racional(phi[c])}
+                               for c in clases],
+        "permutaedro_completo": permutaedro_completo,
+        "es_permutaedro_shapley": permutaedro,
+        "cotas_caratheodory": {
+            "m_minimo": dim + 1,
+            "se_cumple": cotas,
+        },
+        "equivalencia_diametro": equivalencia,
+        "vertices_factibles": factibles,
+        "baricentro_factible": baricentro_factible,
+        "vertices_extremos_verificados": extremos,
+        "vertices_distintos": vertices_distintos,
+        "radio_chebyshev_intrinseco": _racional(rho_int),
         "verificado": verificado,
     }
 
@@ -4283,6 +4446,13 @@ def acoplamiento_k(raiz: Path, union: dict,
             deltas, clases, reparacion=bloque["reparacion_nucleo"],
             canonica=bloque["reparacion_canonica_l2"],
             margen=bloque["margen_chebyshev"])
+        # H38_1 · representacion V-politopica exacta: vertices extremos,
+        # baricentro, diametro cuadratico y permutaedro de Shapley.
+        bloque["politopo_extremo_nucleo"] = politopo_extremo_nucleo(
+            deltas, clases, reparacion=bloque["reparacion_nucleo"],
+            canonica=bloque["reparacion_canonica_l2"],
+            margen=bloque["margen_chebyshev"],
+            interior=bloque["interior_relativo_nucleo"])
         # H26_1 · la geometría afín y Weber viajan con el recibo.
         bloque["metricas_nucleo"] = _bloque_metricas(
             eps25, verts25, clases, x_nu, delta_union, deltas)
@@ -5276,6 +5446,17 @@ def _self_test() -> int:
         vertice37 = 0
         coincidencia37 = 0
         brecha_int_pos37 = 0
+        # H38_1 · politopo extremo: vertices, baricentro, diametro cuadratico,
+        # distancia al Shapley, permutaedro y cota de Caratheodory.
+        fallos38 = []
+        contraste38 = 0
+        d2_pos38 = 0
+        m_uno38 = 0
+        m_max38 = 0
+        perm38 = 0
+        centro_shapley38 = 0
+        dims_ext38 = {}
+        m_por_dim38 = {}
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -5826,6 +6007,62 @@ def _self_test() -> int:
                 nr = i37["numero_coaliciones_rigidas"]
                 rig_dist37[nr] = rig_dist37.get(nr, 0) + 1
                 contraste37 += 1
+                # H38_1 · V-politopo exacto del mismo nucleo reparado:
+                # vertices extremos, diametro D2^2, baricentro y Shapley.
+                p38 = politopo_extremo_nucleo(
+                    juego, clases24, reparacion=r33, canonica=l34,
+                    margen=m36, interior=i37)
+                if not p38["verificado"]:
+                    fallos38.append((familia, "certificado"))
+                _d2_38 = _de_racional(p38["diametro_cuadratico_nucleo"])
+                _m38 = p38["num_vertices_extremos"]
+                if _d2_38 > 0:
+                    d2_pos38 += 1
+                if _m38 == 1:
+                    m_uno38 += 1
+                m_max38 = max(m_max38, _m38)
+                if not ((_d2_38 > 0) == (_m38 >= 2)
+                        == (p38["dim_core"] >= 1)
+                        == (rho_int37 > 0)):
+                    fallos38.append((familia, "equivalencia"))
+                if not p38["equivalencia_diametro"]:
+                    fallos38.append((familia, "bandera_equivalencia"))
+                if not p38["cotas_caratheodory"]["se_cumple"]:
+                    fallos38.append((familia, "caratheodory"))
+                if _m38 < p38["dim_core"] + 1:
+                    fallos38.append((familia, "cota"))
+                if not p38["vertices_factibles"]:
+                    fallos38.append((familia, "factible"))
+                if not p38["vertices_extremos_verificados"]:
+                    fallos38.append((familia, "extremo"))
+                if not p38["vertices_distintos"]:
+                    fallos38.append((familia, "duplicado"))
+                if p38["es_permutaedro_shapley"]:
+                    perm38 += 1
+                if _de_racional(
+                        p38["distancia_l2_baricentro_shapley_cuadrada"]) == 0:
+                    centro_shapley38 += 1
+                if (_de_racional(
+                        p38["distancia_l2_baricentro_shapley_cuadrada"]) == 0
+                        and _m38 != factorial(len(clases24))):
+                    # El baricentro puede coincidir con Shapley sin ser
+                    # permutaedro completo; se mide, no se exige.
+                    pass
+                dims_ext38[p38["dim_core"]] = (
+                    dims_ext38.get(p38["dim_core"], 0) + 1)
+                m_por_dim38.setdefault(p38["dim_core"], set()).add(_m38)
+                if not p38["dimension_cierra"]:
+                    fallos38.append((familia, "dimension"))
+                contraste38 += 1
+        m_por_dim_legible = {d: sorted(v)
+                             for d, v in sorted(m_por_dim38.items())}
+        casos.append(("politopo_extremo_barrido", not fallos38,
+                      f"juegos={contraste38} fallos={len(fallos38)} "
+                      f"d2>0={d2_pos38} m1={m_uno38} m_max={m_max38} "
+                      f"dims={dims_ext38} perm={perm38} "
+                      f"centro_shapley={centro_shapley38} "
+                      f"m_por_dim={m_por_dim_legible}",
+                      None))
         casos.append(("interior_relativo_barrido", not fallos37,
                       f"juegos={contraste37} fallos={len(fallos37)} "
                       f"rho_int>0={rho_int_pos37} dims={dims37} "
@@ -6575,6 +6812,84 @@ def _self_test() -> int:
             == ["0/1", "0/1", "0/1"])
         casos.append(("interior_relativo_pleno", ok_ir37sim,
                       f"dim=2 rho_int=5 rig=vacio dual=1/3", None))
+
+        # H38_1 · permutaedro de Shapley k=3: con a=(0,1,2) el core es el
+        # hexagono regular de 6 vertices, x_Bar = phi = (1,1,1), el diametro
+        # cuadratico vale 8 y el radio intrinseco 1.
+        _j38p3 = {}
+        for _n38 in range(1, 4):
+            _valor38 = sum(sorted((Fraction(0), Fraction(1),
+                                   Fraction(2)), reverse=True)[:_n38],
+                           Fraction(0))
+            for _s38 in _comb_s(("a", "b", "c"), _n38):
+                _j38p3[_s38] = _valor38
+        p38p3 = politopo_extremo_nucleo(_j38p3, ("a", "b", "c"))
+        ok_p38p3 = (
+            p38p3["verificado"] and p38p3["num_vertices_extremos"] == 6
+            and p38p3["dim_core"] == 2
+            and p38p3["diametro_cuadratico_nucleo"]["texto"] == "8/1"
+            and [v["texto"] for v in p38p3["baricentro_extremo"]]
+            == ["1/1", "1/1", "1/1"]
+            and [v["texto"] for v in p38p3["shapley_restaurado"]]
+            == ["1/1", "1/1", "1/1"]
+            and p38p3["distancia_l2_baricentro_shapley_cuadrada"]["texto"]
+            == "0/1"
+            and p38p3["permutaedro_completo"]
+            and p38p3["es_permutaedro_shapley"]
+            and p38p3["radio_chebyshev_intrinseco"]["texto"] == "1/1"
+            and p38p3["par_diametral"]["i"] == 0
+            and p38p3["par_diametral"]["j"] == 5
+            and p38p3["equivalencia_diametro"]
+            and p38p3["cotas_caratheodory"] == {"m_minimo": 3,
+                                                "se_cumple": True})
+        casos.append(("politopo_permutaedro_k3", ok_p38p3,
+                      f"m=6=3! dim=2 D2=8 bar=phi=(1,1,1)", None))
+
+        # H38_1 · permutaedro de Shapley k=4: 24 = 4! vertices, diametro
+        # cuadratico 20, baricentro y Shapley en (3/2,...,3/2).
+        _j38p4 = {}
+        for _n38 in range(1, 5):
+            _valor38 = sum(sorted((Fraction(0), Fraction(1), Fraction(2),
+                                   Fraction(3)), reverse=True)[:_n38],
+                           Fraction(0))
+            for _s38 in _comb_s(("a", "b", "c", "d"), _n38):
+                _j38p4[_s38] = _valor38
+        p38p4 = politopo_extremo_nucleo(_j38p4, ("a", "b", "c", "d"))
+        ok_p38p4 = (
+            p38p4["verificado"] and p38p4["num_vertices_extremos"] == 24
+            and p38p4["dim_core"] == 3
+            and p38p4["diametro_cuadratico_nucleo"]["texto"] == "20/1"
+            and [v["texto"] for v in p38p4["baricentro_extremo"]]
+            == ["3/2", "3/2", "3/2", "3/2"]
+            and [v["texto"] for v in p38p4["shapley_restaurado"]]
+            == ["3/2", "3/2", "3/2", "3/2"]
+            and p38p4["es_permutaedro_shapley"]
+            and p38p4["radio_chebyshev_intrinseco"]["texto"] == "3/2"
+            and p38p4["cotas_caratheodory"]["m_minimo"] == 4
+            and p38p4["vertices_extremos_verificados"])
+        casos.append(("politopo_permutaedro_k4", ok_p38p4,
+                      f"m=24=4! dim=3 D2=20 bar=phi=3/2", None))
+
+        # H38_1 · core rigido (dim 0): un unico vertice x = x_Bar, D2 = 0,
+        # m = 1 = dim+1 y el Shapley queda a distancia cuadratica 1/6.
+        p38d0 = politopo_extremo_nucleo(_j35d0, ("a", "b", "c"))
+        ok_p38d0 = (
+            p38d0["verificado"] and p38d0["num_vertices_extremos"] == 1
+            and p38d0["dim_core"] == 0
+            and p38d0["diametro_cuadratico_nucleo"]["texto"] == "0/1"
+            and [v["texto"] for v in p38d0["baricentro_extremo"]]
+            == ["8/3", "-4/3", "11/3"]
+            and [v["texto"] for v in p38d0["shapley_restaurado"]]
+            == ["3/1", "-3/2", "7/2"]
+            and p38d0["distancia_l2_baricentro_shapley_cuadrada"]["texto"]
+            == "1/6"
+            and not p38d0["es_permutaedro_shapley"]
+            and p38d0["cotas_caratheodory"] == {"m_minimo": 1,
+                                                "se_cumple": True}
+            and p38d0["equivalencia_diametro"]
+            and p38d0["vertices_distintos"])
+        casos.append(("politopo_dim0", ok_p38d0,
+                      f"m=1 dim=0 D2=0 x=8/3,-4/3,11/3 dphi=1/6", None))
 
         # H32_1 · canario real de `agent-browser`: dos camaras, muro en 3/5
         # con salto D+ - D- = 5/6 y margen -5/6. eps* ya es 0 en t=0, de

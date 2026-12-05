@@ -1182,6 +1182,54 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             "",
         ]
 
+    pe = ak.get("politopo_extremo_nucleo") or {}
+    if pe:
+        def _txt7(x):
+            return x.get("texto") if isinstance(x, dict) else "—"
+
+        bar7 = " · ".join("`%s` %s" % (v.get("clase"), _txt7(v))
+                          for v in pe.get("baricentro_extremo") or [])
+        phi7 = " · ".join("`%s` %s" % (v.get("clase"), _txt7(v))
+                          for v in pe.get("shapley_restaurado") or [])
+        par7 = pe.get("par_diametral") or {}
+        cotas7 = pe.get("cotas_caratheodory") or {}
+        lineas += [
+            "",
+            "### Politopo extremo del núcleo y diámetro cuadrático",
+            "",
+            "Sobre `c̃ = c + δc†` se enumera `V(c̃) = Ext(C₀(c̃))` resolviendo",
+            "en `Fraction` los subsistemas de rango `k` (eficiencia y `k−1`",
+            "desigualdades activas), filtrando factibilidad y deduplicando.",
+            "Se mide el baricentro `x^Bar = (1/m)Σv`, el diámetro cuadrático",
+            "`D₂² = max_{u,v∈V}‖u−v‖₂²` y la distancia `‖x^Bar−φ(c̃)‖₂²`.",
+            "",
+            f"- método: `{pe.get('metodo')}` · `m = "
+            f"{pe.get('num_vertices_extremos')}` vértices extremos · "
+            f"`dim C₀ = {pe.get('dim_core')}` · cota de Carathéodory–"
+            f"Minkowski `m ≥ dim+1 = {cotas7.get('m_minimo')}`: "
+            f"{'sí' if cotas7.get('se_cumple') else 'NO'}",
+            f"- baricentro `x^Bar`: {bar7} · `φ(c̃)`: {phi7}",
+            f"- diámetro `D₂² = {_txt7(pe.get('diametro_cuadratico_nucleo'))}` "
+            f"(par `v^{{{par7.get('i')}}}, v^{{{par7.get('j')}}}`) · "
+            f"`‖x^Bar−φ‖₂² = "
+            f"{_txt7(pe.get('distancia_l2_baricentro_shapley_cuadrada'))}` "
+            f"(`‖·‖₂ = {_txt7(pe.get('distancia_l2_baricentro_shapley'))}`)",
+            f"- `m = k!` (permutaedro completo): "
+            f"{'sí' if pe.get('permutaedro_completo') else 'no'} · "
+            f"`x^Bar = φ(c̃)`: "
+            f"{'sí' if pe.get('es_permutaedro_shapley') else 'no'} · "
+            f"`D₂²>0 ⇔ m≥2 ⇔ dim C₀≥1 ⇔ ρ*_int>0`: "
+            f"{'sí' if pe.get('equivalencia_diametro') else 'NO'}",
+            f"- vértices factibles: "
+            f"{'sí' if pe.get('vertices_factibles') else 'NO'} · extremos "
+            f"verificados (rango `k` activo): "
+            f"{'sí' if pe.get('vertices_extremos_verificados') else 'NO'} · "
+            f"baricentro factible: "
+            f"{'sí' if pe.get('baricentro_factible') else 'NO'} · "
+            f"distintos: {'sí' if pe.get('vertices_distintos') else 'NO'}",
+            "",
+        ]
+
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -2474,6 +2522,41 @@ def _self_test() -> int:
                       _resellar(doc_i37f, raiz / "cliente-k-interior-ausente")
                       == 3,
                       "paquete de Acto 36 sin interior relativo -> rc 3"))
+
+        # --- H38_2 · politopo extremo: el verificador autonomo acepta el
+        # V-politopo k=2 (2 vertices, D2^2=2, baricentro=Shapley=1/2) y
+        # refuta el diametro y la bandera de permutaedro manipuladas; un
+        # paquete de Acto 37 sin el bloque no cierra.
+        p38k2 = unificado.politopo_extremo_nucleo(
+            juego_rep, ("a", "b"), reparacion=bl_rep, canonica=bl_l2)
+        err_p38: list[str] = []
+        vk._nk_politopo_extremo(g_rep, ("a", "b"), p38k2, bl_l2, err_p38)
+        casos.append(("cliente_k_politopo_positivo", not err_p38,
+                      f"m={p38k2['num_vertices_extremos']} "
+                      f"D2={p38k2['diametro_cuadratico_nucleo']['texto']} "
+                      f"perm={p38k2['es_permutaedro_shapley']} "
+                      f"errores={len(err_p38)}"))
+        p38r = _copy.deepcopy(p38k2)
+        fila = p38r["diametro_cuadratico_nucleo"]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        err_p38r: list[str] = []
+        vk._nk_politopo_extremo(g_rep, ("a", "b"), p38r, bl_l2, err_p38r)
+        casos.append(("cliente_k_politopo_diametro", bool(err_p38r),
+                      f"diametro incoherente -> {len(err_p38r)} errores"))
+        p38f = _copy.deepcopy(p38k2)
+        p38f["es_permutaedro_shapley"] = not p38f["es_permutaedro_shapley"]
+        err_p38f: list[str] = []
+        vk._nk_politopo_extremo(g_rep, ("a", "b"), p38f, bl_l2, err_p38f)
+        casos.append(("cliente_k_politopo_permutaedro", bool(err_p38f),
+                      f"bandera de permutaedro incoherente -> "
+                      f"{len(err_p38f)} errores"))
+        doc_p38f = _copy.deepcopy(res_k["rec"])
+        del doc_p38f["acoplamiento_k"]["politopo_extremo_nucleo"]
+        casos.append(("cliente_k_politopo_ausente",
+                      _resellar(doc_p38f, raiz / "cliente-k-politopo-ausente")
+                      == 3,
+                      "paquete de Acto 37 sin politopo extremo -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

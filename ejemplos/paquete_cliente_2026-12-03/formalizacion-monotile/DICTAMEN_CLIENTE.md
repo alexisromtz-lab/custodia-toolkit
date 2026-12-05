@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `c5aaa33498fd1796` |
-| `A` | atestación Lean | sí | 0 | 0 | 0 | `6cd36dec664d106f` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `8ee9e59f95c8239e` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `5f35f24fcc222620` |
+| `A` | atestación Lean | sí | 0 | 0 | 0 | `039d93c6ef4aea25` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `5480f9e8d098cb53` |
 
 - materia medida: 59
 - identidad entre aristas: cierra
@@ -427,6 +427,21 @@ inscrito que sí distingue una cara degenerada de un vértice.
 - coaliciones rígidas (2): pruebas · cli_ejemplos+documentacion+nucleo · `ρ* = 0/1` · `ρ*_int = 11/2` · brecha intrínseca `11/2`
 - centro intrínseco `x^Cheb,int`: `cli_ejemplos` -35/2 · `documentacion` 11/2 · `nucleo` 12/1 · `pruebas` 0/1 · holgura mínima `11/2` · `ρ*_int > 0 ⇔ dim C₀ ≥ 1`: sí
 - certificado dual: `α = -1/2` · `β` rígidos: pruebas=1/2 · cli_ejemplos+documentacion+nucleo=0/1 · `λ` no rígidos: cli_ejemplos=0/1 · documentacion=1/2 · nucleo=0/1 · cli_ejemplos+documentacion=0/1 · cli_ejemplos+nucleo=1/2 · cli_ejemplos+pruebas=0/1 · documentacion+nucleo=0/1 · documentacion+pruebas=0/1 · nucleo+pruebas=0/1 · cli_ejemplos+documentacion+pruebas=0/1 · cli_ejemplos+nucleo+pruebas=0/1 · documentacion+nucleo+pruebas=0/1 · `Σλ = 1/1` · identidad `ρ*_int = αc̃(N) + Σβc̃(S) + Σλc̃(S)`: sí
+
+
+### Politopo extremo del núcleo y diámetro cuadrático
+
+Sobre `c̃ = c + δc†` se enumera `V(c̃) = Ext(C₀(c̃))` resolviendo
+en `Fraction` los subsistemas de rango `k` (eficiencia y `k−1`
+desigualdades activas), filtrando factibilidad y deduplicando.
+Se mide el baricentro `x^Bar = (1/m)Σv`, el diámetro cuadrático
+`D₂² = max_{u,v∈V}‖u−v‖₂²` y la distancia `‖x^Bar−φ(c̃)‖₂²`.
+
+- método: `politopo-extremo-nucleo-v1` · `m = 4` vértices extremos · `dim C₀ = 2` · cota de Carathéodory–Minkowski `m ≥ dim+1 = 3`: sí
+- baricentro `x^Bar`: `cli_ejemplos` -35/2 · `documentacion` 11/2 · `nucleo` 12/1 · `pruebas` 0/1 · `φ(c̃)`: `cli_ejemplos` -35/2 · `documentacion` 11/2 · `nucleo` 12/1 · `pruebas` 0/1
+- diámetro `D₂² = 1922/1` (par `v^{0}, v^{3}`) · `‖x^Bar−φ‖₂² = 0/1` (`‖·‖₂ = 0`)
+- `m = k!` (permutaedro completo): no · `x^Bar = φ(c̃)`: no · `D₂²>0 ⇔ m≥2 ⇔ dim C₀≥1 ⇔ ρ*_int>0`: sí
+- vértices factibles: sí · extremos verificados (rango `k` activo): sí · baricentro factible: sí · distintos: sí
 
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;

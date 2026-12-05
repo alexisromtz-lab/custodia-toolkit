@@ -2126,6 +2126,22 @@ def _nk_margen_chebyshev(g, clases, bloque, rep_l2, e):
         "margen_chebyshev: verificado")
 
 
+CRITERIO_POLITOPO_EXTREMO = (
+    "representacion V-politopica exacta del nucleo restaurado. Sobre "
+    "c~ = c + dc+ se enumeran todos los vertices extremos V(c~) = "
+    "Ext(C_0(c~)) resolviendo en Fraction los subsistemas de rango k formados "
+    "por la eficiencia x(N)=c~(N) y k-1 desigualdades activas x(S)=c~(S), "
+    "filtrando factibilidad y deduplicando. Se publica el baricentro "
+    "x_Bar = (1/m) sum_j v^(j), el diametro cuadratico exacto "
+    "D_2^2(C_0) = max_{u,v en V} ||u-v||_2^2, la distancia cuadratica "
+    "||x_Bar - phi(c~)||_2^2 al valor de Shapley y la bandera de permutaedro "
+    "de Shapley (m = k! y x_Bar = phi(c~)). Se certifica la equivalencia "
+    "D_2^2 > 0 si y solo si m >= 2 si y solo si dim C_0 >= 1 si y solo si "
+    "rho*_int > 0, la cota de Caratheodory-Minkowski m >= dim C_0 + 1, la "
+    "factibilidad de cada vertice y que su conjunto de restricciones activas "
+    "tiene rango k (extremo verdadero). Todo es int y Fraction: cero float, "
+    "cero red, cero reloj."
+)
 CRITERIO_INTERIOR_RELATIVO = (
     "interior relativo del nucleo restaurado. Sobre c~ = c + dc+ se enumeran "
     "los vertices exactos del nucleo C_0(c~) y se aislan las coaliciones "
@@ -2450,6 +2466,160 @@ def _nk_interior_relativo(g, clases, bloque, rep_l2, e):
         e.append("interior_relativo: no coincide")
     chk(e, bloque.get("verificado") is True,
         "interior_relativo: verificado")
+
+
+def _nk_politopo_calcula(g, clases):
+    """Rehace el V-politopo extremo del nucleo desde `c~`, sin leer el recibo."""
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    indices = _nk_indices(clases)
+    eps = _nk_eps(g, clases)
+    if eps > 0:
+        raise ValueError("politopo extremo: el nucleo no esta restaurado")
+    verts = _nk_vertices_nivel(g, clases, Fraction(0))
+    if not verts:
+        raise ValueError("politopo extremo: nucleo sin vertices")
+    verts = sorted(verts, key=lambda v: tuple(v))
+    m = len(verts)
+    dim = _nk_rango_afin(verts)
+    interior = _nk_interior_calcula(g, clases)
+    margen = _nk_margen_calcula(g, clases)
+    dim_cierra = (margen.get("dim_core") == dim
+                  and interior.get("dim_core") == dim)
+    _rho = interior["radio_chebyshev_intrinseco"]
+    rho_int = Fraction(_rho["num"], _rho["den"])
+
+    baricentro = [sum((v[i] for v in verts), Fraction(0)) / m
+                  for i in range(k)]
+    factibles = True
+    extremos = True
+    for v in verts:
+        if sum(v, Fraction(0)) != g(clases):
+            factibles = False
+        if any(sum((v[i] for i in indices[s]), Fraction(0)) > g(s)
+               for s in propias):
+            factibles = False
+        activas = [s for s in propias
+                   if sum((v[i] for i in indices[s]), Fraction(0)) == g(s)]
+        filas = [[1] * k] + [[1 if c in s else 0 for c in clases]
+                             for s in activas]
+        if _nk_rango(filas) != k:
+            extremos = False
+    baricentro_factible = (
+        sum(baricentro, Fraction(0)) == g(clases)
+        and all(sum((baricentro[i] for i in indices[s]), Fraction(0)) <= g(s)
+                for s in propias))
+
+    diametro = Fraction(-1)
+    par_i = par_j = 0
+    for i in range(m):
+        for j in range(i, m):
+            valor = _nk_d2(verts[i], verts[j])
+            if valor > diametro:
+                diametro, par_i, par_j = valor, i, j
+    marginales = _nk_marginales(g, clases)
+    y = [sum((v[i] for v in marginales), Fraction(0)) / len(marginales)
+         for i in range(k)]
+    distancia = _nk_d2(baricentro, y)
+    perm_completo = m == factorial(k)
+    perm = perm_completo and baricentro == y
+    cotas = m >= dim + 1
+    equivalencia = ((diametro > 0) == (m >= 2)
+                    == (dim >= 1) == (rho_int > 0))
+    coherencia = (dim == 0) == (m == 1)
+    distintos = len({tuple(v) for v in verts}) == m
+    verificado = (
+        m >= 1 and dim_cierra and equivalencia and cotas
+        and factibles and extremos and baricentro_factible
+        and coherencia and distintos
+        and diametro >= 0 and distancia >= 0
+        and perm == (perm_completo and baricentro == y)
+        and (not perm or distancia == 0)
+    )
+    return {
+        "metodo": "politopo-extremo-nucleo-v1",
+        "criterio": CRITERIO_POLITOPO_EXTREMO,
+        "clases": list(clases),
+        "dim_core": dim,
+        "dimension_cierra": dim_cierra,
+        "num_vertices_extremos": m,
+        "vertices_extremos": [
+            [{"clase": c, **_nk_rat(v[i])} for i, c in enumerate(clases)]
+            for v in verts],
+        "baricentro_extremo": [{"clase": c, **_nk_rat(baricentro[i])}
+                               for i, c in enumerate(clases)],
+        "diametro_cuadratico_nucleo": _nk_rat(diametro),
+        "par_diametral": {
+            "i": par_i,
+            "j": par_j,
+            "distancia_cuadrada": _nk_rat(diametro),
+        },
+        "distancia_l2_baricentro_shapley": _nk_forma_radical(distancia),
+        "distancia_l2_baricentro_shapley_cuadrada": _nk_rat(distancia),
+        "shapley_restaurado": [{"clase": c, **_nk_rat(y[i])}
+                               for i, c in enumerate(clases)],
+        "permutaedro_completo": perm_completo,
+        "es_permutaedro_shapley": perm,
+        "cotas_caratheodory": {
+            "m_minimo": dim + 1,
+            "se_cumple": cotas,
+        },
+        "equivalencia_diametro": equivalencia,
+        "vertices_factibles": factibles,
+        "baricentro_factible": baricentro_factible,
+        "vertices_extremos_verificados": extremos,
+        "vertices_distintos": distintos,
+        "radio_chebyshev_intrinseco": _nk_rat(rho_int),
+        "verificado": verificado,
+    }
+
+
+def _nk_politopo_extremo(g, clases, bloque, rep_l2, e):
+    """Verifica el V-politopo extremo recomputando `c~` desde el delta L2."""
+    clases = tuple(sorted(clases))
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    claves = {"metodo", "criterio", "clases", "dim_core",
+              "dimension_cierra", "num_vertices_extremos",
+              "vertices_extremos", "baricentro_extremo",
+              "diametro_cuadratico_nucleo", "par_diametral",
+              "distancia_l2_baricentro_shapley",
+              "distancia_l2_baricentro_shapley_cuadrada",
+              "shapley_restaurado", "permutaedro_completo",
+              "es_permutaedro_shapley", "cotas_caratheodory",
+              "equivalencia_diametro", "vertices_factibles",
+              "baricentro_factible", "vertices_extremos_verificados",
+              "vertices_distintos", "radio_chebyshev_intrinseco",
+              "verificado"}
+    if not isinstance(bloque, dict) or set(bloque) != claves:
+        e.append("politopo_extremo: claves")
+        return
+    chk(e, bloque.get("metodo") == "politopo-extremo-nucleo-v1",
+        "politopo_extremo: metodo")
+    chk(e, bloque.get("criterio") == CRITERIO_POLITOPO_EXTREMO,
+        "politopo_extremo: criterio")
+    chk(e, bloque.get("clases") == list(clases),
+        "politopo_extremo: clases")
+    if not isinstance(rep_l2, dict):
+        e.append("politopo_extremo: reparacion L2 ausente")
+        return
+    delta = _nk_mapa_coal(rep_l2.get("delta_canonico"), "valor",
+                          "politopo_extremo: delta L2", e)
+    if delta is None or set(delta) != set(propias):
+        e.append("politopo_extremo: cobertura delta")
+        return
+    reparado = {s: g(s) + delta[s] for s in propias}
+    reparado[clases] = g(clases)
+
+    def _g_rep(s, _r=reparado):
+        t = tuple(sorted(s))
+        return Fraction(0) if not t else _r[t]
+
+    esperado = _nk_politopo_calcula(_g_rep, clases)
+    if bloque != esperado:
+        e.append("politopo_extremo: no coincide")
+    chk(e, bloque.get("verificado") is True,
+        "politopo_extremo: verificado")
 
 
 def _nk_bloque_intervalos(vertices, clases, x_nu):
@@ -3370,7 +3540,7 @@ def nucleolo_k(ak, g, clases, phi, e):
                "sensibilidad_dual", "transicion_camara",
                "reparacion_nucleo", "reparacion_canonica_l2",
                "nucleo_restaurado_canonico", "margen_chebyshev",
-               "interior_relativo_nucleo")
+               "interior_relativo_nucleo", "politopo_extremo_nucleo")
     if n > 5:
         chk(e, all(ak.get(k) is None
                    for k in nombres + ("proyeccion_nucleo",)),
@@ -3421,6 +3591,8 @@ def nucleolo_k(ak, g, clases, phi, e):
                          ak.get("reparacion_canonica_l2"), e)
     _nk_interior_relativo(g, clases, ak.get("interior_relativo_nucleo"),
                           ak.get("reparacion_canonica_l2"), e)
+    _nk_politopo_extremo(g, clases, ak.get("politopo_extremo_nucleo"),
+                         ak.get("reparacion_canonica_l2"), e)
     if n <= 4:
         beta_ef = {f["clase"]: Fraction(f["valor"]["num"],
                                        f["valor"]["den"])
@@ -3460,7 +3632,7 @@ def acop_k(c, e):
              "sensibilidad_dual", "transicion_camara",
              "reparacion_nucleo", "reparacion_canonica_l2",
              "nucleo_restaurado_canonico", "margen_chebyshev",
-             "interior_relativo_nucleo"}
+             "interior_relativo_nucleo", "politopo_extremo_nucleo"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),

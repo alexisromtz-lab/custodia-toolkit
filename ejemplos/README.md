@@ -2729,3 +2729,85 @@ Límites medidos:
 - Las leyes de los Anillos 24 y 25 recomputan aritmética entera y textos de los
   commits fijados; no ejecutan Lean, Rust, Sage ni el solver externo.
   Certifican coherencia entre artefactos, no el comportamiento de los programas.
+
+## Acto 38 · politopo extremo exacto, propagación y `K8` 1521
+
+**H38_1 · representación `V` exacta del núcleo.** El kernel publica
+`bloque["politopo_extremo_nucleo"]` con los vértices extremos canónicos
+`vertices_extremos` (ordenados y sin repetir), `num_vertices_extremos`,
+`baricentro_extremo`, `diametro_cuadratico_nucleo`, `par_diametral`,
+`distancia_l2_baricentro_shapley` (radical más cuadrado racional),
+`permutaedro_completo = (m == k!)` y
+`es_permutaedro_shapley = permutaedro_completo ∧ x̄ = φ`. Reutiliza
+`_vertices_nivel(c_rep, clases, 0)` con `Fraction`, y la verificación
+`vertices_extremos_verificados` reenumera el nivel cero. Barrido de `120`
+juegos: `fallos=0`, `diametro>0` en `81`, `m=1` en `39` y `m_max=22`; tres
+canarios de mutación; self-test del kernel en `83/83`.
+
+**H38_2 · propagación al paquete autónomo.** La plantilla registra
+`CRITERIO_POLITOPO_EXTREMO`, `_nk_politopo_calcula` y `_nk_politopo_extremo`
+en `nucleolo_k.nombres`; el verificador recomputa el bloque completo y lo
+contrasta por diccionario y por conjunto de claves, igual que
+`_nk_interior_relativo`. Kernel contra plantilla: `120` juegos, `total 120
+mal 0`. El empaquetador añade la sección `DICTAMEN` y los canarios
+`cliente_k_politopo_positivo`, `cliente_k_politopo_diametro`,
+`cliente_k_politopo_permutaedro` y `cliente_k_politopo_ausente`; self-test
+`135/135`.
+
+Paquetes regenerados con cuatro ficheros cada uno, `shasum -c` en `RC 0`,
+verificador byte a byte igual a la plantilla y sin rutas del hogar:
+
+| paquete | digesto | veredicto | RC |
+|---|---|---|---:|
+| `agent-browser` | `ee8ec1b5e703e3fe` | `APTO` | 0 |
+| `formalizacion-monotile` | `30d6a1550c8e943a` | `APTO_CON_FRONTERA` | 0 |
+| `ace-step-ui` | `809d09e26b3792f9` | `NO_APTO` | 1 |
+
+**H38_3 · `K8` al corpus externo ampliado.** El corpus pasa de `1327` a
+`1521/1521` leyes (`+194`), con `0` divergentes, `0` no medidas y `0` no
+aplica; el canario externo sube de `75/75` a `86/86`, con el limpio en `RC 0`
+y los `86` mutantes de un dígito en `RC 1`.
+
+- **PC `e8273f9` · Anillos 26 y 27.** Zeta espectral, Ihara–Bass y
+  Ricci–Forman (`ζ(0)=3`, momentos `12,48,192`, polar `3/4`, `det*=64=4·16`;
+  `P3` `4/10/28`, `4/3`, `3`; arista `2/4/8`, `1/2`, `2`; Ricci `+4/+12/+24`,
+  `+3/+9`, `+2`, `0`). Hashimoto (`12` arcos y `24` unos en `K4`, `6` y `6` en
+  `K3`, `8` en `C4`), `N_1=N_2=0`, `N_3=6T`, momentos `(0,0,24,24,0,96)`,
+  `(0,0,6,0,0,6)` y `(0,0,0,8,0,0)`; Gauss–Bonnet `κ_v = 6 − 2 deg(v) + t(v)`
+  con `t(v) = (1/2) Σ_{e∋v} t(e)` entero, `K4` `(3,3,3,3)`, `K3` `(3,3,3)`,
+  `C4` `(2,2,2,2)`, arista `(4,4)`, y `Σκ = 6χ₂ + (2|E| − 3T)`.
+- **ELQ `6056d4d` · `H_ELQ_23`.** Cociente global mínimo con filas
+  `(3,496,63,48,68,84,100,126)` y cierre `2278/2278`, `(4,2158,170,132,221,
+  263,379,603)` y `24310/24310`, `(5,6416,408,297,631,737,991,2396)` y
+  `198765/198765`; valores `7/17,7/17,11/32`, holgura `16/42/106`,
+  transiciones `160/612/1916`, horizontes `3/8:1, 7/8:18, 1:31, none:14`,
+  volumen `4672` y contracción `384→144`.
+- **ACFP `v1.4.0` `00d684b`.** `H_ZK_27` (Jacobiano formal, `codim = n − d`,
+  tres fixtures de suavidad) y `H_ZK_28` (cadenas R1CS, un solo eslabón
+  vulnerable hace forjable, `RC 0/2/1`).
+- **PUO `v0.7.0` `334d4ef`.** Smith, `h`-vector y dualidad entera: `RP²`
+  `f=[6,15,10]`, `T_1=[2]`, `h=[1,3,6,0]`, `Σh=10` y `8−24+30−10=4`;
+  `H_UNI_27` y `H_UNI_28` con `n−3−i` y `n−4−i`; ocho testigos.
+- **COH `v0.8.0` `ecbc937`.** Par relativo y cohomología persistente exacta:
+  disco `H_rel=(0,0,1)`, `H_K=(1,0,0)`, `H_L=(1,1,0)`, rangos `j=(0,0,0)`,
+  `i=(1,0,0)`, `δ=(0,1)`; toro F₂ `(0,2,1)/(1,2,1)/(1,0,0)` con `[1]≠0` y
+  `17` representantes; `200` pares (`67/67/66`) y `23` con `δ≠0`; `250`
+  filtraciones, `1572` barras y `661` esenciales.
+- **FM `H25` `6d7a8db`.** Inmersión de Coxeter `iota`/`y` y cúbica de Weyl
+  `I₃=(2a+c)(−a+c)(−a−2c)` con `I₃² + 27(ac(a+c))² = 4Q³`; censo `935`,
+  espejos `386`, mínimas `440`, dobles `109`, caras `331` y `ΣI₃=−540`; el
+  `CoxeterInvariantesA2H25.lean` mide `197` líneas, `17` teoremas y nueve
+  `#print axioms`, con `sha256 68fe48fd…`.
+
+Se mantienen intactos los pines base ya medidos; los cuatro cierres nuevos se
+añaden como pines con sufijo (`-v14`, `-v07`, `-v08`, `-h25`), con
+`artefactos: {}` y solo textos, para no mover leyes previas.
+
+Límites medidos:
+
+- El politopo extremo certifica la envolvente `V` del núcleo exacto; no
+  enumera todas las caras de dimensión intermedia.
+- `permutaedro_completo` exige exactamente `m = k!`; con `m` menor publica
+  `False` sin inferir el orden del politopo.
+- Las leyes de los pines nuevos recomputan aritmética entera y contrastan
+  textos de commits fijados; no ejecutan Lean, Sage ni verificadores externos.

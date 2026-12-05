@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `059ddfbbe1b2336a` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `629d9f6fa17730e0` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `c4097187ecf2f229` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `92e5fbf17adb7cae` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `3433b0fd6e9b7bb6` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `54521cb5e84d91ed` |
 
 - materia medida: 14
 - identidad entre aristas: cierra
@@ -416,6 +416,21 @@ inscrito que sí distingue una cara degenerada de un vértice.
 - coaliciones rígidas (12): cli_ejemplos · documentacion · pruebas · cli_ejemplos+documentacion · cli_ejemplos+nucleo · cli_ejemplos+pruebas · documentacion+nucleo · documentacion+pruebas · cli_ejemplos+documentacion+nucleo · cli_ejemplos+documentacion+pruebas · cli_ejemplos+nucleo+pruebas · documentacion+nucleo+pruebas · `ρ* = 0/1` · `ρ*_int = 0/1` · brecha intrínseca `0/1`
 - centro intrínseco `x^Cheb,int`: `cli_ejemplos` 0/1 · `documentacion` 0/1 · `nucleo` 0/1 · `pruebas` 0/1 · holgura mínima `0/1` · `ρ*_int > 0 ⇔ dim C₀ ≥ 1`: sí
 - certificado dual: `α = —` · `β` rígidos: ∅ · `λ` no rígidos: ∅ · `Σλ = —` · identidad `ρ*_int = αc̃(N) + Σβc̃(S) + Σλc̃(S)`: no
+
+
+### Politopo extremo del núcleo y diámetro cuadrático
+
+Sobre `c̃ = c + δc†` se enumera `V(c̃) = Ext(C₀(c̃))` resolviendo
+en `Fraction` los subsistemas de rango `k` (eficiencia y `k−1`
+desigualdades activas), filtrando factibilidad y deduplicando.
+Se mide el baricentro `x^Bar = (1/m)Σv`, el diámetro cuadrático
+`D₂² = max_{u,v∈V}‖u−v‖₂²` y la distancia `‖x^Bar−φ(c̃)‖₂²`.
+
+- método: `politopo-extremo-nucleo-v1` · `m = 1` vértices extremos · `dim C₀ = 0` · cota de Carathéodory–Minkowski `m ≥ dim+1 = 1`: sí
+- baricentro `x^Bar`: `cli_ejemplos` 0/1 · `documentacion` 0/1 · `nucleo` 0/1 · `pruebas` 0/1 · `φ(c̃)`: `cli_ejemplos` -1/3 · `documentacion` -1/3 · `nucleo` 2/3 · `pruebas` 0/1
+- diámetro `D₂² = 0/1` (par `v^{0}, v^{0}`) · `‖x^Bar−φ‖₂² = 2/3` (`‖·‖₂ = 1/3*sqrt(6)`)
+- `m = k!` (permutaedro completo): no · `x^Bar = φ(c̃)`: no · `D₂²>0 ⇔ m≥2 ⇔ dim C₀≥1 ⇔ ρ*_int>0`: sí
+- vértices factibles: sí · extremos verificados (rango `k` activo): sí · baricentro factible: sí · distintos: sí
 
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;

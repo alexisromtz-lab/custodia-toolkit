@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 1 | 5 | 0 | `b2a7cffeba6ca5c4` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `c53fe322e44bd4a5` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `ffc8b029a3ac6a38` |
+| `D` | deriva declarativa | sí | 1 | 5 | 0 | `e1eb595c53a290ab` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `1d361b0b70085302` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `ad74b0a4690a094e` |
 
 - materia medida: 17
 - identidad entre aristas: cierra
@@ -435,6 +435,21 @@ inscrito que sí distingue una cara degenerada de un vértice.
 - coaliciones rígidas (6): cli_ejemplos · pruebas · cli_ejemplos+pruebas · documentacion+nucleo · cli_ejemplos+documentacion+nucleo · documentacion+nucleo+pruebas · `ρ* = 0/1` · `ρ*_int = 2/1` · brecha intrínseca `2/1`
 - centro intrínseco `x^Cheb,int`: `cli_ejemplos` 0/1 · `documentacion` 2/1 · `nucleo` 4/1 · `pruebas` 0/1 · holgura mínima `2/1` · `ρ*_int > 0 ⇔ dim C₀ ≥ 1`: sí
 - certificado dual: `α = -1/2` · `β` rígidos: cli_ejemplos=1/2 · pruebas=1/2 · cli_ejemplos+pruebas=0/1 · documentacion+nucleo=0/1 · cli_ejemplos+documentacion+nucleo=0/1 · documentacion+nucleo+pruebas=0/1 · `λ` no rígidos: documentacion=1/2 · nucleo=1/2 · cli_ejemplos+documentacion=0/1 · cli_ejemplos+nucleo=0/1 · documentacion+pruebas=0/1 · nucleo+pruebas=0/1 · cli_ejemplos+documentacion+pruebas=0/1 · cli_ejemplos+nucleo+pruebas=0/1 · `Σλ = 1/1` · identidad `ρ*_int = αc̃(N) + Σβc̃(S) + Σλc̃(S)`: sí
+
+
+### Politopo extremo del núcleo y diámetro cuadrático
+
+Sobre `c̃ = c + δc†` se enumera `V(c̃) = Ext(C₀(c̃))` resolviendo
+en `Fraction` los subsistemas de rango `k` (eficiencia y `k−1`
+desigualdades activas), filtrando factibilidad y deduplicando.
+Se mide el baricentro `x^Bar = (1/m)Σv`, el diámetro cuadrático
+`D₂² = max_{u,v∈V}‖u−v‖₂²` y la distancia `‖x^Bar−φ(c̃)‖₂²`.
+
+- método: `politopo-extremo-nucleo-v1` · `m = 2` vértices extremos · `dim C₀ = 1` · cota de Carathéodory–Minkowski `m ≥ dim+1 = 2`: sí
+- baricentro `x^Bar`: `cli_ejemplos` 0/1 · `documentacion` 2/1 · `nucleo` 4/1 · `pruebas` 0/1 · `φ(c̃)`: `cli_ejemplos` 0/1 · `documentacion` 2/1 · `nucleo` 4/1 · `pruebas` 0/1
+- diámetro `D₂² = 32/1` (par `v^{0}, v^{1}`) · `‖x^Bar−φ‖₂² = 0/1` (`‖·‖₂ = 0`)
+- `m = k!` (permutaedro completo): no · `x^Bar = φ(c̃)`: no · `D₂²>0 ⇔ m≥2 ⇔ dim C₀≥1 ⇔ ρ*_int>0`: sí
+- vértices factibles: sí · extremos verificados (rango `k` activo): sí · baricentro factible: sí · distintos: sí
 
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;
