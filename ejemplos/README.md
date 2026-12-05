@@ -386,9 +386,9 @@ clientes y un SARIF:
 
 | cliente | commit | estado | digesto |
 |---|---|---|---|
-| `agent-browser` | `6323df571ffd` | `APTO` (rc 0) | `8a42f24a4fe0848d` |
-| `formalizacion-monotile` | `8d36465de411` | `APTO_CON_FRONTERA` (rc 0) | `38b41c84f6ed2549` |
-| `ace-step-ui` | `a1fdf91829ec` | `NO_APTO` (rc 1) | `c37bc208a338f34c` |
+| `agent-browser` | `6323df571ffd` | `APTO` (rc 0) | `c5ac7816c17c1461` |
+| `formalizacion-monotile` | `8d36465de411` | `APTO_CON_FRONTERA` (rc 0) | `c9d5c160c11e829c` |
+| `ace-step-ui` | `a1fdf91829ec` | `NO_APTO` (rc 1) | `59feac145419c625` |
 
 Los paquetes se regeneraron en el Acto 23 con el bloque **k-ario** de Möbius
 (cuatro clases, `15` subconjuntos, `11` coeficientes, `6` pares), el reparto de
@@ -2610,3 +2610,122 @@ Límites medidos:
   commits fijados; no ejecutan Lean, Rust, Sage ni el solver externo.
   Certifican coherencia entre artefactos, no el comportamiento de los
   programas.
+
+## Acto 37 · geometría facial del núcleo y `K8` Anillo 24–25
+
+El Acto 36 midió el radio de Chebyshev `ρ*` del núcleo `C₀(c̃)` completo, pero
+cuando el núcleo es una cara propia `ρ* = 0` no distingue un vértice de una cara
+de dimensión positiva. El Acto 37 añade las coaliciones rígidas, la identidad de
+rango que fija `dim C₀` y el radio inscrito de Chebyshev **intrínseco** sobre
+`aff(C₀)`.
+
+**H37_1 · coaliciones rígidas, `ρ*_int` e identidad de rango.** Sobre
+`c̃ = c + δc†` se aíslan las coaliciones que valen `c̃(S)` en todo el núcleo,
+
+```
+S_rig(c̃) = { ∅ ≠ S ⊊ N : min_{v vértice de C₀} v(S) = c̃(S) }.
+```
+
+Por las igualdades implícitas, `aff(C₀) = {x : x(N)=c̃(N), x(S)=c̃(S) ∀S∈S_rig}`
+y
+
+```
+dim C₀ = k − rango( {e_N} ∪ {e_S : S ∈ S_rig} ),
+```
+
+con `e_S` el indicador de `S`. Sobre esa cara se resuelve el LP exacto
+
+```
+ρ*_int = max_{x ∈ C₀, ρ ≥ 0} ρ    s.a.  x(S) + ρ ≤ c̃(S)  ∀ S ∉ S_rig,
+```
+
+trasladado por el baricentro exacto de los vértices para que la base de
+holguras sea factible; el dual tiene `α` y `β_S` libres y `λ_S ≥ 0` con
+`Σ λ_S ≥ 1`. La equivalencia medida es `ρ*_int > 0 ⟺ dim C₀ ≥ 1`; si
+`dim C₀ = 0` entonces `ρ*_int = 0`; si `S_rig = ∅` y `dim C₀ = k−1` entonces
+`ρ*_int = ρ*`; y una cara degenerada `0 < dim C₀ < k−1` da `ρ* = 0 < ρ*_int`.
+
+El barrido de `120` juegos cierra `0` fallos: `ρ*_int > 0` en `81`, `dim C₀`
+vale `0/1/2/3` en `39/3/3/75`, las coaliciones rígidas se reparten
+`{0:75, 2:3, 3:1, 4:5, 5:5, 6:8, 7:2, 8:11, 9:2, 10:5, 11:3}`, el interior es
+pleno en `75`, la cara es degenerada en `6`, el núcleo es un vértice en `39`,
+`ρ*_int = ρ*` en los `75` juegos de interior pleno y la brecha intrínseca es
+positiva en `6`. Cuatro canarios (`interior_relativo_k2`, `..._degenerada`,
+`..._dim0`, `..._pleno`) fijan los casos puntual, degenerado, vértice e
+interior pleno. El kernel añade `CRITERIO_INTERIOR_RELATIVO` e
+`interior_relativo_nucleo`, cableado como `interior_relativo_nucleo` dentro de
+`acoplamiento_k` sin tocar el key-set de `nucleo_restaurado_canonico`; su
+self-test pasa de `74/74` a `79/79`.
+
+**H37_2 · plantilla, empaquetador y paquetes.** La plantilla incorpora
+`CRITERIO_INTERIOR_RELATIVO`, `_nk_simplex_max`, `_nk_precios_duales`,
+`_nk_interior_calcula` y `_nk_interior_relativo`: rehace `c̃` desde el delta
+canónico ℓ2, recalcula el bloque y exige igualdad exacta, incluidos `S_rig`, el
+rango, `ρ*_int` y el dual. La comprobación cruzada de `120` juegos da `0`
+discrepancias y un paquete sin el bloque se rechaza con `RC 3`. El empaquetador
+renderiza «Interior relativo del núcleo y radio intrínseco» y añade cuatro
+canarios (`cliente_k_interior_vertice`, `..._radio`, `..._rigidas`,
+`..._ausente`); self-test `127/127` → `131/131`.
+
+Los tres paquetes se regeneraron desde los clones fijados:
+
+| paquete | digesto | veredicto | RC | `dim C₀` | `ρ*_int` | `S_rig` |
+|---|---|---|---:|---:|---:|---:|
+| `agent-browser` | `c5ac7816c17c1461` | `APTO` | 0 | 0 | 0 | 12 |
+| `formalizacion-monotile` | `c9d5c160c11e829c` | `APTO_CON_FRONTERA` | 0 | 2 | 11/2 | 2 |
+| `ace-step-ui` | `59feac145419c625` | `NO_APTO` | 1 | 1 | 2 | 6 |
+
+En `agent-browser` el núcleo es un vértice con doce coaliciones rígidas y
+`ρ* = ρ*_int = 0`; `formalizacion-monotile` tiene una cara de `dim 2` con
+`ρ* = 0 < ρ*_int = 11/2`; `ace-step-ui` tiene una cara de `dim 1` con
+`ρ* = 0 < ρ*_int = 2`. En los tres `identidad_rango` y `dimension_cierra` son
+ciertos, `interior_pleno` es falso, `primal_factible` es cierto y `lp_aplica`
+solo en las dos caras degeneradas. `shasum -a 256 -c` cierra, no aparece
+ninguna ruta `/Users/marlene` y los verificadores son byte a byte iguales a la
+plantilla; self-tests `241917/241917`, `228125/228125` y `231833/231833`, todos
+`RC 0`.
+
+**H37_3 · `K8` Anillo 24 y 25: PC `5ddd2bb5`, FM `a7c432ac`, PUO `4979b7ec`,
+ACFP `bda7870d`.** El corpus externo pasa de `1207` a `1327/1327` leyes
+(`+120`), con `0` divergentes, `0` no medidas y `0` no aplica; el canario
+externo sube de `64/64` a `75/75`, con el limpio en `RC 0` y los `75` mutantes
+de un dígito en `RC 1`.
+
+- **PC Anillo 24**: flujo cíclico `(1/2,0,−1/2,1/2,0,1/2)` y gradiente
+  `(1/2,1,3/2,1/2,1,1/2)`, ortogonales, energías `6/5/1` y razón `1/6`;
+  Foster con `τ = 16`, trazas `48/48` y resistencias `1/2`; `tr(G̃²) = 33`,
+  `tr(adj²) = 288`, `λmin = 16/17`, `λmax = 6`.
+- **PC Anillo 25**: `L⁺` con `3/16` en la diagonal y `−1/16` fuera, que cumple
+  `L L⁺ L = L` y `L⁺ L L⁺ = L⁺`; Kirchhoff `3/2/1`; cirugía `16 = 8+8`,
+  `3 = 1+2`, `1 = 0+1`; cofactores `16` y `3`; `φ = (−3/4,−1/4,1/4,3/4)`.
+- **FM `H24`**: `64` artefactos (`4522695` bytes, `95550` líneas), `28` Lean /
+  `35` Python / `1` JSON; `FusionPesosA2H24.lean` `9009` bytes, `235` líneas y
+  `sha256 6e0e8c275fc65e64…`; `29` módulos, `155` axiomas, `2881` teoremas y
+  `322` definiciones; censo `6/935/549/193/193/386`.
+- **PUO `v0.6.0`**: `H_UNI_21`–`H_UNI_24` en
+  `joins_y_reparacion_secuencial`; testigos de Euler `−1/0/1/−1/0/−1`;
+  `463` pruebas, `195` y `253` comprobaciones.
+- **ACFP `v1.3.0`**: `H_ZK_25` (lugar discriminante de Noether, cinco filas y
+  dos rechazos) y `H_ZK_26` (restricción `w_in w_inv + w_out − 1 = 0`, filas
+  `in_0`/`in_7`, `RC 0/1/2` y `FronteraInconsistente`).
+
+Se corrigieron nueve divergencias iniciales (nombres ordenados, bandera de poda,
+`\neq 0`, normalización de `−`, doble identidad de pseudoinversa, Kirchhoff,
+cofactores y `` `K` propio ``) y se añadieron dos leyes declaradas
+(`24.declarado` con `tr(G̃²) = 33` y `25.declarado` con
+`φ = (−3/4,−1/4,1/4,3/4)`) para certificar las magnitudes que el texto proclama.
+
+Límites medidos:
+
+- `S_rig` se enumera desde los vértices exactos de `C₀`; certifica igualdad
+  vértice a vértice, no sustituye un cálculo simbólico del retículo de caras.
+- La identidad de rango usa eliminación entera sobre `{e_N} ∪ {e_S}`; mide la
+  dimensión de la cara descrita por las igualdades, no la del politopo completo.
+- `ρ*_int` es un margen ℓ∞ sobre `aff(C₀)`; si todas las coaliciones propias
+  son rígidas (`dim C₀ = 0`) se publica `0` por definición.
+- El verificador autónomo rehace `c̃` desde el delta ℓ2 publicado, recalcula el
+  bloque y exige igualdad exacta; no vuelve a medir el juego original ni
+  re-ejecuta el solver externo.
+- Las leyes de los Anillos 24 y 25 recomputan aritmética entera y textos de los
+  commits fijados; no ejecutan Lean, Rust, Sage ni el solver externo.
+  Certifican coherencia entre artefactos, no el comportamiento de los programas.

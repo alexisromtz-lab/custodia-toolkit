@@ -2126,6 +2126,332 @@ def _nk_margen_chebyshev(g, clases, bloque, rep_l2, e):
         "margen_chebyshev: verificado")
 
 
+CRITERIO_INTERIOR_RELATIVO = (
+    "interior relativo del nucleo restaurado. Sobre c~ = c + dc+ se enumeran "
+    "los vertices exactos del nucleo C_0(c~) y se aislan las coaliciones "
+    "rigidas S_rig(c~) = {S propia : max_{x en C_0} (c~(S) - x(S)) = 0} = "
+    "{S : min_{vertice v} v(S) = c~(S)}; por el teorema de las igualdades "
+    "implicitas, aff(C_0) = {x : x(N)=c~(N), x(S)=c~(S) para S en S_rig} y "
+    "dim C_0 = k - rango{e_N} union {e_S : S en S_rig}. Sobre esa cara se "
+    "resuelve el LP exacto rho*_int = max_{x en C_0, rho>=0} rho sujeto a "
+    "x(S)+rho <= c~(S) para S no rigida; el dual es min sum_S s_S lambda_S con "
+    "alpha + sum_{S contiene i, rig} beta_S + sum_{S contiene i, no rig} "
+    "lambda_S = 0, lambda_S >= 0, sum_S lambda_S >= 1 y valor "
+    "alpha c~(N) + sum_rig beta_S c~(S) + sum_no_rig lambda_S c~(S). "
+    "Equivalencia medida: rho*_int > 0 si y solo si dim C_0 >= 1; en interior "
+    "pleno (S_rig = vacio, dim = k-1) rho*_int = rho*; en caras degeneradas "
+    "(0 < dim < k-1) 0 = rho* < rho*_int; en vertices (dim=0) se fija "
+    "rho*_int = 0 por convencion (no hay direcciones libres). El LP se "
+    "traslada a x0 = baricentro de vertices para que todos los terminos "
+    "independientes sean >= 0 y lo resuelve el mismo simplex de Bland. "
+    "Todo es int y Fraction: cero float, cero red, cero reloj."
+)
+
+
+def _nk_simplex_max(A, b, c):
+    """Simplex primal exacto de Bland para `max c·x`, `A x <= b`, `x >= 0`."""
+    p = len(A)
+    q = len(c)
+    if p == 0:
+        return (Fraction(0), [], ()) if all(v <= 0 for v in c) else None
+    columnas = q + p
+    tabla = []
+    for i in range(p):
+        fila = [Fraction(A[i][j]) for j in range(q)]
+        fila += [Fraction(1 if j == i else 0) for j in range(p)]
+        fila += [Fraction(b[i])]
+        tabla.append(fila)
+    base = [q + i for i in range(p)]
+    coste = [Fraction(v) for v in c] + [Fraction(0)] * p
+    for _paso in range(100000):
+        entra = None
+        for j in range(columnas):
+            reducido = coste[j]
+            for i in range(p):
+                if coste[base[i]] != 0:
+                    reducido -= coste[base[i]] * tabla[i][j]
+            if reducido > 0:
+                entra = j
+                break
+        if entra is None:
+            x = [Fraction(0)] * columnas
+            for i in range(p):
+                x[base[i]] = tabla[i][-1]
+            optimo = sum((coste[base[i]] * tabla[i][-1]
+                          for i in range(p)), Fraction(0))
+            return optimo, x[:q], tuple(base)
+        sale = None
+        mejor = None
+        for i in range(p):
+            pivote = tabla[i][entra]
+            if pivote > 0:
+                razon = tabla[i][-1] / pivote
+                if (mejor is None or razon < mejor
+                        or (razon == mejor and base[i] < base[sale])):
+                    mejor, sale = razon, i
+        if sale is None:
+            return None
+        pivote = tabla[sale][entra]
+        tabla[sale] = [v / pivote for v in tabla[sale]]
+        for i in range(p):
+            if i != sale and tabla[i][entra] != 0:
+                factor = tabla[i][entra]
+                tabla[i] = [x - factor * y
+                            for x, y in zip(tabla[i], tabla[sale])]
+        base[sale] = entra
+    raise ValueError("simplex: limite de iteraciones")
+
+
+def _nk_precios_duales(A, b, c, base):
+    """Precios `y = c_B^T B^{-1}` de la base optima, en `Fraction`."""
+    p = len(A)
+    q = len(c)
+    B = []
+    for i in range(p):
+        fila = []
+        for j in base:
+            if j < q:
+                fila.append(Fraction(A[i][j]))
+            else:
+                fila.append(Fraction(1 if j - q == i else 0))
+        B.append(fila)
+    cB = [Fraction(c[j]) if j < q else Fraction(0) for j in base]
+    BT = [[B[j][i] for j in range(p)] for i in range(p)]
+    y = _nk_unico(BT, cB)
+    if y is None:
+        raise ValueError("interior relativo: base optima singular")
+    return y
+
+
+def _nk_interior_calcula(g, clases):
+    """Rehace la geometria facial y el radio intrinseco desde `c~`."""
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    indices = _nk_indices(clases)
+    eps = _nk_eps(g, clases)
+    rho = -eps
+    if eps > 0:
+        raise ValueError("interior relativo: el nucleo no esta restaurado")
+    verts = _nk_vertices_nivel(g, clases, Fraction(0))
+    if not verts:
+        raise ValueError("interior relativo: nucleo sin vertices")
+    dim = _nk_rango_afin(verts)
+    rigidas = []
+    for s in propias:
+        minimo = min(sum((v[i] for i in indices[s]), Fraction(0))
+                     for v in verts)
+        if minimo == g(s):
+            rigidas.append(s)
+    rigidas_set = set(rigidas)
+    no_rigidas = [s for s in propias if s not in rigidas_set]
+    filas_rango = [[1] * k]
+    for s in rigidas:
+        filas_rango.append([1 if c in s else 0 for c in clases])
+    rango = _nk_rango(filas_rango)
+    identidad_rango = rango == k - dim
+    dim_cierra = True
+    m = len(verts)
+    x0 = [sum((v[i] for v in verts), Fraction(0)) / m for i in range(k)]
+    slacks = {s: g(s) - sum((x0[i] for i in indices[s]), Fraction(0))
+              for s in no_rigidas}
+    if dim >= 1 and any(v <= 0 for v in slacks.values()):
+        raise ValueError("interior relativo: baricentro no interior")
+    lp_aplica = dim >= 1
+    if lp_aplica:
+        nvar = 2 * k + 1
+        A = []
+        bvec = []
+        etiquetas = []
+
+        def fila_w(coal, signo):
+            fila = [Fraction(0)] * nvar
+            for i in indices[coal]:
+                fila[i] += signo
+                fila[k + i] -= signo
+            return fila
+
+        for signo in (1, -1):
+            A.append(fila_w(clases, signo))
+            bvec.append(Fraction(0))
+            etiquetas.append(("igualdad", "N", signo))
+        for s in rigidas:
+            for signo in (1, -1):
+                A.append(fila_w(s, signo))
+                bvec.append(Fraction(0))
+                etiquetas.append(("igualdad", s, signo))
+        for s in no_rigidas:
+            fila = fila_w(s, 1)
+            fila[2 * k] = Fraction(1)
+            A.append(fila)
+            bvec.append(slacks[s])
+            etiquetas.append(("desigualdad", s, 0))
+        cvec = [Fraction(0)] * (2 * k) + [Fraction(1)]
+        resuelto = _nk_simplex_max(A, bvec, cvec)
+        if resuelto is None:
+            raise ValueError("interior relativo: LP no acotado")
+        rho_int, z, base = resuelto
+        precios = _nk_precios_duales(A, bvec, cvec, base)
+        w = [z[i] - z[k + i] for i in range(k)]
+        centro = [x0[i] + w[i] for i in range(k)]
+        alpha = Fraction(0)
+        beta = {s: Fraction(0) for s in rigidas}
+        lam = {s: Fraction(0) for s in no_rigidas}
+        for j, etiqueta in enumerate(etiquetas):
+            if etiqueta[0] == "igualdad":
+                valor = precios[j] * etiqueta[2]
+                if etiqueta[1] == "N":
+                    alpha += valor
+                else:
+                    beta[etiqueta[1]] += valor
+            else:
+                lam[etiqueta[1]] = precios[j]
+        dual_factible = all(v >= 0 for v in precios)
+        cobertura = []
+        for i, c in enumerate(clases):
+            lhs = alpha + sum((beta[s] for s in rigidas if c in s),
+                              Fraction(0)) + sum(
+                (lam[s] for s in no_rigidas if c in s), Fraction(0))
+            cobertura.append(lhs == 0)
+        suma_pesos = sum(lam.values(), Fraction(0))
+        objetivo = (alpha * g(clases)
+                    + sum((beta[s] * g(s) for s in rigidas), Fraction(0))
+                    + sum((lam[s] * g(s) for s in no_rigidas),
+                          Fraction(0)))
+        primal_factible = (
+            sum(centro, Fraction(0)) == g(clases)
+            and all(sum((centro[i] for i in indices[s]), Fraction(0))
+                    == g(s) for s in rigidas)
+            and all(sum((centro[i] for i in indices[s]), Fraction(0))
+                    + rho_int <= g(s) for s in no_rigidas))
+        holgura_int = min(
+            (g(s) - sum((centro[i] for i in indices[s]), Fraction(0))
+             for s in no_rigidas), default=Fraction(0))
+        identidad_dual = (suma_pesos >= 1 and all(cobertura)
+                          and dual_factible and objetivo == rho_int
+                          and holgura_int == rho_int)
+        dual = {
+            "aplica": True,
+            "cobertura_eficiencia": _nk_rat(alpha),
+            "multiplicadores_rigidos": [
+                {"coalicion": list(s), "valor": _nk_rat(beta[s])}
+                for s in rigidas],
+            "pesos_no_rigidos": [
+                {"coalicion": list(s), "peso": _nk_rat(lam[s])}
+                for s in no_rigidas],
+            "suma_pesos_no_rigidos": _nk_rat(suma_pesos),
+            "suma_pesos_ge_uno": suma_pesos >= 1,
+            "cobertura_clases": all(cobertura),
+            "dual_factible": dual_factible,
+            "objetivo": _nk_rat(objetivo),
+            "identidad_radio": objetivo == rho_int,
+        }
+    else:
+        centro = x0
+        rho_int = Fraction(0)
+        primal_factible = True
+        holgura_int = Fraction(0)
+        identidad_dual = True
+        dual = {
+            "aplica": False,
+            "cobertura_eficiencia": None,
+            "multiplicadores_rigidos": [],
+            "pesos_no_rigidos": [],
+            "suma_pesos_no_rigidos": None,
+            "suma_pesos_ge_uno": True,
+            "cobertura_clases": True,
+            "dual_factible": True,
+            "objetivo": None,
+            "identidad_radio": None,
+        }
+    interior_pleno = dim == k - 1
+    degenerada = 0 < dim < k - 1
+    vertice = dim == 0
+    coincidencia = interior_pleno and rho_int == rho and not rigidas
+    equivalencia = (rho_int > 0) == (dim >= 1)
+    brecha = rho_int - rho
+    verificado = (
+        identidad_rango and dim_cierra and equivalencia
+        and brecha >= 0 and primal_factible and identidad_dual
+        and (not interior_pleno or coincidencia)
+        and (not vertice or rho_int == 0)
+        and (not degenerada or (rho == 0 and rho_int > 0))
+    )
+    return {
+        "metodo": "interior-relativo-nucleo-v1",
+        "criterio": CRITERIO_INTERIOR_RELATIVO,
+        "clases": list(clases),
+        "epsilon_reparado": _nk_rat(eps),
+        "radio_chebyshev": _nk_rat(rho),
+        "dim_core": dim,
+        "coaliciones_rigidas": [list(s) for s in rigidas],
+        "numero_coaliciones_rigidas": len(rigidas),
+        "rango_rigido": rango,
+        "identidad_rango": identidad_rango,
+        "dimension_cierra": dim_cierra,
+        "interior_pleno": interior_pleno,
+        "es_cara_degenerada": degenerada,
+        "es_vertice_rigido": vertice,
+        "coincide_interior_pleno": coincidencia,
+        "equivalencia_intrinseca": equivalencia,
+        "lp_aplica": lp_aplica,
+        "radio_chebyshev_intrinseco": _nk_rat(rho_int),
+        "centro_chebyshev_intrinseco": [
+            {"clase": c, **_nk_rat(centro[i])}
+            for i, c in enumerate(clases)],
+        "holgura_minima_intrinseca": _nk_rat(holgura_int),
+        "brecha_intrinseca_chebyshev": _nk_rat(brecha),
+        "primal_factible": primal_factible,
+        "certificado_dual": dual,
+        "verificado": verificado,
+    }
+
+
+def _nk_interior_relativo(g, clases, bloque, rep_l2, e):
+    """Verifica la geometria facial recomputando `c~` desde el delta L2."""
+    clases = tuple(sorted(clases))
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    claves = {"metodo", "criterio", "clases", "epsilon_reparado",
+              "radio_chebyshev", "dim_core", "coaliciones_rigidas",
+              "numero_coaliciones_rigidas", "rango_rigido",
+              "identidad_rango", "dimension_cierra", "interior_pleno",
+              "es_cara_degenerada", "es_vertice_rigido",
+              "coincide_interior_pleno", "equivalencia_intrinseca",
+              "lp_aplica", "radio_chebyshev_intrinseco",
+              "centro_chebyshev_intrinseco", "holgura_minima_intrinseca",
+              "brecha_intrinseca_chebyshev", "primal_factible",
+              "certificado_dual", "verificado"}
+    if not isinstance(bloque, dict) or set(bloque) != claves:
+        e.append("interior_relativo: claves")
+        return
+    chk(e, bloque.get("metodo") == "interior-relativo-nucleo-v1",
+        "interior_relativo: metodo")
+    chk(e, bloque.get("criterio") == CRITERIO_INTERIOR_RELATIVO,
+        "interior_relativo: criterio")
+    chk(e, bloque.get("clases") == list(clases),
+        "interior_relativo: clases")
+    if not isinstance(rep_l2, dict):
+        e.append("interior_relativo: reparacion L2 ausente")
+        return
+    delta = _nk_mapa_coal(rep_l2.get("delta_canonico"), "valor",
+                          "interior_relativo: delta L2", e)
+    if delta is None or set(delta) != set(propias):
+        e.append("interior_relativo: cobertura delta")
+        return
+    reparado = {s: g(s) + delta[s] for s in propias}
+    reparado[clases] = g(clases)
+
+    def _g_rep(s, _r=reparado):
+        t = tuple(sorted(s))
+        return Fraction(0) if not t else _r[t]
+
+    esperado = _nk_interior_calcula(_g_rep, clases)
+    if bloque != esperado:
+        e.append("interior_relativo: no coincide")
+    chk(e, bloque.get("verificado") is True,
+        "interior_relativo: verificado")
+
+
 def _nk_bloque_intervalos(vertices, clases, x_nu):
     filas = []
     for i, c in enumerate(clases):
@@ -3043,7 +3369,8 @@ def nucleolo_k(ak, g, clases, phi, e):
                "dividendos_harsanyi", "dualidad_bondareva",
                "sensibilidad_dual", "transicion_camara",
                "reparacion_nucleo", "reparacion_canonica_l2",
-               "nucleo_restaurado_canonico", "margen_chebyshev")
+               "nucleo_restaurado_canonico", "margen_chebyshev",
+               "interior_relativo_nucleo")
     if n > 5:
         chk(e, all(ak.get(k) is None
                    for k in nombres + ("proyeccion_nucleo",)),
@@ -3092,6 +3419,8 @@ def nucleolo_k(ak, g, clases, phi, e):
                           ak.get("reparacion_canonica_l2"), e)
     _nk_margen_chebyshev(g, clases, ak.get("margen_chebyshev"),
                          ak.get("reparacion_canonica_l2"), e)
+    _nk_interior_relativo(g, clases, ak.get("interior_relativo_nucleo"),
+                          ak.get("reparacion_canonica_l2"), e)
     if n <= 4:
         beta_ef = {f["clase"]: Fraction(f["valor"]["num"],
                                        f["valor"]["den"])
@@ -3130,7 +3459,8 @@ def acop_k(c, e):
              "dividendos_harsanyi", "dualidad_bondareva",
              "sensibilidad_dual", "transicion_camara",
              "reparacion_nucleo", "reparacion_canonica_l2",
-             "nucleo_restaurado_canonico", "margen_chebyshev"}
+             "nucleo_restaurado_canonico", "margen_chebyshev",
+             "interior_relativo_nucleo"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),

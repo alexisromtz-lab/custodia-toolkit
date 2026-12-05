@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `4258919bfd34dd0e` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `d4996bf48d8b914a` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `234a82a086c5dac0` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `059ddfbbe1b2336a` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `629d9f6fa17730e0` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `c4097187ecf2f229` |
 
 - materia medida: 14
 - identidad entre aristas: cierra
@@ -400,6 +400,22 @@ cara propia, no solo el punto rígido.
 - `x†` con holgura `0/1` · brecha de estabilidad `ρ* − h(x†) = 0/1` (no negativa) · `x†` es centro: sí
 - certificado dual: cobertura `β = 1/2` · pesos: cli_ejemplos=1/2 · documentacion+nucleo+pruebas=1/2 · identidad `ρ* = Ση c̃(S) − β c̃(N)`: sí
 - dirección `d = Aᵀ(AAᵀ)⁻¹e_S*` ante la coalición crítica `pruebas` (en soporte: sí): `cli_ejemplos` -1/1 · `documentacion` -1/1 · `nucleo` 1/1 · `pruebas` 1/1 · `Σd = 0`: sí
+
+
+### Interior relativo del núcleo y radio intrínseco
+
+Sobre `c̃ = c + δc†` se aíslan las coaliciones rígidas
+`S_rig = {S : min_{v∈C₀} v(S) = c̃(S)}`: las que fijan igualdad en
+todo el núcleo. Por las igualdades implícitas,
+`aff(C₀) = {x : x(N)=c̃(N), x(S)=c̃(S) ∀S∈S_rig}` y
+`dim C₀ = k − rango{e_N} ∪ {e_S : S∈S_rig}`. Sobre esa cara se
+resuelve `ρ*_int = max_x min_{S∉S_rig} (c̃(S) − x(S))`, el radio
+inscrito que sí distingue una cara degenerada de un vértice.
+
+- método: `interior-relativo-nucleo-v1` · forma: vértice rígido · `dim C₀ = 0` · rango rígido `4` (identidad: sí)
+- coaliciones rígidas (12): cli_ejemplos · documentacion · pruebas · cli_ejemplos+documentacion · cli_ejemplos+nucleo · cli_ejemplos+pruebas · documentacion+nucleo · documentacion+pruebas · cli_ejemplos+documentacion+nucleo · cli_ejemplos+documentacion+pruebas · cli_ejemplos+nucleo+pruebas · documentacion+nucleo+pruebas · `ρ* = 0/1` · `ρ*_int = 0/1` · brecha intrínseca `0/1`
+- centro intrínseco `x^Cheb,int`: `cli_ejemplos` 0/1 · `documentacion` 0/1 · `nucleo` 0/1 · `pruebas` 0/1 · holgura mínima `0/1` · `ρ*_int > 0 ⇔ dim C₀ ≥ 1`: sí
+- certificado dual: `α = —` · `β` rígidos: ∅ · `λ` no rígidos: ∅ · `Σλ = —` · identidad `ρ*_int = αc̃(N) + Σβc̃(S) + Σλc̃(S)`: no
 
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;

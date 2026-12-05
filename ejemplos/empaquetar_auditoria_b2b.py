@@ -1129,6 +1129,59 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             "",
         ]
 
+    ir = ak.get("interior_relativo_nucleo") or {}
+    if ir:
+        def _txt6(x):
+            return x.get("texto") if isinstance(x, dict) else "—"
+
+        centro6 = " · ".join("`%s` %s" % (v.get("clase"), _txt6(v))
+                             for v in ir.get("centro_chebyshev_intrinseco") or [])
+        rig6 = " · ".join("+".join(s) for s in
+                          ir.get("coaliciones_rigidas") or []) or "∅"
+        dual6 = ir.get("certificado_dual") or {}
+        pesos6 = " · ".join(
+            "+".join(p.get("coalicion") or []) + "=" + _txt6(p.get("peso"))
+            for p in dual6.get("pesos_no_rigidos") or [])
+        mult6 = " · ".join(
+            "+".join(m.get("coalicion") or []) + "=" + _txt6(m.get("valor"))
+            for m in dual6.get("multiplicadores_rigidos") or []) or "∅"
+        forma6 = ("vértice rígido" if ir.get("es_vertice_rigido")
+                  else "cara degenerada" if ir.get("es_cara_degenerada")
+                  else "interior pleno" if ir.get("interior_pleno")
+                  else "—")
+        lineas += [
+            "",
+            "### Interior relativo del núcleo y radio intrínseco",
+            "",
+            "Sobre `c̃ = c + δc†` se aíslan las coaliciones rígidas",
+            "`S_rig = {S : min_{v∈C₀} v(S) = c̃(S)}`: las que fijan igualdad en",
+            "todo el núcleo. Por las igualdades implícitas,",
+            "`aff(C₀) = {x : x(N)=c̃(N), x(S)=c̃(S) ∀S∈S_rig}` y",
+            "`dim C₀ = k − rango{e_N} ∪ {e_S : S∈S_rig}`. Sobre esa cara se",
+            "resuelve `ρ*_int = max_x min_{S∉S_rig} (c̃(S) − x(S))`, el radio",
+            "inscrito que sí distingue una cara degenerada de un vértice.",
+            "",
+            f"- método: `{ir.get('metodo')}` · forma: {forma6} · "
+            f"`dim C₀ = {ir.get('dim_core')}` · rango rígido "
+            f"`{ir.get('rango_rigido')}` (identidad: "
+            f"{'sí' if ir.get('identidad_rango') else 'NO'})",
+            f"- coaliciones rígidas ({ir.get('numero_coaliciones_rigidas')}): "
+            f"{rig6} · `ρ* = {_txt6(ir.get('radio_chebyshev'))}` · "
+            f"`ρ*_int = {_txt6(ir.get('radio_chebyshev_intrinseco'))}` · "
+            f"brecha intrínseca `{_txt6(ir.get('brecha_intrinseca_chebyshev'))}`",
+            f"- centro intrínseco `x^Cheb,int`: {centro6} · holgura mínima "
+            f"`{_txt6(ir.get('holgura_minima_intrinseca'))}` · "
+            f"`ρ*_int > 0 ⇔ dim C₀ ≥ 1`: "
+            f"{'sí' if ir.get('equivalencia_intrinseca') else 'NO'}",
+            f"- certificado dual: `α = "
+            f"{_txt6(dual6.get('cobertura_eficiencia'))}` · `β` rígidos: "
+            f"{mult6} · `λ` no rígidos: {pesos6 or '∅'} · "
+            f"`Σλ = {_txt6(dual6.get('suma_pesos_no_rigidos'))}` · "
+            f"identidad `ρ*_int = αc̃(N) + Σβc̃(S) + Σλc̃(S)`: "
+            f"{'sí' if dual6.get('identidad_radio') else 'no'}",
+            "",
+        ]
+
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -2384,6 +2437,43 @@ def _self_test() -> int:
                       _resellar(doc_m36f, raiz / "cliente-k-margen-ausente")
                       == 3,
                       "paquete de Acto 35 sin margen -> rc 3"))
+
+        # --- H37_2 · interior relativo: el verificador autonomo acepta el
+        # certificado k=2 (vertice rigido, rho_int=0, centro 3/2) y refuta el
+        # radio intrinseco y las coaliciones rigidas manipuladas; un paquete
+        # de Acto 36 sin el bloque no cierra.
+        i37k2 = unificado.interior_relativo_nucleo(
+            juego_rep, ("a", "b"), reparacion=bl_rep, canonica=bl_l2)
+        err_i37: list[str] = []
+        vk._nk_interior_relativo(g_rep, ("a", "b"), i37k2, bl_l2, err_i37)
+        casos.append(("cliente_k_interior_positivo", not err_i37,
+                      f"rho_int="
+                      f"{i37k2['radio_chebyshev_intrinseco']['texto']} "
+                      f"rig={i37k2['coaliciones_rigidas']} "
+                      f"errores={len(err_i37)}"))
+        i37r = _copy.deepcopy(i37k2)
+        fila = i37r["radio_chebyshev_intrinseco"]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        err_i37r: list[str] = []
+        vk._nk_interior_relativo(g_rep, ("a", "b"), i37r, bl_l2, err_i37r)
+        casos.append(("cliente_k_interior_radio", bool(err_i37r),
+                      f"radio intrinseco incoherente -> "
+                      f"{len(err_i37r)} errores"))
+        i37g = _copy.deepcopy(i37k2)
+        i37g["coaliciones_rigidas"] = [["a"]]
+        i37g["numero_coaliciones_rigidas"] = 1
+        err_i37g: list[str] = []
+        vk._nk_interior_relativo(g_rep, ("a", "b"), i37g, bl_l2, err_i37g)
+        casos.append(("cliente_k_interior_rigidas", bool(err_i37g),
+                      f"coaliciones rigidas incoherentes -> "
+                      f"{len(err_i37g)} errores"))
+        doc_i37f = _copy.deepcopy(res_k["rec"])
+        del doc_i37f["acoplamiento_k"]["interior_relativo_nucleo"]
+        casos.append(("cliente_k_interior_ausente",
+                      _resellar(doc_i37f, raiz / "cliente-k-interior-ausente")
+                      == 3,
+                      "paquete de Acto 36 sin interior relativo -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

@@ -1902,6 +1902,26 @@ CRITERIO_MARGEN_CHEBYSHEV = (
     "con A d = e_{S*} y suma_i d_i = 0: el excedente se redistribuye sin "
     "mover la eficiencia. Todo es int y Fraction; cero float, cero red."
 )
+CRITERIO_INTERIOR_RELATIVO = (
+    "interior relativo del nucleo restaurado. Sobre c~ = c + dc+ se enumeran "
+    "los vertices exactos del nucleo C_0(c~) y se aislan las coaliciones "
+    "rigidas S_rig(c~) = {S propia : max_{x en C_0} (c~(S) - x(S)) = 0} = "
+    "{S : min_{vertice v} v(S) = c~(S)}; por el teorema de las igualdades "
+    "implicitas, aff(C_0) = {x : x(N)=c~(N), x(S)=c~(S) para S en S_rig} y "
+    "dim C_0 = k - rango{e_N} union {e_S : S en S_rig}. Sobre esa cara se "
+    "resuelve el LP exacto rho*_int = max_{x en C_0, rho>=0} rho sujeto a "
+    "x(S)+rho <= c~(S) para S no rigida; el dual es min sum_S s_S lambda_S con "
+    "alpha + sum_{S contiene i, rig} beta_S + sum_{S contiene i, no rig} "
+    "lambda_S = 0, lambda_S >= 0, sum_S lambda_S >= 1 y valor "
+    "alpha c~(N) + sum_rig beta_S c~(S) + sum_no_rig lambda_S c~(S). "
+    "Equivalencia medida: rho*_int > 0 si y solo si dim C_0 >= 1; en interior "
+    "pleno (S_rig = vacio, dim = k-1) rho*_int = rho*; en caras degeneradas "
+    "(0 < dim < k-1) 0 = rho* < rho*_int; en vertices (dim=0) se fija "
+    "rho*_int = 0 por convencion (no hay direcciones libres). El LP se "
+    "traslada a x0 = baricentro de vertices para que todos los terminos "
+    "independientes sean >= 0 y lo resuelve el mismo simplex de Bland. "
+    "Todo es int y Fraction: cero float, cero red, cero reloj."
+)
 
 
 def _datos_reparacion_l2(deltas: dict[tuple[str, ...], int],
@@ -2763,6 +2783,237 @@ def margen_chebyshev_nucleo(deltas: dict[tuple[str, ...], int],
             "anula_eficiencia": direccion["anula_eficiencia"],
             "norma_cuadrada": _racional(direccion["norma_cuadrada"]),
         },
+        "verificado": verificado,
+    }
+
+
+def interior_relativo_nucleo(deltas: dict[tuple[str, ...], int],
+                             clases: tuple[str, ...] = CLASES_K,
+                             reparacion: dict | None = None,
+                             canonica: dict | None = None,
+                             margen: dict | None = None) -> dict:
+    """Coaliciones rígidas y radio inscrito de Chebyshev intrínseco.
+
+    Sobre `c̃ = c + δc†` enumera los vértices exactos de `C₀(c̃)` y aísla las
+    coaliciones rígidas `S_rig` (las que valen `c̃(S)` en todo el núcleo). Por
+    el teorema de las igualdades implícitas, `aff(C₀)` es la intersección de
+    la eficiencia y esas igualdades, de modo que
+    `dim C₀ = k − rango({e_N} ∪ {e_S : S ∈ S_rig})`. Sobre `aff(C₀)` resuelve
+    el LP de Chebyshev intrínseco `ρ*_int = max_x min_{S∉S_rig} (c̃(S) − x(S))`
+    con el mismo símplex de Bland, trasladando por `x₀` (baricentro de
+    vértices) para que todos los términos independientes sean no negativos y
+    la base de holguras sea factible. Publica el centro `x^Cheb,int`, el
+    certificado dual exacto, la identidad de rango y la equivalencia
+    `ρ*_int > 0 ⇔ dim C₀ ≥ 1`; en `dim C₀ = 0` fija `ρ*_int = 0` por
+    convención (no hay direcciones libres). Todo es `int` y `Fraction`.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("interior relativo requiere entre dos y cinco clases")
+    if reparacion is None:
+        reparacion = reparacion_minima_nucleo(deltas, clases)
+    if canonica is None:
+        canonica = reparacion_canonica_l2(deltas, clases,
+                                          reparacion=reparacion)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    delta = {tuple(v["coalicion"]): _de_racional(v["valor"])
+             for v in canonica["delta_canonico"]}
+    if set(delta) != set(propias):
+        raise ValueError("interior relativo: delta canonico incompleto")
+    g = _g(deltas)
+    c_rep = {s: Fraction(g(s)) + delta[s] for s in propias}
+    c_rep[clases] = Fraction(g(clases))
+    indices = _indices_clases(clases)
+    eps = epsilon_least_core(c_rep, clases)
+    rho = -eps
+    if eps > 0:
+        raise ValueError("interior relativo: el nucleo no esta restaurado")
+    verts = _vertices_nivel(c_rep, clases, Fraction(0))
+    if not verts:
+        raise ValueError("interior relativo: nucleo sin vertices")
+    dim = _rango_afin(verts)
+
+    # Coaliciones rigidas: el minimo sobre vertices alcanza la capacidad.
+    rigidas = []
+    for s in propias:
+        minimo = min(sum((v[i] for i in indices[s]), Fraction(0))
+                     for v in verts)
+        if minimo == c_rep[s]:
+            rigidas.append(s)
+    rigidas_set = set(rigidas)
+    no_rigidas = [s for s in propias if s not in rigidas_set]
+    filas_rango = [[1] * k]
+    for s in rigidas:
+        filas_rango.append([1 if c in s else 0 for c in clases])
+    rango = _rango_entero(filas_rango)
+    identidad_rango = rango == k - dim
+    dim_cierra = margen is None or margen.get("dim_core") == dim
+
+    # Baricentro exacto de los vertices: punto relativo interior si dim >= 1.
+    m = len(verts)
+    x0 = [sum((v[i] for v in verts), Fraction(0)) / m for i in range(k)]
+    slacks = {s: c_rep[s] - sum((x0[i] for i in indices[s]), Fraction(0))
+              for s in no_rigidas}
+    if dim >= 1 and any(v <= 0 for v in slacks.values()):
+        raise ValueError("interior relativo: baricentro no interior")
+
+    lp_aplica = dim >= 1
+    if lp_aplica:
+        # Variables: p_1..p_k, q_1..q_k, rho, con w = p - q y x = x0 + w.
+        nvar = 2 * k + 1
+        A: list[list[Fraction]] = []
+        bvec: list[Fraction] = []
+        etiquetas: list[tuple] = []
+
+        def fila_w(coal: tuple, signo: int) -> list[Fraction]:
+            fila = [Fraction(0)] * nvar
+            for i in indices[coal]:
+                fila[i] += signo
+                fila[k + i] -= signo
+            return fila
+
+        # Igualdades: eficiencia y rigidas, como parejas <= / <=.
+        for signo in (1, -1):
+            A.append(fila_w(clases, signo))
+            bvec.append(Fraction(0))
+            etiquetas.append(("igualdad", "N", signo))
+        for s in rigidas:
+            for signo in (1, -1):
+                A.append(fila_w(s, signo))
+                bvec.append(Fraction(0))
+                etiquetas.append(("igualdad", s, signo))
+        # Desigualdades no rigidas: w(S) + rho <= c~(S) - x0(S) > 0.
+        for s in no_rigidas:
+            fila = fila_w(s, 1)
+            fila[2 * k] = Fraction(1)
+            A.append(fila)
+            bvec.append(slacks[s])
+            etiquetas.append(("desigualdad", s, 0))
+        cvec = [Fraction(0)] * (2 * k) + [Fraction(1)]
+        resuelto = _simplex_max(A, bvec, cvec)
+        if resuelto is None:
+            raise ValueError("interior relativo: LP no acotado")
+        rho_int, z, base = resuelto
+        precios = _precios_duales(A, bvec, cvec, base)
+        w = [z[i] - z[k + i] for i in range(k)]
+        centro = [x0[i] + w[i] for i in range(k)]
+
+        # Certificado dual: alpha libre, beta_S libre en rigidas, lambda >= 0.
+        alpha = Fraction(0)
+        beta = {s: Fraction(0) for s in rigidas}
+        lam = {s: Fraction(0) for s in no_rigidas}
+        for j, etiqueta in enumerate(etiquetas):
+            if etiqueta[0] == "igualdad":
+                valor = precios[j] * etiqueta[2]
+                if etiqueta[1] == "N":
+                    alpha += valor
+                else:
+                    beta[etiqueta[1]] += valor
+            else:
+                lam[etiqueta[1]] = precios[j]
+        dual_factible = all(v >= 0 for v in precios)
+        cobertura = []
+        for i, c in enumerate(clases):
+            lhs = alpha + sum((beta[s] for s in rigidas if c in s),
+                              Fraction(0)) + sum(
+                (lam[s] for s in no_rigidas if c in s), Fraction(0))
+            cobertura.append(lhs == 0)
+        suma_pesos = sum(lam.values(), Fraction(0))
+        objetivo = (alpha * c_rep[clases]
+                    + sum((beta[s] * c_rep[s] for s in rigidas),
+                          Fraction(0))
+                    + sum((lam[s] * c_rep[s] for s in no_rigidas),
+                          Fraction(0)))
+        primal_factible = (
+            sum(centro, Fraction(0)) == c_rep[clases]
+            and all(sum((centro[i] for i in indices[s]), Fraction(0))
+                    == c_rep[s] for s in rigidas)
+            and all(sum((centro[i] for i in indices[s]), Fraction(0))
+                    + rho_int <= c_rep[s] for s in no_rigidas))
+        holgura_int = min(
+            (c_rep[s] - sum((centro[i] for i in indices[s]),
+                            Fraction(0)) for s in no_rigidas),
+            default=Fraction(0))
+        identidad_dual = (suma_pesos >= 1 and all(cobertura)
+                          and dual_factible and objetivo == rho_int
+                          and holgura_int == rho_int)
+        dual = {
+            "aplica": True,
+            "cobertura_eficiencia": _racional(alpha),
+            "multiplicadores_rigidos": [
+                {"coalicion": list(s), "valor": _racional(beta[s])}
+                for s in rigidas],
+            "pesos_no_rigidos": [
+                {"coalicion": list(s), "peso": _racional(lam[s])}
+                for s in no_rigidas],
+            "suma_pesos_no_rigidos": _racional(suma_pesos),
+            "suma_pesos_ge_uno": suma_pesos >= 1,
+            "cobertura_clases": all(cobertura),
+            "dual_factible": dual_factible,
+            "objetivo": _racional(objetivo),
+            "identidad_radio": objetivo == rho_int,
+        }
+    else:
+        centro = x0
+        rho_int = Fraction(0)
+        primal_factible = True
+        # En dim C0 = 0 las igualdades rigidas fijan holgura 0: la
+        # convencion rho*_int = 0 es coherente con la cota de las rigidas.
+        holgura_int = Fraction(0)
+        identidad_dual = True
+        dual = {
+            "aplica": False,
+            "cobertura_eficiencia": None,
+            "multiplicadores_rigidos": [],
+            "pesos_no_rigidos": [],
+            "suma_pesos_no_rigidos": None,
+            "suma_pesos_ge_uno": True,
+            "cobertura_clases": True,
+            "dual_factible": True,
+            "objetivo": None,
+            "identidad_radio": None,
+        }
+
+    interior_pleno = dim == k - 1
+    degenerada = 0 < dim < k - 1
+    vertice = dim == 0
+    coincidencia = interior_pleno and rho_int == rho and not rigidas
+    equivalencia = (rho_int > 0) == (dim >= 1)
+    brecha = rho_int - rho
+    verificado = (
+        identidad_rango and dim_cierra and equivalencia
+        and brecha >= 0 and primal_factible and identidad_dual
+        and (not interior_pleno or coincidencia)
+        and (not vertice or rho_int == 0)
+        and (not degenerada or (rho == 0 and rho_int > 0))
+    )
+    return {
+        "metodo": "interior-relativo-nucleo-v1",
+        "criterio": CRITERIO_INTERIOR_RELATIVO,
+        "clases": list(clases),
+        "epsilon_reparado": _racional(eps),
+        "radio_chebyshev": _racional(rho),
+        "dim_core": dim,
+        "coaliciones_rigidas": [list(s) for s in rigidas],
+        "numero_coaliciones_rigidas": len(rigidas),
+        "rango_rigido": rango,
+        "identidad_rango": identidad_rango,
+        "dimension_cierra": dim_cierra,
+        "interior_pleno": interior_pleno,
+        "es_cara_degenerada": degenerada,
+        "es_vertice_rigido": vertice,
+        "coincide_interior_pleno": coincidencia,
+        "equivalencia_intrinseca": equivalencia,
+        "lp_aplica": lp_aplica,
+        "radio_chebyshev_intrinseco": _racional(rho_int),
+        "centro_chebyshev_intrinseco": [
+            {"clase": c, **_racional(centro[i])}
+            for i, c in enumerate(clases)],
+        "holgura_minima_intrinseca": _racional(holgura_int),
+        "brecha_intrinseca_chebyshev": _racional(brecha),
+        "primal_factible": primal_factible,
+        "certificado_dual": dual,
         "verificado": verificado,
     }
 
@@ -4026,6 +4277,12 @@ def acoplamiento_k(raiz: Path, union: dict,
         bloque["margen_chebyshev"] = margen_chebyshev_nucleo(
             deltas, clases, reparacion=bloque["reparacion_nucleo"],
             canonica=bloque["reparacion_canonica_l2"])
+        # H37_1 · geometria facial del nucleo restaurado: coaliciones rigidas,
+        # rango de la cara y radio inscrito de Chebyshev intrinseco.
+        bloque["interior_relativo_nucleo"] = interior_relativo_nucleo(
+            deltas, clases, reparacion=bloque["reparacion_nucleo"],
+            canonica=bloque["reparacion_canonica_l2"],
+            margen=bloque["margen_chebyshev"])
         # H26_1 · la geometría afín y Weber viajan con el recibo.
         bloque["metricas_nucleo"] = _bloque_metricas(
             eps25, verts25, clases, x_nu, delta_union, deltas)
@@ -5007,6 +5264,18 @@ def _self_test() -> int:
         x_centro36 = 0
         brecha_pos36 = 0
         dir_nonula36 = 0
+        # H37_1 · geometria facial: coaliciones rigidas, identidad de rango,
+        # radio de Chebyshev intrinseco y equivalencia rho*_int > 0 <-> dim>=1.
+        fallos37 = []
+        contraste37 = 0
+        rho_int_pos37 = 0
+        dims37 = {}
+        rig_dist37 = {}
+        interior_pleno37 = 0
+        degenerada37 = 0
+        vertice37 = 0
+        coincidencia37 = 0
+        brecha_int_pos37 = 0
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -5517,6 +5786,53 @@ def _self_test() -> int:
                        for v in m36["direccion"]["derivada"]):
                     dir_nonula36 += 1
                 contraste36 += 1
+                # H37_1 · geometria facial del nucleo restaurado: coaliciones
+                # rigidas, rango de la cara, radio intrinseco y equivalencia.
+                i37 = interior_relativo_nucleo(
+                    juego, clases24, reparacion=r33, canonica=l34, margen=m36)
+                if not i37["verificado"]:
+                    fallos37.append((familia, "certificado"))
+                rho_int37 = _de_racional(i37["radio_chebyshev_intrinseco"])
+                if rho_int37 > 0:
+                    rho_int_pos37 += 1
+                if (rho_int37 > 0) != (i37["dim_core"] >= 1):
+                    fallos37.append((familia, "equivalencia"))
+                if not i37["identidad_rango"]:
+                    fallos37.append((familia, "rango"))
+                if i37["dim_core"] == 3:
+                    if not i37["coincide_interior_pleno"]:
+                        fallos37.append((familia, "pleno"))
+                    if rho_int37 != rho36:
+                        fallos37.append((familia, "pleno_radio"))
+                if i37["dim_core"] == 0:
+                    if rho_int37 != 0:
+                        fallos37.append((familia, "vertice"))
+                if i37["es_cara_degenerada"]:
+                    if not (rho36 == 0 and rho_int37 > 0):
+                        fallos37.append((familia, "degenerada"))
+                if _de_racional(i37["brecha_intrinseca_chebyshev"]) < 0:
+                    fallos37.append((familia, "brecha"))
+                if _de_racional(i37["brecha_intrinseca_chebyshev"]) > 0:
+                    brecha_int_pos37 += 1
+                if i37["interior_pleno"]:
+                    interior_pleno37 += 1
+                if i37["es_cara_degenerada"]:
+                    degenerada37 += 1
+                if i37["es_vertice_rigido"]:
+                    vertice37 += 1
+                if i37["coincide_interior_pleno"]:
+                    coincidencia37 += 1
+                dims37[i37["dim_core"]] = dims37.get(i37["dim_core"], 0) + 1
+                nr = i37["numero_coaliciones_rigidas"]
+                rig_dist37[nr] = rig_dist37.get(nr, 0) + 1
+                contraste37 += 1
+        casos.append(("interior_relativo_barrido", not fallos37,
+                      f"juegos={contraste37} fallos={len(fallos37)} "
+                      f"rho_int>0={rho_int_pos37} dims={dims37} "
+                      f"rig={rig_dist37} pleno={interior_pleno37} "
+                      f"degen={degenerada37} vertice={vertice37} "
+                      f"coinc={coincidencia37} "
+                      f"brecha_int>0={brecha_int_pos37}", None))
         casos.append(("nucleo_restaurado_barrido", not fallos35,
                       f"juegos={contraste35} fallos={len(fallos35)} "
                       f"dims={dims35} shapecore={shap_en_nucleo35} "
@@ -6173,6 +6489,92 @@ def _self_test() -> int:
             and m36sim["brecha_estabilidad_chebyshev"]["texto"] == "0/1")
         casos.append(("margen_chebyshev_simetrico", ok_m36sim,
                       f"rho=5 x=0,0,0 vertices=6", None))
+
+        # H37_1 · geometria facial: dos clases con nucleo puntual (S_rig =
+        # {{a},{b}}, rho*_int=0) e interior pleno (S_rig vacio, rho*_int=rho*=1).
+        ir37k2p = interior_relativo_nucleo(
+            {("a",): 1, ("b",): 1, ("a", "b"): 2}, ("a", "b"))
+        ir37k2i = interior_relativo_nucleo(
+            {("a",): 3, ("b",): 0, ("a", "b"): 1}, ("a", "b"))
+        ok_ir37k2 = (
+            ir37k2p["verificado"] and ir37k2p["dim_core"] == 0
+            and ir37k2p["radio_chebyshev_intrinseco"]["texto"] == "0/1"
+            and ir37k2p["coaliciones_rigidas"] == [["a"], ["b"]]
+            and ir37k2p["rango_rigido"] == 2 and ir37k2p["es_vertice_rigido"]
+            and not ir37k2p["lp_aplica"]
+            and ir37k2p["identidad_rango"]
+            and ir37k2i["verificado"] and ir37k2i["dim_core"] == 1
+            and ir37k2i["radio_chebyshev_intrinseco"]["texto"] == "1/1"
+            and ir37k2i["coaliciones_rigidas"] == []
+            and ir37k2i["interior_pleno"] and ir37k2i["coincide_interior_pleno"]
+            and ir37k2i["brecha_intrinseca_chebyshev"]["texto"] == "0/1"
+            and ir37k2i["certificado_dual"]["identidad_radio"]
+            and [v["texto"] for v in ir37k2i["centro_chebyshev_intrinseco"]]
+            == ["2/1", "-1/1"])
+        casos.append(("interior_relativo_k2", ok_ir37k2,
+                      f"punto rho_int=0 rig=a,b · interior rho_int=1", None))
+
+        # H37_1 · cara degenerada: core un segmento (dim 1) con rho*=0; las
+        # rigidas {{b},{a,c}} dan rango 2 = k-dim y el radio intrinseco es 1.
+        _j37deg = {("a",): 2, ("b",): 2, ("c",): 1,
+                   ("a", "b"): 6, ("a", "c"): 1, ("b", "c"): 5,
+                   ("a", "b", "c"): 3}
+        ir37deg = interior_relativo_nucleo(_j37deg, ("a", "b", "c"))
+        _d37deg = ir37deg["certificado_dual"]
+        ok_ir37deg = (
+            ir37deg["verificado"] and ir37deg["dim_core"] == 1
+            and ir37deg["radio_chebyshev"]["texto"] == "0/1"
+            and ir37deg["radio_chebyshev_intrinseco"]["texto"] == "1/1"
+            and ir37deg["coaliciones_rigidas"] == [["b"], ["a", "c"]]
+            and ir37deg["rango_rigido"] == 2 and ir37deg["identidad_rango"]
+            and ir37deg["es_cara_degenerada"]
+            and not ir37deg["es_vertice_rigido"]
+            and ir37deg["brecha_intrinseca_chebyshev"]["texto"] == "1/1"
+            and [v["texto"] for v in ir37deg["centro_chebyshev_intrinseco"]]
+            == ["1/1", "2/1", "0/1"]
+            and _d37deg["suma_pesos_no_rigidos"]["texto"] == "1/1"
+            and _d37deg["suma_pesos_ge_uno"] and _d37deg["cobertura_clases"]
+            and _d37deg["objetivo"]["texto"] == "1/1"
+            and _d37deg["identidad_radio"])
+        casos.append(("interior_relativo_degenerada", ok_ir37deg,
+                      f"dim=1 rho=0<rho_int=1 rig=b,ac rango=2", None))
+
+        # H37_1 · vertice rigido: C0 es un punto, todas las parejas son
+        # rigidas, rango 3 = k y el radio intrinseco se fija en 0.
+        ir37d0 = interior_relativo_nucleo(_j35d0, ("a", "b", "c"))
+        ok_ir37d0 = (
+            ir37d0["verificado"] and ir37d0["dim_core"] == 0
+            and ir37d0["radio_chebyshev_intrinseco"]["texto"] == "0/1"
+            and ir37d0["coaliciones_rigidas"]
+            == [["a", "b"], ["a", "c"], ["b", "c"]]
+            and ir37d0["rango_rigido"] == 3 and ir37d0["identidad_rango"]
+            and ir37d0["es_vertice_rigido"]
+            and ir37d0["brecha_intrinseca_chebyshev"]["texto"] == "0/1"
+            and [v["texto"] for v in ir37d0["centro_chebyshev_intrinseco"]]
+            == ["8/3", "-4/3", "11/3"])
+        casos.append(("interior_relativo_dim0", ok_ir37d0,
+                      f"rho_int=0 rig=ab,ac,bc rango=3 x=8/3,-4/3,11/3", None))
+
+        # H37_1 · interior pleno simetrico: seis vertices, dim 2 = k-1,
+        # S_rig vacio, rho*_int = rho* = 5 y dual uniforme de peso 1/3.
+        ir37sim = interior_relativo_nucleo(
+            {s: 5 for s in [("a",), ("b",), ("c",),
+                            ("a", "b"), ("a", "c"), ("b", "c")]}
+            | {("a", "b", "c"): 0}, ("a", "b", "c"))
+        ok_ir37sim = (
+            ir37sim["verificado"] and ir37sim["dim_core"] == 2
+            and ir37sim["radio_chebyshev_intrinseco"]["texto"] == "5/1"
+            and ir37sim["coaliciones_rigidas"] == []
+            and ir37sim["rango_rigido"] == 1 and ir37sim["identidad_rango"]
+            and ir37sim["interior_pleno"] and ir37sim["coincide_interior_pleno"]
+            and ir37sim["brecha_intrinseca_chebyshev"]["texto"] == "0/1"
+            and ir37sim["certificado_dual"]["suma_pesos_no_rigidos"]["texto"]
+            == "1/1"
+            and ir37sim["certificado_dual"]["objetivo"]["texto"] == "5/1"
+            and [v["texto"] for v in ir37sim["centro_chebyshev_intrinseco"]]
+            == ["0/1", "0/1", "0/1"])
+        casos.append(("interior_relativo_pleno", ok_ir37sim,
+                      f"dim=2 rho_int=5 rig=vacio dual=1/3", None))
 
         # H32_1 · canario real de `agent-browser`: dos camaras, muro en 3/5
         # con salto D+ - D- = 5/6 y margen -5/6. eps* ya es 0 en t=0, de
