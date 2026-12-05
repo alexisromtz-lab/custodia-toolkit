@@ -1858,6 +1858,274 @@ def _nk_nucleo_restaurado(g, clases, bloque, rep_l2, e):
         "nucleo_restaurado: verificado")
 
 
+CRITERIO_MARGEN_CHEBYSHEV = (
+    "radio inscrito de Chebyshev del nucleo restaurado. Sobre c~ = c + dc+ se "
+    "resuelve el LP exacto rho* = max_{x} min_{S propia} (c~(S) - x(S)) con "
+    "x(N)=c~(N); el centro de Chebyshev x_Cheb es el baricentro exacto de los "
+    "vertices del least core C_{eps*}(c~). Teorema medido: rho* = -eps*(c~), "
+    "porque eps* = min_x max_S (x(S)-c~(S)) y min_S (c~(S)-x(S)) = "
+    "-max_S (x(S)-c~(S)) para todo x eficiente; luego el conjunto de centros "
+    "de Chebyshev es exactamente el least core. El certificado dual es una "
+    "coleccion balanceada eta_S >= 0, sum_S eta_S = 1, cobertura comun beta = "
+    "sum_{S contiene i} eta_S, con rho* = sum_S eta_S c~(S) - beta c~(N). "
+    "correccion de la hipotesis: rho* > 0 si y solo si el nucleo C_0(c~) tiene "
+    "interior relativo no vacio, es decir dim C_0 = k-1; rho* = 0 cubre toda "
+    "cara propia (dim 0, 1, ..., k-2), no solo el punto rigido dim=0. La "
+    "direccion d = dx+/dt ante un incremento de capacidad en la coalicion "
+    "critica S* es d = A^T (A A^T)^{-1} e_{S*} sobre el soporte KKT activo, "
+    "con A d = e_{S*} y suma_i d_i = 0: el excedente se redistribuye sin "
+    "mover la eficiencia. Todo es int y Fraction; cero float, cero red."
+)
+
+
+def _nk_vertices_nivel(g, clases, nivel):
+    """Vertices exactos de `C_t = {x : x(N)=c(N), x(S)<=c(S)+t}`."""
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (2 <= n <= 5):
+        raise ValueError("vertices de nivel requiere entre dos y cinco clases")
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    indices = _nk_indices(clases)
+    vertices = []
+    vistos = set()
+    for combo in combinations(propias, n - 1):
+        A = [[1] * n]
+        b = [g(clases)]
+        for s in combo:
+            A.append(_nk_fila(s, indices, n))
+            b.append(g(s) + nivel)
+        sol = _nk_sistema(A, b)
+        if sol is None:
+            continue
+        if any(_nk_exceso(sol, indices, g, s) > nivel for s in propias):
+            continue
+        clave = tuple(sol)
+        if clave in vistos:
+            continue
+        vistos.add(clave)
+        vertices.append(sol)
+    return vertices
+
+
+def _nk_direccion_soporte(soporte, critica, clases):
+    """`d = A^T (A A^T)^{-1} e_{S*}` sobre el soporte KKT y la eficiencia."""
+    k = len(clases)
+    indices = _nk_indices(clases)
+    filas = [_nk_fila(s, indices, k) for s in soporte] + [[1] * k]
+    m = len(filas)
+    G = [[sum(filas[i][q] * filas[j][q] for q in range(k))
+          for j in range(m)] for i in range(m)]
+    rhs = [1 if (critica is not None and s == critica) else 0
+           for s in soporte] + [0]
+    w = _nk_sistema(G, rhs)
+    if w is None:
+        d = [Fraction(0)] * k
+        resuelto = False
+    else:
+        d = [sum(w[i] * filas[i][q] for i in range(m))
+             for q in range(k)]
+        resuelto = all(sum(filas[i][q] * d[q] for q in range(k)) == rhs[i]
+                       for i in range(m))
+    return {
+        "derivada": d,
+        "resuelto": resuelto,
+        "anula_eficiencia": sum(d, Fraction(0)) == 0,
+        "norma_cuadrada": sum((v * v for v in d), Fraction(0)),
+    }
+
+
+def _nk_margen_calcula(g, clases):
+    """Rehace el bloque de margen de Chebyshev desde `c~`, sin leer el recibo."""
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    indices = _nk_indices(clases)
+    eps = _nk_eps(g, clases)
+    rho = -eps
+    _, vertices = _nk_vertices(g, clases)
+    m = len(vertices)
+    centro = [sum((v[i] for v in vertices), Fraction(0)) / m
+              for i in range(k)]
+    holgura_centro = min((g(s)
+                          - sum((centro[i] for i in indices[s]),
+                                Fraction(0))
+                          for s in propias), default=Fraction(0))
+    dim_least = _nk_rango_afin(vertices)
+    nucleo_no_vacio = eps <= 0
+    v0 = (_nk_vertices_nivel(g, clases, Fraction(0))
+          if nucleo_no_vacio else [])
+    dim_core = _nk_rango_afin(v0) if v0 else -1
+    interior = dim_core == k - 1
+    equivalencia = (rho > 0) == interior
+    optimas = (_nk_collecciones_optimas(g, clases, eps)
+               if nucleo_no_vacio else [])
+    if optimas:
+        mu, coleccion = optimas[0]
+        suma_pesos = sum((w for _s, w in coleccion), Fraction(0))
+        coberturas = [sum((w for s, w in coleccion if c in s), Fraction(0))
+                      for c in clases]
+        balanceada = all(v == coberturas[0] for v in coberturas) \
+            and suma_pesos == 1
+        objetivo = mu * g(clases) - sum(
+            (w * g(s) for s, w in coleccion), Fraction(0))
+        dual = {
+            "cobertura": _nk_rat(mu),
+            "pesos": [{"coalicion": list(s), "peso": _nk_rat(w)}
+                      for s, w in coleccion],
+            "suma_pesos": _nk_rat(suma_pesos),
+            "balanceada": balanceada,
+            "objetivo": _nk_rat(objetivo),
+            "identidad_epsilon": objetivo == eps,
+        }
+    else:
+        dual = {
+            "cobertura": None, "pesos": [], "suma_pesos": None,
+            "balanceada": False, "objetivo": None,
+            "identidad_epsilon": False,
+        }
+    if nucleo_no_vacio:
+        marginales = _nk_marginales(g, clases)
+        y = [sum((v[i] for v in marginales), Fraction(0)) / len(marginales)
+             for i in range(k)]
+        pr = _nk_proyeccion_least_core(g, clases, y, nivel=Fraction(0))
+        x = pr["x"]
+        holgura_proy = min((g(s)
+                            - sum((x[i] for i in indices[s]), Fraction(0))
+                            for s in propias), default=Fraction(0))
+        brecha = rho - holgura_proy
+        proyeccion_centro = holgura_proy == rho
+        soporte = [tuple(s) for s in pr["soporte"]]
+        mults = {tuple(f["clases"]):
+                 Fraction(f["valor"]["num"], f["valor"]["den"])
+                 for f in pr["multiplicadores"]}
+        if soporte:
+            critica = max(soporte,
+                          key=lambda s: (mults.get(s, Fraction(0)),
+                                         -len(s), s))
+        else:
+            critica = min(propias, key=lambda s: (
+                g(s) - sum((x[i] for i in indices[s]), Fraction(0)),
+                len(s), s))
+        direccion = _nk_direccion_soporte(soporte, critica, clases)
+        dir_bloque = {
+            "disponible": True,
+            "coalicion_critica": list(critica),
+            "en_soporte": critica in soporte,
+            "soporte_kkt": [list(s) for s in soporte],
+            "multiplicador_critico": _nk_rat(mults.get(critica,
+                                                       Fraction(0))),
+            "derivada": [{"clase": c,
+                          "valor": _nk_rat(direccion["derivada"][i])}
+                         for i, c in enumerate(clases)],
+            "resuelto": direccion["resuelto"],
+            "anula_eficiencia": direccion["anula_eficiencia"],
+            "norma_cuadrada": _nk_rat(direccion["norma_cuadrada"]),
+        }
+        primal = pr["primal_factible"]
+        dual_fact = pr["dual_factible"]
+        eficiente = pr["eficiente"]
+    else:
+        holgura_proy = None
+        brecha = None
+        proyeccion_centro = False
+        dir_bloque = {
+            "disponible": False,
+            "coalicion_critica": [],
+            "en_soporte": False,
+            "soporte_kkt": [],
+            "multiplicador_critico": _nk_rat(Fraction(0)),
+            "derivada": [{"clase": c, "valor": _nk_rat(Fraction(0))}
+                         for c in clases],
+            "resuelto": True,
+            "anula_eficiencia": True,
+            "norma_cuadrada": _nk_rat(Fraction(0)),
+        }
+        primal = dual_fact = eficiente = False
+    centro_optimo = holgura_centro == rho
+    brecha_no_negativa = brecha is not None and brecha >= 0
+    verificado = (
+        nucleo_no_vacio
+        and centro_optimo
+        and primal and dual_fact and eficiente
+        and brecha_no_negativa
+        and dual["balanceada"] and dual["identidad_epsilon"]
+        and equivalencia
+        and dir_bloque["resuelto"] and dir_bloque["anula_eficiencia"]
+        and proyeccion_centro == (brecha == 0)
+    )
+    return {
+        "metodo": "margen-chebyshev-nucleo-v1",
+        "criterio": CRITERIO_MARGEN_CHEBYSHEV,
+        "clases": list(clases),
+        "epsilon_reparado": _nk_rat(eps),
+        "radio_chebyshev": _nk_rat(rho),
+        "numero_vertices_least_core": m,
+        "dim_least_core": dim_least,
+        "centro_chebyshev": [{"clase": c, **_nk_rat(centro[i])}
+                             for i, c in enumerate(clases)],
+        "holgura_centro": _nk_rat(holgura_centro),
+        "centro_es_optimo": centro_optimo,
+        "numero_vertices_core": len(v0),
+        "dim_core": dim_core,
+        "nucleo_no_vacio": nucleo_no_vacio,
+        "interior_estricto": interior,
+        "equivale_radio_positivo": equivalencia,
+        "holgura_proyeccion": (_nk_rat(holgura_proy)
+                               if holgura_proy is not None else None),
+        "proyeccion_es_centro": proyeccion_centro,
+        "brecha_estabilidad_chebyshev": (_nk_rat(brecha)
+                                         if brecha is not None else None),
+        "brecha_no_negativa": brecha_no_negativa,
+        "certificado_dual": dual,
+        "direccion": dir_bloque,
+        "verificado": verificado,
+    }
+
+
+def _nk_margen_chebyshev(g, clases, bloque, rep_l2, e):
+    """Verifica el margen de Chebyshev recomputando `c~` desde el delta L2."""
+    clases = tuple(sorted(clases))
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    claves = {"metodo", "criterio", "clases", "epsilon_reparado",
+              "radio_chebyshev", "numero_vertices_least_core",
+              "dim_least_core", "centro_chebyshev", "holgura_centro",
+              "centro_es_optimo", "numero_vertices_core", "dim_core",
+              "nucleo_no_vacio", "interior_estricto",
+              "equivale_radio_positivo", "holgura_proyeccion",
+              "proyeccion_es_centro", "brecha_estabilidad_chebyshev",
+              "brecha_no_negativa", "certificado_dual", "direccion",
+              "verificado"}
+    if not isinstance(bloque, dict) or set(bloque) != claves:
+        e.append("margen_chebyshev: claves")
+        return
+    chk(e, bloque.get("metodo") == "margen-chebyshev-nucleo-v1",
+        "margen_chebyshev: metodo")
+    chk(e, bloque.get("criterio") == CRITERIO_MARGEN_CHEBYSHEV,
+        "margen_chebyshev: criterio")
+    chk(e, bloque.get("clases") == list(clases),
+        "margen_chebyshev: clases")
+    if not isinstance(rep_l2, dict):
+        e.append("margen_chebyshev: reparacion L2 ausente")
+        return
+    delta = _nk_mapa_coal(rep_l2.get("delta_canonico"), "valor",
+                          "margen_chebyshev: delta L2", e)
+    if delta is None or set(delta) != set(propias):
+        e.append("margen_chebyshev: cobertura delta")
+        return
+    reparado = {s: g(s) + delta[s] for s in propias}
+    reparado[clases] = g(clases)
+
+    def _g_rep(s, _r=reparado):
+        t = tuple(sorted(s))
+        return Fraction(0) if not t else _r[t]
+
+    esperado = _nk_margen_calcula(_g_rep, clases)
+    if bloque != esperado:
+        e.append("margen_chebyshev: no coincide")
+    chk(e, bloque.get("verificado") is True,
+        "margen_chebyshev: verificado")
+
+
 def _nk_bloque_intervalos(vertices, clases, x_nu):
     filas = []
     for i, c in enumerate(clases):
@@ -2644,13 +2912,17 @@ def _nk_d2(a, b):
     return sum(((a[i] - b[i]) ** 2 for i in range(len(a))), Fraction(0))
 
 
-def _nk_proyeccion_least_core(g, clases, y):
-    """Proyeccion euclidea exacta sobre el least core por conjunto activo."""
+def _nk_proyeccion_least_core(g, clases, y, nivel=None):
+    """Proyeccion euclidea exacta por conjunto activo.
+
+    Con `nivel=None` proyecta sobre el least core `x(S)<=c(S)+eps*`; con
+    `nivel=0` proyecta sobre el nucleo `C_0`, como exige H36.
+    """
     clases = tuple(sorted(clases))
     n = len(clases)
     if not (2 <= n <= 5):
         raise ValueError("proyeccion requiere entre dos y cinco clases")
-    eps = _nk_eps(g, clases)
+    eps = _nk_eps(g, clases) if nivel is None else Fraction(nivel)
     total = g(clases)
     propias = [s for s in _nk_subs(clases) if s != clases]
     indices = _nk_indices(clases)
@@ -2771,7 +3043,7 @@ def nucleolo_k(ak, g, clases, phi, e):
                "dividendos_harsanyi", "dualidad_bondareva",
                "sensibilidad_dual", "transicion_camara",
                "reparacion_nucleo", "reparacion_canonica_l2",
-               "nucleo_restaurado_canonico")
+               "nucleo_restaurado_canonico", "margen_chebyshev")
     if n > 5:
         chk(e, all(ak.get(k) is None
                    for k in nombres + ("proyeccion_nucleo",)),
@@ -2818,6 +3090,8 @@ def nucleolo_k(ak, g, clases, phi, e):
                       ak.get("reparacion_nucleo"), e)
     _nk_nucleo_restaurado(g, clases, ak.get("nucleo_restaurado_canonico"),
                           ak.get("reparacion_canonica_l2"), e)
+    _nk_margen_chebyshev(g, clases, ak.get("margen_chebyshev"),
+                         ak.get("reparacion_canonica_l2"), e)
     if n <= 4:
         beta_ef = {f["clase"]: Fraction(f["valor"]["num"],
                                        f["valor"]["den"])
@@ -2856,7 +3130,7 @@ def acop_k(c, e):
              "dividendos_harsanyi", "dualidad_bondareva",
              "sensibilidad_dual", "transicion_camara",
              "reparacion_nucleo", "reparacion_canonica_l2",
-             "nucleo_restaurado_canonico"}
+             "nucleo_restaurado_canonico", "margen_chebyshev"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),

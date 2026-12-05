@@ -1103,6 +1103,46 @@ def _vertices_least_core(deltas: dict[tuple[str, ...], int],
     return eps, vertices
 
 
+def _vertices_nivel(deltas: dict[tuple[str, ...], int],
+                    clases: tuple[str, ...],
+                    nivel: Fraction) -> list:
+    """Vértices exactos de `C_t(c) = {x : x(N)=c(N), x(S) <= c(S)+t}`.
+
+    Generaliza `_vertices_least_core` a un nivel arbitrario `t`: con `t=0`
+    devuelve los vértices del núcleo `C_0`, que es lo que hace falta para
+    medir su dimensión afín real (la del least core `C_{ε*}` no es la del
+    núcleo). Todo es exacto; si el cuerpo es vacío devuelve la lista vacía.
+    """
+    from itertools import combinations
+
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (2 <= n <= 5):
+        raise ValueError("vertices de nivel requiere entre dos y cinco clases")
+    g = _g(deltas)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    indices = _indices_clases(clases)
+    vertices: list[list[Fraction]] = []
+    vistos: set[tuple] = set()
+    for combo in combinations(propias, n - 1):
+        A = [[1] * n]
+        b = [g(clases)]
+        for s in combo:
+            A.append(_fila_sub(s, indices, n))
+            b.append(g(s) + nivel)
+        sol = _sistema_exacto(A, b)
+        if sol is None:
+            continue
+        if any(_exceso_nu(sol, indices, g, s) > nivel for s in propias):
+            continue
+        clave = tuple(sol)
+        if clave in vistos:
+            continue
+        vistos.add(clave)
+        vertices.append(sol)
+    return vertices
+
+
 CRITERIO_BONDAREVA = (
     "dualidad Bondareva-Shapley exacta: todo optimo del least core admite pesos "
     "lam_S >= 0 sobre coaliciones propias con sum_S lam_S = 1 y cobertura comun "
@@ -1844,6 +1884,24 @@ CRITERIO_NUCLEO_RESTAURADO = (
     "distancia se publica en forma radical exacta a/b*sqrt(r) con r libre de "
     "cuadrados: no hay float, solo enteros y Fraction."
 )
+CRITERIO_MARGEN_CHEBYSHEV = (
+    "radio inscrito de Chebyshev del nucleo restaurado. Sobre c~ = c + dc+ se "
+    "resuelve el LP exacto rho* = max_{x} min_{S propia} (c~(S) - x(S)) con "
+    "x(N)=c~(N); el centro de Chebyshev x_Cheb es el baricentro exacto de los "
+    "vertices del least core C_{eps*}(c~). Teorema medido: rho* = -eps*(c~), "
+    "porque eps* = min_x max_S (x(S)-c~(S)) y min_S (c~(S)-x(S)) = "
+    "-max_S (x(S)-c~(S)) para todo x eficiente; luego el conjunto de centros "
+    "de Chebyshev es exactamente el least core. El certificado dual es una "
+    "coleccion balanceada eta_S >= 0, sum_S eta_S = 1, cobertura comun beta = "
+    "sum_{S contiene i} eta_S, con rho* = sum_S eta_S c~(S) - beta c~(N). "
+    "correccion de la hipotesis: rho* > 0 si y solo si el nucleo C_0(c~) tiene "
+    "interior relativo no vacio, es decir dim C_0 = k-1; rho* = 0 cubre toda "
+    "cara propia (dim 0, 1, ..., k-2), no solo el punto rigido dim=0. La "
+    "direccion d = dx+/dt ante un incremento de capacidad en la coalicion "
+    "critica S* es d = A^T (A A^T)^{-1} e_{S*} sobre el soporte KKT activo, "
+    "con A d = e_{S*} y suma_i d_i = 0: el excedente se redistribuye sin "
+    "mover la eficiencia. Todo es int y Fraction; cero float, cero red."
+)
 
 
 def _datos_reparacion_l2(deltas: dict[tuple[str, ...], int],
@@ -2477,6 +2535,234 @@ def nucleo_restaurado_canonico(deltas: dict[tuple[str, ...], int],
         "holgura_proyeccion_minima": pr["holgura_minima"],
         "primal_factible": pr["primal_factible"],
         "dual_factible": pr["dual_factible"],
+        "verificado": verificado,
+    }
+
+
+def _direccion_soporte(soporte: list, critica: tuple | None,
+                       clases: tuple[str, ...]) -> dict:
+    """Derivada afín `d = A^T (A A^T)^{-1} e_{S*}` sobre el soporte KKT.
+
+    `A` apila las filas indicadoras del soporte KKT publicado y la fila de
+    eficiencia `1`; el término independiente vale `1` en `S*` y `0` en las
+    demás filas. La solución de mínima norma satisface `A d = e_{S*}` (de ahí
+    `sum_i d_i = 0`) y es la derivada exacta de la proyección sobre la
+    variedad afín del soporte cuando la capacidad de `S*` sube linealmente.
+    """
+    k = len(clases)
+    indices = _indices_clases(clases)
+    filas = [_fila_sub(s, indices, k) for s in soporte] + [[1] * k]
+    m = len(filas)
+    G = [[sum(filas[i][q] * filas[j][q] for q in range(k))
+          for j in range(m)] for i in range(m)]
+    rhs = [1 if (critica is not None and s == critica) else 0
+           for s in soporte] + [0]
+    w = _sistema_exacto(G, rhs)
+    if w is None:
+        d = [Fraction(0)] * k
+        resuelto = False
+    else:
+        d = [sum(w[i] * filas[i][q] for i in range(m))
+             for q in range(k)]
+        resuelto = all(sum(filas[i][q] * d[q] for q in range(k)) == rhs[i]
+                       for i in range(m))
+    return {
+        "derivada": d,
+        "resuelto": resuelto,
+        "anula_eficiencia": sum(d, Fraction(0)) == 0,
+        "norma_cuadrada": sum((v * v for v in d), Fraction(0)),
+    }
+
+
+def margen_chebyshev_nucleo(deltas: dict[tuple[str, ...], int],
+                            clases: tuple[str, ...] = CLASES_K,
+                            reparacion: dict | None = None,
+                            canonica: dict | None = None) -> dict:
+    """Radio inscrito de Chebyshev del núcleo restaurado y centro exacto.
+
+    Sobre `c̃ = c + δc†` se mide `ρ* = max_x min_{S⊊N} (c̃(S) − x(S))` con
+    `x(N)=c̃(N)`. La identidad clave es `ρ* = −ε*(c̃)`: para todo `x`
+    eficiente, `min_S (c̃(S)−x(S)) = −max_S (x(S)−c̃(S))`. El conjunto de
+    centros es el least core `C_{ε*}`; se publica su baricentro vértice a
+    vértice. La dimensión real del núcleo `C_0` se mide a nivel `0` (no con la
+    del least core) y decide el interior relativo: `ρ*>0` si y solo si
+    `dim C_0 = k−1`. Se contrasta `x†` (proyección canónica de Shapley) con el
+    radio mediante la brecha `ρ* − holgura_min(x†) ≥ 0`, y se da la derivada
+    direccional exacta de `x†` ante un aumento de capacidad en la coalición
+    crítica. Todo es `int` y `Fraction`: cero `float`, cero red, cero reloj.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("margen de Chebyshev requiere entre dos y cinco clases")
+    if reparacion is None:
+        reparacion = reparacion_minima_nucleo(deltas, clases)
+    if canonica is None:
+        canonica = reparacion_canonica_l2(deltas, clases,
+                                          reparacion=reparacion)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    delta = {tuple(v["coalicion"]): _de_racional(v["valor"])
+             for v in canonica["delta_canonico"]}
+    if set(delta) != set(propias):
+        raise ValueError("margen de Chebyshev: delta canonico incompleto")
+    g = _g(deltas)
+    c_rep = {s: Fraction(g(s)) + delta[s] for s in propias}
+    c_rep[clases] = Fraction(g(clases))
+    g_rep = _g(c_rep)
+    indices = _indices_clases(clases)
+    eps = epsilon_least_core(c_rep, clases)
+    rho = -eps
+    _, vertices = _vertices_least_core(c_rep, clases)
+    m = len(vertices)
+    centro = [sum((v[i] for v in vertices), Fraction(0)) / m
+              for i in range(k)]
+    holgura_centro = min((c_rep[s]
+                          - sum((centro[i] for i in indices[s]),
+                                Fraction(0))
+                          for s in propias), default=Fraction(0))
+    dim_least = _rango_afin(vertices)
+    nucleo_no_vacio = eps <= 0
+    if nucleo_no_vacio:
+        v0 = _vertices_nivel(c_rep, clases, Fraction(0))
+    else:
+        v0 = []
+    dim_core = _rango_afin(v0) if v0 else -1
+    interior = dim_core == k - 1
+    equivalencia = (rho > 0) == interior
+
+    # Certificado dual: una coleccion balanceada optima del least core.
+    optimas = _colecciones_optimas(c_rep, clases, eps) if nucleo_no_vacio \
+        else []
+    if optimas:
+        mu, coleccion = optimas[0]
+        pesos = [{"coalicion": list(s), "peso": _racional(w)}
+                 for s, w in coleccion]
+        suma_pesos = sum((w for _s, w in coleccion), Fraction(0))
+        coberturas = [sum((w for s, w in coleccion if c in s), Fraction(0))
+                      for c in clases]
+        balanceada = all(v == coberturas[0] for v in coberturas) \
+            and suma_pesos == 1
+        objetivo = mu * c_rep[clases] - sum(
+            (w * c_rep[s] for s, w in coleccion), Fraction(0))
+        dual = {
+            "cobertura": _racional(mu),
+            "pesos": pesos,
+            "suma_pesos": _racional(suma_pesos),
+            "balanceada": balanceada,
+            "objetivo": _racional(objetivo),
+            "identidad_epsilon": objetivo == eps,
+        }
+    else:
+        dual = {
+            "cobertura": None, "pesos": [], "suma_pesos": None,
+            "balanceada": False, "objetivo": None,
+            "identidad_epsilon": False,
+        }
+
+    # Proyección canónica x† sobre C_0 y su holgura mínima.
+    if nucleo_no_vacio:
+        phi = _shapley_diferencias(c_rep, clases)
+        y = [phi[c] for c in clases]
+        pr = _proyeccion_least_core(c_rep, clases, y, nivel=Fraction(0))
+        x = pr["x"]
+        holgura_proy = min((c_rep[s]
+                            - sum((x[i] for i in indices[s]), Fraction(0))
+                            for s in propias), default=Fraction(0))
+        brecha = rho - holgura_proy
+        proyeccion_centro = holgura_proy == rho
+        soporte = [tuple(s) for s in pr["soporte"]]
+        mults = {tuple(f["clases"]): _de_racional(f["valor"])
+                 for f in pr["multiplicadores"]}
+        if soporte:
+            critica = max(soporte,
+                          key=lambda s: (mults.get(s, Fraction(0)),
+                                         -len(s), s))
+        else:
+            critica = min(propias, key=lambda s: (
+                c_rep[s] - sum((x[i] for i in indices[s]), Fraction(0)),
+                len(s), s))
+        direccion = _direccion_soporte(soporte, critica, clases)
+        direccion.update({
+            "disponible": True,
+            "coalicion_critica": list(critica),
+            "en_soporte": critica in soporte,
+            "soporte_kkt": [list(s) for s in soporte],
+            "multiplicador_critico": _racional(mults.get(
+                critica, Fraction(0))),
+        })
+        primal = pr["primal_factible"]
+        dual_fact = pr["dual_factible"]
+        eficiente = pr["eficiente"]
+    else:
+        phi = {}
+        pr = None
+        x = []
+        holgura_proy = None
+        brecha = None
+        proyeccion_centro = False
+        direccion = {
+            "disponible": False,
+            "coalicion_critica": [],
+            "en_soporte": False,
+            "soporte_kkt": [],
+            "multiplicador_critico": _racional(Fraction(0)),
+            "derivada": [],
+            "resuelto": True,
+            "anula_eficiencia": True,
+            "norma_cuadrada": _racional(Fraction(0)),
+        }
+        primal = dual_fact = eficiente = False
+
+    centro_optimo = holgura_centro == rho
+    brecha_no_negativa = (brecha is not None and brecha >= 0)
+    verificado = (
+        nucleo_no_vacio
+        and centro_optimo
+        and pr is not None
+        and primal and dual_fact and eficiente
+        and brecha_no_negativa
+        and dual["balanceada"] and dual["identidad_epsilon"]
+        and equivalencia
+        and direccion["resuelto"] and direccion["anula_eficiencia"]
+        and proyeccion_centro == (brecha == 0)
+    )
+    return {
+        "metodo": "margen-chebyshev-nucleo-v1",
+        "criterio": CRITERIO_MARGEN_CHEBYSHEV,
+        "clases": list(clases),
+        "epsilon_reparado": _racional(eps),
+        "radio_chebyshev": _racional(rho),
+        "numero_vertices_least_core": m,
+        "dim_least_core": dim_least,
+        "centro_chebyshev": [{"clase": c, **_racional(centro[i])}
+                             for i, c in enumerate(clases)],
+        "holgura_centro": _racional(holgura_centro),
+        "centro_es_optimo": centro_optimo,
+        "numero_vertices_core": len(v0),
+        "dim_core": dim_core,
+        "nucleo_no_vacio": nucleo_no_vacio,
+        "interior_estricto": interior,
+        "equivale_radio_positivo": equivalencia,
+        "holgura_proyeccion": (_racional(holgura_proy)
+                               if holgura_proy is not None else None),
+        "proyeccion_es_centro": proyeccion_centro,
+        "brecha_estabilidad_chebyshev": (_racional(brecha)
+                                         if brecha is not None else None),
+        "brecha_no_negativa": brecha_no_negativa,
+        "certificado_dual": dual,
+        "direccion": {
+            "disponible": direccion["disponible"],
+            "coalicion_critica": direccion["coalicion_critica"],
+            "en_soporte": direccion["en_soporte"],
+            "soporte_kkt": direccion["soporte_kkt"],
+            "multiplicador_critico": direccion["multiplicador_critico"],
+            "derivada": [{"clase": c,
+                          "valor": _racional(direccion["derivada"][i])}
+                         for i, c in enumerate(clases)],
+            "resuelto": direccion["resuelto"],
+            "anula_eficiencia": direccion["anula_eficiencia"],
+            "norma_cuadrada": _racional(direccion["norma_cuadrada"]),
+        },
         "verificado": verificado,
     }
 
@@ -3735,6 +4021,11 @@ def acoplamiento_k(raiz: Path, union: dict,
         bloque["nucleo_restaurado_canonico"] = nucleo_restaurado_canonico(
             deltas, clases, reparacion=bloque["reparacion_nucleo"],
             canonica=bloque["reparacion_canonica_l2"])
+        # H36_1 · radio inscrito de Chebyshev, dim real de C_0 a nivel 0,
+        # brecha de estabilidad de x+ y derivada direccional exacta.
+        bloque["margen_chebyshev"] = margen_chebyshev_nucleo(
+            deltas, clases, reparacion=bloque["reparacion_nucleo"],
+            canonica=bloque["reparacion_canonica_l2"])
         # H26_1 · la geometría afín y Weber viajan con el recibo.
         bloque["metricas_nucleo"] = _bloque_metricas(
             eps25, verts25, clases, x_nu, delta_union, deltas)
@@ -4706,6 +4997,16 @@ def _self_test() -> int:
         rad35 = 0
         rad_rac35 = 0
         dims35 = {}
+        # H36_1 · margen de Chebyshev: rho* = -eps*, centro en el least core,
+        # brecha de x† no negativa y equivalencia rho*>0 <-> dim C0 = k-1.
+        fallos36 = []
+        contraste36 = 0
+        rho_pos36 = 0
+        dims_core36 = {}
+        dims_least36 = {}
+        x_centro36 = 0
+        brecha_pos36 = 0
+        dir_nonula36 = 0
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -5182,11 +5483,51 @@ def _self_test() -> int:
                     rad35 += 1
                 dims35[n35["dim_core_restaurado"]] = (
                     dims35.get(n35["dim_core_restaurado"], 0) + 1)
+                # H36_1 · margen inscrito de Chebyshev del juego reparado:
+                # rho* = -eps*, centro optimo, dual balanceado, brecha no
+                # negativa y equivalencia con la dimension real de C0.
+                m36 = margen_chebyshev_nucleo(
+                    juego, clases24, reparacion=r33, canonica=l34)
+                _d36 = m36["certificado_dual"]
+                if not (m36["verificado"] and m36["centro_es_optimo"]
+                        and m36["brecha_no_negativa"]
+                        and _d36["balanceada"] and _d36["identidad_epsilon"]
+                        and m36["direccion"]["resuelto"]
+                        and m36["direccion"]["anula_eficiencia"]):
+                    fallos36.append((familia, "certificado"))
+                rho36 = _de_racional(m36["radio_chebyshev"])
+                if rho36 > 0:
+                    rho_pos36 += 1
+                if rho36 != -_de_racional(m36["epsilon_reparado"]):
+                    fallos36.append((familia, "identidad"))
+                if (rho36 > 0) != (m36["dim_core"] == 3):
+                    fallos36.append((familia, "equivalencia"))
+                if (rho36 > 0) != m36["interior_estricto"]:
+                    fallos36.append((familia, "interior"))
+                dims_core36[m36["dim_core"]] = (
+                    dims_core36.get(m36["dim_core"], 0) + 1)
+                dims_least36[m36["dim_least_core"]] = (
+                    dims_least36.get(m36["dim_least_core"], 0) + 1)
+                if m36["proyeccion_es_centro"]:
+                    x_centro36 += 1
+                if m36["brecha_estabilidad_chebyshev"] and _de_racional(
+                        m36["brecha_estabilidad_chebyshev"]) > 0:
+                    brecha_pos36 += 1
+                if any(Fraction(v["valor"]["num"], v["valor"]["den"]) != 0
+                       for v in m36["direccion"]["derivada"]):
+                    dir_nonula36 += 1
+                contraste36 += 1
         casos.append(("nucleo_restaurado_barrido", not fallos35,
                       f"juegos={contraste35} fallos={len(fallos35)} "
                       f"dims={dims35} shapecore={shap_en_nucleo35} "
                       f"dim0={dim_cero35} x=nu={proy_nu35} "
                       f"rad={rad35} rac={rad_rac35}", None))
+        casos.append(("margen_chebyshev_barrido", not fallos36,
+                      f"juegos={contraste36} fallos={len(fallos36)} "
+                      f"rho>0={rho_pos36} dims_core={dims_core36} "
+                      f"dims_least={dims_least36} x=centro={x_centro36} "
+                      f"brecha>0={brecha_pos36} "
+                      f"dir!=0={dir_nonula36}", None))
         casos.append(("reparacion_l2_barrido", not fallos34,
                       f"juegos={contraste34} fallos={len(fallos34)} "
                       f"dims={dims34} unica_l1={unica34} "
@@ -5747,6 +6088,91 @@ def _self_test() -> int:
             and f35s["radicando"] == 2)
         casos.append(("nucleo_restaurado_k2", ok_n35k2,
                       f"k=2 x=nu=5/5 forma=3/2,2*sqrt(2)", None))
+
+        # H36_1 · dos clases con nucleo puntual (rho*=0) y con interior
+        # relativo (rho*=1): el centro de Chebyshev es el punto medio exacto y
+        # el radio es la holgura comun de ambas coaliciones.
+        m36k2p = margen_chebyshev_nucleo(
+            {("a",): 1, ("b",): 1, ("a", "b"): 2}, ("a", "b"))
+        m36k2i = margen_chebyshev_nucleo(
+            {("a",): 3, ("b",): 0, ("a", "b"): 1}, ("a", "b"))
+        ok_m36k2 = (
+            m36k2p["verificado"] and m36k2p["radio_chebyshev"]["texto"] == "0/1"
+            and m36k2p["dim_core"] == 0 and m36k2p["numero_vertices_core"] == 1
+            and [v["texto"] for v in m36k2p["centro_chebyshev"]]
+            == ["1/1", "1/1"]
+            and m36k2i["verificado"]
+            and m36k2i["radio_chebyshev"]["texto"] == "1/1"
+            and m36k2i["dim_core"] == 1 and m36k2i["interior_estricto"]
+            and m36k2i["equivale_radio_positivo"]
+            and [v["texto"] for v in m36k2i["centro_chebyshev"]]
+            == ["2/1", "-1/1"]
+            and m36k2i["holgura_centro"]["texto"] == "1/1"
+            and m36k2i["brecha_estabilidad_chebyshev"]["texto"] == "0/1"
+            and m36k2i["certificado_dual"]["cobertura"]["texto"] == "1/2"
+            and m36k2i["certificado_dual"]["identidad_epsilon"])
+        casos.append(("margen_chebyshev_k2", ok_m36k2,
+                      f"punto rho=0 x=1,1 · interior rho=1 x=2,-1", None))
+
+        # H36_1 · dimension cero con soporte KKT: la derivada direccional
+        # reparte el excedente entre `a` y `b` (+1, -1, 0) anulando eficiencia.
+        m36d0 = margen_chebyshev_nucleo(_j35d0, ("a", "b", "c"))
+        ok_m36d0 = (
+            m36d0["verificado"] and m36d0["radio_chebyshev"]["texto"] == "0/1"
+            and m36d0["dim_core"] == 0 and m36d0["dim_least_core"] == 0
+            and [v["texto"] for v in m36d0["centro_chebyshev"]]
+            == ["8/3", "-4/3", "11/3"]
+            and m36d0["holgura_proyeccion"]["texto"] == "0/1"
+            and m36d0["certificado_dual"]["cobertura"]["texto"] == "2/3"
+            and m36d0["direccion"]["coalicion_critica"] == ["a", "c"]
+            and m36d0["direccion"]["en_soporte"]
+            and m36d0["direccion"]["soporte_kkt"]
+            == [["a", "b"], ["a", "c"]]
+            and [v["valor"]["texto"] for v in m36d0["direccion"]["derivada"]]
+            == ["1/1", "-1/1", "0/1"]
+            and m36d0["direccion"]["anula_eficiencia"])
+        casos.append(("margen_chebyshev_dim0", ok_m36d0,
+                      f"rho=0 x=8/3,-4/3,11/3 d=1,-1,0", None))
+
+        # H36_1 · interior estricto con x† fuera del centro: rho*=1/2,
+        # proyeccion con holgura 1/3 y brecha de estabilidad 1/6. El dual es
+        # la particion {a,c}/{b,d} con cobertura 1/2.
+        m36ec = margen_chebyshev_nucleo(_j35ec, ("a", "b", "c", "d"))
+        ok_m36ec = (
+            m36ec["verificado"] and m36ec["radio_chebyshev"]["texto"] == "1/2"
+            and m36ec["epsilon_reparado"]["texto"] == "-1/2"
+            and m36ec["dim_core"] == 3 and m36ec["dim_least_core"] == 2
+            and m36ec["numero_vertices_core"] == 10
+            and m36ec["numero_vertices_least_core"] == 5
+            and [v["texto"] for v in m36ec["centro_chebyshev"]]
+            == ["-33/20", "-3/20", "23/20", "13/20"]
+            and m36ec["holgura_centro"]["texto"] == "1/2"
+            and m36ec["holgura_proyeccion"]["texto"] == "1/3"
+            and m36ec["brecha_estabilidad_chebyshev"]["texto"] == "1/6"
+            and not m36ec["proyeccion_es_centro"]
+            and m36ec["certificado_dual"]["cobertura"]["texto"] == "1/2"
+            and [(p["coalicion"], p["peso"]["texto"])
+                 for p in m36ec["certificado_dual"]["pesos"]]
+            == [(["a", "c"], "1/2"), (["b", "d"], "1/2")]
+            and m36ec["certificado_dual"]["identidad_epsilon"])
+        casos.append(("margen_chebyshev_brecha", ok_m36ec,
+                      f"rho=1/2 h(x+)=1/3 brecha=1/6 dual=ac+bd", None))
+
+        # H36_1 · simetria total: seis vertices en C0, rho*=5 y centro nulo.
+        m36sim = margen_chebyshev_nucleo(
+            {s: 5 for s in [("a",), ("b",), ("c",),
+                            ("a", "b"), ("a", "c"), ("b", "c")]}
+            | {("a", "b", "c"): 0}, ("a", "b", "c"))
+        ok_m36sim = (
+            m36sim["verificado"] and m36sim["radio_chebyshev"]["texto"] == "5/1"
+            and m36sim["dim_core"] == 2
+            and m36sim["numero_vertices_core"] == 6
+            and [v["texto"] for v in m36sim["centro_chebyshev"]]
+            == ["0/1", "0/1", "0/1"]
+            and m36sim["holgura_centro"]["texto"] == "5/1"
+            and m36sim["brecha_estabilidad_chebyshev"]["texto"] == "0/1")
+        casos.append(("margen_chebyshev_simetrico", ok_m36sim,
+                      f"rho=5 x=0,0,0 vertices=6", None))
 
         # H32_1 · canario real de `agent-browser`: dos camaras, muro en 3/5
         # con salto D+ - D- = 5/6 y margen -5/6. eps* ya es 0 en t=0, de

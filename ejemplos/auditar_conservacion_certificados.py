@@ -2295,7 +2295,7 @@ RAICES_K8_EXTERNAS = {
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
     "exact-lattice-quantiles": {
-        "commit": "9da659024721b040c605e530e670fa8b80f0a20b",
+        "commit": "6f20e0963f526c144882a1372005336d32b742c5",
         "artefactos": {
             "capacidad": "src/exact_lattice_quantiles/manifests/"
                          "recibo_capacidad_20261203.json",
@@ -2315,10 +2315,11 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "readme17": "README.md",
             "readme18": "README.md",
             "readme19": "README.md",
+            "readme21": "README.md",
         },
     },
     "formalizacion-monotile": {
-        "commit": "d4dd25d764bb3c6a44f9e2e747588f12e3f6ce10",
+        "commit": "0d1d99fe23976f5fa506ca60a9dfd17774cbd4dd",
         "artefactos": {
             "evidencia": "EVIDENCIA_H14_EDGE_T57.json",
             "layout": "LAYOUT_H14_77_Z12.json",
@@ -2332,6 +2333,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "readme17": "README.md",
             "readme19": "README.md",
             "readme20": "README.md",
+            "readme23": "README.md",
         },
         "esperado": {"contactos_h14": 1988, "pares_h14": 494494,
                      "corona_n": 101, "corona_t": 38},
@@ -2348,7 +2350,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
     },
     "protocol-core": {
-        "commit": "a1ef31762a232dcb9b8746d9986417a9a9c4c0b4",
+        "commit": "1d3e15e05f2a1f843ce22cbf24f42679643df4e5",
         "artefactos": {
             "recibo": "examples/dictamen-red-tipado-b2b/recibo.json",
         },
@@ -2362,6 +2364,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "anillos18": "COMPOSICION.md",
             "anillos19": "COMPOSICION.md",
             "anillos22": "COMPOSICION.md",
+            "anillos23": "COMPOSICION.md",
             "composicion": "COMPOSICION.md",
             "tests": "tests/test_composicion.py",
         },
@@ -2399,13 +2402,15 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         },
     },
     "puente-unificado-obstruccion": {
-        "commit": "faac8a62931a9d8e074e2a940d431613b843853f",
+        "commit": "dde5f884915130e954dd29cbf43facd96eebea70",
         "artefactos": {},
         "textos": {
             "readme": "README.md",
             "teoria": "TEORIA_UNIFICADA.md",
             "readme04": "README.md",
             "teoria04": "TEORIA_UNIFICADA.md",
+            "readme05": "README.md",
+            "teoria05": "TEORIA_UNIFICADA.md",
         },
     },
 }
@@ -7486,12 +7491,12 @@ def k8_puente_readme(reg: Registro, rel: str, texto: str) -> None:
     plano = re.sub(r"\s+", " ", texto)
     _k8_ley(reg, f"K8.{rel}.titulo", rel, True,
             "# Puente Unificado de Obstrucciones de Frontera" in texto
-            and "**v0.4.0**" in texto,
-            "el README declara el puente unificado v0.4.0")
+            and "**v0.5.0**" in texto,
+            "el README declara el puente unificado v0.5.0")
     _k8_ley(reg, f"K8.{rel}.pruebas", rel, True,
-            "283 pruebas" in plano and "`--self-test` con 139 comprobaciones"
-            in plano and "verificador autónomo con 152" in plano,
-            "el README declara 283 pruebas, 139 y 152 comprobaciones")
+            "353 pruebas" in plano and "`--self-test` con 170 comprobaciones"
+            in plano and "verificador autónomo con 181" in plano,
+            "el README declara 353 pruebas, 170 y 181 comprobaciones")
 
     inc3 = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]
     inc4 = [[1, 1, 0, 0], [0, 1, 1, 0], [0, 0, 1, 1], [1, 0, 0, 1]]
@@ -7616,8 +7621,9 @@ def k8_puente_teoria(reg: Registro, rel: str, texto: str) -> None:
                 "## 4. Lente de juegos: del ciclo al least core",
                 "## 5. Lente de Bellman: la brecha como residual telescópico",
                 "## 9. Persistencia exacta de la consistencia (`v0.4.0`)",
-                "## 11. Resumen de magnitudes exactas")),
-            "la teoria publica las secciones 1, 2, 4, 5, 9 y 11")
+                "## 10. Dualidad de Alexander, Euler y reparación (`v0.5.0`)",
+                "## 12. Resumen de magnitudes exactas")),
+            "la teoria publica las secciones 1, 2, 4, 5, 9, 10 y 12")
     _k8_ley(reg, f"K8.{rel}.c3", rel, True,
             "C_3: det A = 2, SNF (1,1,2), torsión Z/2, Δ = 1,"
             in plano
@@ -7995,8 +8001,8 @@ def k8_puente_readme04(reg: Registro, rel: str, texto: str) -> None:
             "ni `torre_obstruccion` ni los bloques anteriores" in plano,
             "la persistencia es aditiva y no reescribe bloques previos")
     _k8_ley(reg, f"K8.{rel}.04.pruebas", rel, True,
-            "283 pruebas" in plano,
-            "el README declara 283 pruebas exactas")
+            "353 pruebas" in plano,
+            "el README declara 353 pruebas exactas")
     _k8_ley(reg, f"K8.{rel}.04.leyes", rel, True,
             "en `persistencia_consistencia[\"leyes\"]`" in plano,
             "las leyes H_UNI_13-16 viajan dentro del bloque")
@@ -8034,6 +8040,405 @@ def k8_puente_teoria04(reg: Registro, rel: str, texto: str) -> None:
             "la persistencia declara aritmetica exacta")
 
 
+def k8_protocol_anillos23(reg: Registro, rel: str, texto: str) -> None:
+    """Anillo 23: Gram orientado, Hodge minimo y cotas espectrales exactas.
+
+    Recalcula con enteros la incidencia orientada `B~_C`, su Gram `G~`, el
+    determinante no orientado, los invariantes de Smith, la adjunta, el flujo
+    armonico y las cotas racionales del Gram. El texto solo aporta la
+    procedencia; las cifras se recomputan aqui.
+    """
+    from itertools import combinations
+
+    plano = re.sub(r"\s+", " ", texto)
+
+    B = [[-1, 1, 0, -1, 0, 0],
+         [-1, 0, 1, 0, -1, 0],
+         [0, -1, 1, 0, 0, -1]]
+    gram_o = [[sum(B[i][e] * B[j][e] for e in range(6)) for j in range(3)]
+              for i in range(3)]
+    gram_n = [[sum(abs(B[i][e]) * abs(B[j][e]) for e in range(6))
+               for j in range(3)] for i in range(3)]
+    tau = _det_entero(gram_o)
+    det_n = _det_entero(gram_n)
+
+    def smith(m):
+        n = len(m)
+        divisores = []
+        for k in range(1, n + 1):
+            g = 0
+            for filas in combinations(range(n), k):
+                for cols in combinations(range(n), k):
+                    sub = [[m[i][j] for j in cols] for i in filas]
+                    g = gcd(g, abs(_det_entero(sub)))
+            divisores.append(g)
+        inv = [divisores[0]]
+        for k in range(1, n):
+            inv.append(divisores[k] // divisores[k - 1])
+        return inv
+
+    def adjunta(m):
+        salida = [[0] * 3 for _ in range(3)]
+        for i in range(3):
+            for j in range(3):
+                filas = [r for r in range(3) if r != i]
+                cols = [s for s in range(3) if s != j]
+                sub = [[m[r][s] for s in cols] for r in filas]
+                salida[j][i] = (-1) ** (i + j) * _det_entero(sub)
+        return salida
+
+    adj = adjunta(gram_o)
+    w = [1, 1, 1]
+    adj_w = [sum(adj[i][j] * w[j] for j in range(3)) for i in range(3)]
+    flujo = [Fraction(sum(B[i][e] * adj_w[i] for i in range(3)), tau)
+             for e in range(6)]
+    energia = Fraction(sum(w[i] * adj_w[i] for i in range(3)), tau)
+    rango_b_f2 = _acfp_rango_mod(B, 2)
+    rango_g_f2 = _acfp_rango_mod(gram_o, 2)
+    v2 = 0
+    m = tau
+    while m % 2 == 0:
+        v2 += 1
+        m //= 2
+    p1 = sum(gram_o[i][i] for i in range(3))
+    p2 = sum(gram_o[i][j] * gram_o[j][i]
+             for i in range(3) for j in range(3))
+    e2 = (p1 * p1 - p2) // 2
+    traza_adj = sum(adj[i][i] for i in range(3))
+    lam_min = Fraction(tau, traza_adj)
+    lam_max = p1
+
+    _k8_ley(reg, f"K8.{rel}.23a.titulo", rel, True,
+            "### Gram orientado, Hodge mínimo y cotas espectrales" in texto,
+            "el anillo 23 se enuncia como Gram orientado, Hodge y cotas")
+    _k8_ley(reg, f"K8.{rel}.23a.gram", rel,
+            [[3, 1, -1], [1, 3, 1], [-1, 1, 3]], gram_o,
+            "G~ de K4 es ((3,1,-1),(1,3,1),(-1,1,3))")
+    _k8_ley(reg, f"K8.{rel}.23a.no_orientado", rel,
+            [[3, 1, 1], [1, 3, 1], [1, 1, 3]], gram_n,
+            "el Gram sin signo de K4 es ((3,1,1),(1,3,1),(1,1,3))")
+    _k8_ley(reg, f"K8.{rel}.23a.texto_tau", rel, True,
+            "`τ = 16` frente a `det(G) = 20`" in plano,
+            "el anillo 23 contrasta tau = 16 con det(G) = 20")
+    _k8_ley(reg, f"K8.{rel}.23a.tau", rel, 16, tau,
+            "tau(Γ) = det(G~) = 16 bosques generadores de K4")
+    _k8_ley(reg, f"K8.{rel}.23a.det", rel, 20, det_n,
+            "det(G) no orientado vale 20, no 16")
+    _k8_ley(reg, f"K8.{rel}.23a.brecha", rel, 4, det_n - tau,
+            "la brecha de paridad det(G) - tau es 4")
+    _k8_ley(reg, f"K8.{rel}.23a.smith", rel, [1, 4, 4], smith(gram_o),
+            "los invariantes de Smith orientados son (1,4,4)")
+    _k8_ley(reg, f"K8.{rel}.23a.rango_b", rel, 3, rango_b_f2,
+            "B~_C conserva rango F2 = 3, deficit 0")
+    _k8_ley(reg, f"K8.{rel}.23a.rango_g", rel, 1, rango_g_f2,
+            "G~ mod 2 (matriz de unos) tiene rango F2 = 1, deficit 2")
+    _k8_ley(reg, f"K8.{rel}.23a.v2", rel, 4, v2,
+            "la valuacion 2 de det(G~) es 4")
+    _k8_ley(reg, f"K8.{rel}.23b.adj", rel,
+            [[8, -4, 4], [-4, 8, -4], [4, -4, 8]], adj,
+            "adj(G~) = ((8,-4,4),(-4,8,-4),(4,-4,8))")
+    _k8_ley(reg, f"K8.{rel}.23b.producto", rel,
+            [[tau, 0, 0], [0, tau, 0], [0, 0, tau]],
+            [[sum(gram_o[i][k] * adj[k][j] for k in range(3))
+              for j in range(3)] for i in range(3)],
+            "G~ · adj(G~) = tau I")
+    _k8_ley(reg, f"K8.{rel}.23b.flujo", rel,
+            [Fraction(-1, 2), Fraction(0), Fraction(1, 2),
+             Fraction(-1, 2), Fraction(0), Fraction(-1, 2)], flujo,
+            "f_arm = (-1/2, 0, 1/2, -1/2, 0, -1/2)")
+    _k8_ley(reg, f"K8.{rel}.23b.energia", rel, Fraction(1), energia,
+            "E_Hodge(w) = 1")
+    _k8_ley(reg, f"K8.{rel}.23b.holonomia", rel, w,
+            [int(sum(B[i][e] * flujo[e] for e in range(6)))
+             for i in range(3)],
+            "B~_C f_arm reproduce la holonomia w = (1,1,1)")
+    _k8_ley(reg, f"K8.{rel}.23c.traza", rel, 24, traza_adj,
+            "tr(adj(G~)) = 24")
+    _k8_ley(reg, f"K8.{rel}.23c.lambda_min", rel, Fraction(2, 3), lam_min,
+            "lambda_min_cota = tau / tr(adj) = 2/3")
+    _k8_ley(reg, f"K8.{rel}.23c.lambda_max", rel, 9, lam_max,
+            "lambda_max_cota = tr(G~) = 9")
+    _k8_ley(reg, f"K8.{rel}.23c.kappa", rel, Fraction(27, 2),
+            Fraction(lam_max, 1) / lam_min,
+            "kappa_cota = lambda_max / lambda_min = 27/2")
+    _k8_ley(reg, f"K8.{rel}.23c.polinomio", rel,
+            [1, -9, 24, -tau], [1, -p1, e2, -tau],
+            "el polinomio orientado es x^3 - 9x^2 + 24x - 16")
+    _k8_ley(reg, f"K8.{rel}.23.opt_in", rel, True,
+            "`gram_orientado` (exige `gram_ciclos`)" in plano
+            and "byte a byte" in plano,
+            "las tres banderas son opt-in y la forma vieja no se rompe")
+
+
+def k8_elq_readme21(reg: Registro, rel: str, texto: str) -> None:
+    """H_ELQ_21: cociente suficiente, valor de informacion y fibras."""
+    plano = re.sub(r"\s+", " ", texto)
+
+    filas = {3: (63, 84, 100, 126),
+             4: (170, 263, 379, 603),
+             5: (408, 737, 991, 2396)}
+    control, observacion, canonica, total = [], [], [], []
+    for k in (3, 4, 5):
+        olvida, sufic, bisim, canon = filas[k]
+        control.append(sufic - olvida)
+        observacion.append(bisim - sufic)
+        canonica.append(canon - bisim)
+        total.append(canon - olvida)
+    _k8_ley(reg, f"K8.{rel}.21a.control", rel, [21, 93, 329], control,
+            "control = sufic - olvida = 21, 93, 329")
+    _k8_ley(reg, f"K8.{rel}.21a.observacion", rel, [16, 116, 254],
+            observacion,
+            "observacion = bisim - sufic = 16, 116, 254")
+    _k8_ley(reg, f"K8.{rel}.21a.canonica", rel, [26, 224, 1405], canonica,
+            "canonica = canon - bisim = 26, 224, 1405")
+    _k8_ley(reg, f"K8.{rel}.21a.total", rel, [63, 433, 1988], total,
+            "el reparto de grados suma canon - olvida")
+    _k8_ley(reg, f"K8.{rel}.21a.suma", rel, total,
+            [a + b + c for a, b, c in zip(control, observacion, canonica)],
+            "los tres terminos aditivos suman el total en cada fila")
+    _k8_ley(reg, f"K8.{rel}.21a.estricto", rel, True,
+            all(o < s < b < c for o, s, b, c in filas.values()),
+            "olvida < suficiencia < bisimulacion < canonica es estricto")
+    _k8_ley(reg, f"K8.{rel}.21a.memoria", rel, True,
+            "`Delta_memoria = 0`" in plano
+            and "`7/17`" in plano and "`11/32`" in plano,
+            "el cociente suficiente no pierde memoria")
+    _k8_ley(reg, f"K8.{rel}.21b.voi", rel, Fraction(-23, 210),
+            Fraction(11, 21) - Fraction(19, 30),
+            "Delta_causal = 11/21 - 19/30 = -23/210 sobre el plateau")
+    _k8_ley(reg, f"K8.{rel}.21b.perdida1", rel, Fraction(11, 270),
+            Fraction(19, 30) - Fraction(16, 27),
+            "la primera caida de V^pi* pierde 11/270")
+    _k8_ley(reg, f"K8.{rel}.21b.perdida2", rel, Fraction(13, 189),
+            Fraction(16, 27) - Fraction(11, 21),
+            "la segunda caida de V^pi* pierde 13/189")
+    _k8_ley(reg, f"K8.{rel}.21b.hedging", rel, True,
+            "`pleno_empata = true`" in plano and "`107/357`" in plano,
+            "el testigo de cobertura empata en valor pleno y pierde 107/357")
+    _k8_ley(reg, f"K8.{rel}.21c.perdida1", rel, Fraction(97, 510),
+            Fraction(14, 17) - Fraction(19, 30),
+            "la caida 3/8 -> 27/70 pierde 97/510 de valor")
+    _k8_ley(reg, f"K8.{rel}.21c.perdida2", rel, Fraction(23, 210),
+            Fraction(19, 30) - Fraction(11, 21),
+            "la caida 31/70 -> 9/20 pierde 23/210 de valor")
+    _k8_ley(reg, f"K8.{rel}.21c.anatomia", rel, True,
+            "one mixed and two slack, none of support" in plano
+            and "`(1, 2, 0, 0)`" in plano,
+            "las tres caidas son una mixta y dos de holgura, ninguna de soporte")
+    _k8_ley(reg, f"K8.{rel}.21d.verificador", rel, True,
+            "`verificar_suficiencia_voi_autonomo.py`" in plano
+            and "`CERTIFICADO_SUFICIENCIA_Y_VOI.json`" in plano,
+            "H_ELQ_21 publica certificado y verificador autonomo")
+    _k8_ley(reg, f"K8.{rel}.21d.cierre", rel, True,
+            "sufficient 84/263/737, 0 conflicts, plateau 27/70 -> 31/70,"
+            " 3 falls: RC 0" in plano,
+            "el verificador cierra en 84/263/737 y 3 caidas")
+
+
+def k8_puente_readme05(reg: Registro, rel: str, texto: str) -> None:
+    """Puente v0.5.0: dualidad de Alexander, Euler con signo y reparacion."""
+    plano = re.sub(r"\s+", " ", texto)
+
+    def chi_reducida(betti):
+        return sum((-1) ** (i - 1) * b for i, b in enumerate(betti))
+
+    testigos = {
+        "C3": (3, [0, 0, 1, 0], [1, 0, 0, 0]),
+        "tern": (4, [0, 0, 0, 1, 0], [1, 0, 0, 0, 0]),
+        "S3": (6, [0, 0, 0, 0, 1, 0, 0], [0, 1, 0, 0, 0, 0, 0]),
+    }
+    signos = []
+    for nombre, (n, bk, bd) in testigos.items():
+        signos.append(chi_reducida(bk) == (-1) ** (n - 1) * chi_reducida(bd))
+    _k8_ley(reg, f"K8.{rel}.05.titulo", rel, True,
+            "## 6. Dualidad de Alexander (`v0.5.0`)" in texto,
+            "el README publica la seccion 6 de dualidad de Alexander")
+    _k8_ley(reg, f"K8.{rel}.05.formula", rel, True,
+            "K* = { S ⊆ [n] : [n] \\ S ∉ K }" in plano
+            and "H̃_i(K*) ≅ H̃_{n−3−i}(K)" in plano,
+            "el README enuncia el dual y la dualidad homologica")
+    _k8_ley(reg, f"K8.{rel}.05.euler", rel, True,
+            "χ̃(K) = (−1)^{n−1} χ̃(K*)" in plano
+            and "el signo `(−1)^{n−1}` es obligatorio" in plano,
+            "el README publica Euler con signo obligatorio")
+    _k8_ley(reg, f"K8.{rel}.05.tabla", rel, True,
+            all(fila in plano for fila in (
+                "| `ciclo_3_frustrado` | 3 | sí | `{∅}` | `[0,0,1,0]` |"
+                " `[1,0,0,0]` | `−1` |",
+                "| `hipergrafo_ternario` | 4 | sí | `{∅}` | `[0,0,0,1,0]` |"
+                " `[1,0,0,0,0]` | `1` |",
+                "| `dos_triangulos` | 6 | sí | 15 caras |"
+                " `[0,0,0,0,1,0,0]` | `[0,1,0,0,0,0,0]` | `−1` |")),
+            "la tabla de cinco testigos publica Betti y Euler")
+    _k8_ley(reg, f"K8.{rel}.05.euler_recomputa", rel, signos,
+            [True, True, True],
+            "chi(K) = (-1)^(n-1) chi(K*) en C3, tern y S3")
+    _k8_ley(reg, f"K8.{rel}.05.reparacion", rel, True,
+            "baja exactamente de `1` a `0`" in plano
+            and "coste entero `1`" in plano,
+            "reparar el unico fallo baja el dof de 1 a 0 con coste 1")
+    _k8_ley(reg, f"K8.{rel}.05.contraejemplo", rel, True,
+            "**aumenta** el grado de libertad de `1` a `2`" in plano,
+            "el contraejemplo de dos triangulos sube el dof de 1 a 2")
+
+
+def k8_puente_teoria05(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA v0.5.0: definiciones, teoremas y tabla de dualidad."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.05t.titulo", rel, True,
+            "## 10. Dualidad de Alexander, Euler y reparación (`v0.5.0`)"
+            in texto,
+            "la teoria dedica la seccion 10 a dualidad de Alexander")
+    _k8_ley(reg, f"K8.{rel}.05t.teoremas", rel, True,
+            all(t in texto for t in (
+                "**Teorema 10.1 (dualidad homológica).**",
+                "**Teorema 10.2 (complemento y facetas).**",
+                "**Teorema 10.3 (Euler con signo).**",
+                "**Teorema 10.4 (reparación uniforme).**")),
+            "la teoria demuestra los teoremas 10.1 a 10.4")
+    _k8_ley(reg, f"K8.{rel}.05t.contraejemplo", rel, True,
+            "**Contraejemplo 10.1 (dos triángulos).**" in texto
+            and "dof 1 -> 2" in plano,
+            "el contraejemplo acota H_UNI_20 a la hipotesis uniforme")
+    _k8_ley(reg, f"K8.{rel}.05t.leyes", rel, True,
+            all(f"**H_UNI_{i}" in plano for i in (17, 18, 19, 20))
+            and "`dualidad_alexander`" in plano,
+            "la teoria enuncia H_UNI_17..20 en el bloque aditivo")
+    _k8_ley(reg, f"K8.{rel}.05t.c3", rel, True,
+            "C_3:   K* = {∅},  β̃(K) [0,0,1,0],      "
+            "β̃(K*) [1,0,0,0],      χ̃(K) = -1, χ̃(K*) = -1." in texto,
+            "C3 publica dual {∅} y Euler -1/-1")
+    _k8_ley(reg, f"K8.{rel}.05t.tern", rel, True,
+            "tern:  K* = {∅},  β̃(K) [0,0,0,1,0],    "
+            "β̃(K*) [1,0,0,0,0],    χ̃(K) = 1, χ̃(K*) = -1." in texto,
+            "el ternario publica Euler 1/-1")
+    _k8_ley(reg, f"K8.{rel}.05t.s3", rel, True,
+            "S³:    β̃(K) [0,0,0,0,1,0,0], "
+            "β̃(K*) [0,1,0,0,0,0,0], χ̃(K) = -1, χ̃(K*) = 1." in texto,
+            "S3 publica Euler -1/1 y dof 1 -> 2")
+    _k8_ley(reg, f"K8.{rel}.05t.reparacion", rel, True,
+            "esencial (n-2, n-1, ∞) -> finita (n-2, n-1, n),"
+            " dof 1 -> 0, coste 1." in plano,
+            "la reparacion uniforme cuesta 1 y baja el dof a 0")
+
+
+def k8_fm_h23_texto(reg: Registro, rel: str, texto: str) -> None:
+    """H23: sistema de raices A2, grupo de Weyl y reticulo de pesos.
+
+    Recalcula con enteros la forma de Eisenstein, las seis raices, los
+    productos internos, la matriz de Cartan, las reflexiones, el orden de
+    Weyl, los productos de orden 3 y los seis pesos minimales.
+    """
+    plano = re.sub(r"\s+", " ", texto)
+
+    def forma(u, v):
+        return 2 * u[0] * v[0] + u[0] * v[1] + u[1] * v[0] + 2 * u[1] * v[1]
+
+    raices = [(1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1), (1, -1)]
+    normas = sorted({forma(r, r) for r in raices})
+    productos = sorted({forma(a, b) for a in raices for b in raices})
+    cartan = [[forma(a, b) for b in ((1, 0), (0, 1))]
+              for a in ((1, 0), (0, 1))]
+    cartan_det = cartan[0][0] * cartan[1][1] - cartan[0][1] * cartan[1][0]
+
+    def refleja(alpha, v):
+        e = forma(v, alpha)
+        return (v[0] - e * alpha[0], v[1] - e * alpha[1])
+
+    def matriz(alpha):
+        c1 = refleja(alpha, (1, 0))
+        c2 = refleja(alpha, (0, 1))
+        return ((c1[0], c2[0]), (c1[1], c2[1]))
+
+    def compone(a, b):
+        return tuple(tuple(sum(a[i][k] * b[k][j] for k in range(2))
+                           for j in range(2)) for i in range(2))
+
+    reflexiones = sorted({matriz(r) for r in raices})
+    weyl = set(reflexiones)
+    frente = list(reflexiones)
+    while frente:
+        siguiente = []
+        for a in frente:
+            for b in reflexiones:
+                c = compone(a, b)
+                if c not in weyl:
+                    weyl.add(c)
+                    siguiente.append(c)
+        frente = siguiente
+    d6 = weyl | {tuple(tuple(-x for x in fila) for fila in m) for m in weyl}
+
+    identidad = ((1, 0), (0, 1))
+    orden3 = identidad_pares = 0
+    for a in raices:
+        for b in raices:
+            p = compone(matriz(a), matriz(b))
+            q = p
+            orden = 1
+            while q != identidad:
+                q = compone(q, p)
+                orden += 1
+            if orden == 3:
+                orden3 += 1
+            elif orden == 1:
+                identidad_pares += 1
+
+    pesos = [(1, 1), (-1, 2), (2, -1), (-1, -1), (1, -2), (-2, 1)]
+    pesos_ok = all(forma(p, p) == 6 for p in pesos)
+    colores = sorted((p[0] + p[1]) % 3 for p in pesos)
+
+    _k8_ley(reg, f"K8.{rel}.23.titulo", rel, True,
+            "## 35. `H23`: el sistema de raíces `A2`, el grupo de Weyl y el"
+            " retículo de pesos" in texto,
+            "el README publica H23 como sistema A2, Weyl y reticulo de pesos")
+    _k8_ley(reg, f"K8.{rel}.23.raices", rel, 6, len(raices),
+            "A2 tiene seis raices (las unidades de Eisenstein)")
+    _k8_ley(reg, f"K8.{rel}.23.norma", rel, [2], normas,
+            "las seis raices tienen norma 2")
+    _k8_ley(reg, f"K8.{rel}.23.productos", rel, [-2, -1, 1, 2], productos,
+            "los productos internos viven en {-2,-1,1,2}")
+    _k8_ley(reg, f"K8.{rel}.23.cartan", rel, [[2, 1], [1, 2]], cartan,
+            "la matriz de Cartan es ((2,1),(1,2))")
+    _k8_ley(reg, f"K8.{rel}.23.cartan_det", rel, 3, cartan_det,
+            "det de la matriz de Cartan = 3")
+    _k8_ley(reg, f"K8.{rel}.23.reflexiones", rel, 3, len(reflexiones),
+            "las seis raices producen solo tres reflexiones distintas")
+    _k8_ley(reg, f"K8.{rel}.23.involucion", rel, True,
+            all(compone(m, m) == identidad for m in reflexiones),
+            "cada reflexion es una involucion M^2 = 1")
+    _k8_ley(reg, f"K8.{rel}.23.det_reflexion", rel, {-1},
+            {m[0][0] * m[1][1] - m[0][1] * m[1][0] for m in reflexiones},
+            "cada reflexion tiene determinante -1")
+    _k8_ley(reg, f"K8.{rel}.23.weyl", rel, 6, len(weyl),
+            "W(A2) = S3 tiene orden 6")
+    _k8_ley(reg, f"K8.{rel}.23.d6", rel, 12, len(d6),
+            "D6 = W unido -W tiene orden 12")
+    _k8_ley(reg, f"K8.{rel}.23.orden3", rel, 24, orden3,
+            "24 pares s_a s_b tienen orden 3 (|<a,b>| = 1)")
+    _k8_ley(reg, f"K8.{rel}.23.identidad", rel, 12, identidad_pares,
+            "12 pares s_a s_b son la identidad (|<a,b>| = 2)")
+    _k8_ley(reg, f"K8.{rel}.23.pesos", rel, True, pesos_ok,
+            "los seis pesos minimales tienen norma 6 = Q(a,c) = 3")
+    _k8_ley(reg, f"K8.{rel}.23.colores", rel, [1, 1, 1, 2, 2, 2], colores,
+            "los colores de los pesos son 1,1,1,2,2,2")
+    _k8_ley(reg, f"K8.{rel}.23.direcciones", rel, True,
+            "los exponentes **pares** `{0,2,4,6,8,10}`" in plano
+            and "los **impares** `{1,3,5,7,9,11}`" in plano,
+            "raices a exponentes pares y pesos a impares")
+    _k8_ley(reg, f"K8.{rel}.23.frontera", rel, True,
+            "**2365**" in plano and "**935**" in plano
+            and "**549**" in plano and "**386**" in plano,
+            "el censo suma 2365 vertices, 935 de frontera, 549 y 386 aristas")
+    _k8_ley(reg, f"K8.{rel}.23.lean", rel, True,
+            "`SistemaRaicesA2H23.lean`" in texto
+            and "Cero `sorry`, cero `admit`, cero `axiom` propio" in plano,
+            "H23_2 certifica en Lean sin sorry, admit ni axiom propio")
+    _k8_ley(reg, f"K8.{rel}.23.una_orbita", rel, True,
+            "La afirmación «las 12 direcciones son una sola órbita de `D6`» es"
+            " **falsa**" in plano,
+            "H23 refuta que las 12 direcciones sean una sola orbita de D6")
+
+
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
     ("protocol-core", "anillos10_12"): k8_protocol_anillos,
@@ -8045,11 +8450,13 @@ K8_TEXTOS = {
     ("protocol-core", "anillos18"): k8_protocol_anillos18,
     ("protocol-core", "anillos19"): k8_protocol_anillos19,
     ("protocol-core", "anillos22"): k8_protocol_anillos22,
+    ("protocol-core", "anillos23"): k8_protocol_anillos23,
     ("protocol-core", "tests"): k8_protocol_tests,
     ("formalizacion-monotile", "readme16"): k8_fm_h16_texto,
     ("formalizacion-monotile", "readme17"): k8_fm_h17_texto,
     ("formalizacion-monotile", "readme19"): k8_fm_h19_texto,
     ("formalizacion-monotile", "readme20"): k8_fm_h20_texto,
+    ("formalizacion-monotile", "readme23"): k8_fm_h23_texto,
     ("exact-lattice-quantiles", "readme9"): k8_elq_readme9,
     ("exact-lattice-quantiles", "readme10_11"): k8_elq_readme10_11,
     ("exact-lattice-quantiles", "readme12"): k8_elq_readme12,
@@ -8060,6 +8467,7 @@ K8_TEXTOS = {
     ("exact-lattice-quantiles", "readme17"): k8_elq_readme17,
     ("exact-lattice-quantiles", "readme18"): k8_elq_readme18,
     ("exact-lattice-quantiles", "readme19"): k8_elq_readme19,
+    ("exact-lattice-quantiles", "readme21"): k8_elq_readme21,
     ("auditoria-circuitos-fp", "readme03"): k8_acfp_readme,
     ("auditoria-circuitos-fp", "teoria03"): k8_acfp_teoria,
     ("auditoria-circuitos-fp", "readme04"): k8_acfp_readme04,
@@ -8080,6 +8488,8 @@ K8_TEXTOS = {
     ("puente-unificado-obstruccion", "teoria"): k8_puente_teoria,
     ("puente-unificado-obstruccion", "readme04"): k8_puente_readme04,
     ("puente-unificado-obstruccion", "teoria04"): k8_puente_teoria04,
+    ("puente-unificado-obstruccion", "readme05"): k8_puente_readme05,
+    ("puente-unificado-obstruccion", "teoria05"): k8_puente_teoria05,
 }
 
 
@@ -9874,6 +10284,13 @@ _MUTACIONES_EXTERNAS_TEXTO = (
      "## 5. Persistencia de la consistencia (`v0.4.0`)"),
     ("puente-unificado-obstruccion", "teoria04",
      "C_3:   finitas [2,0,0],   esenciales [1,1,0],"),
+    ("protocol-core", "anillos23", "`τ = 16` frente a `det(G) = 20`"),
+    ("exact-lattice-quantiles", "readme21", "`107/357`"),
+    ("puente-unificado-obstruccion", "readme05",
+     "| `hipergrafo_ternario` | 4 | sí | `{∅}` | `[0,0,0,1,0]` |"
+     " `[1,0,0,0,0]` | `1` |"),
+    ("puente-unificado-obstruccion", "teoria05", "dof 1 -> 2"),
+    ("formalizacion-monotile", "readme23", "`SistemaRaicesA2H23.lean`"),
 )
 
 

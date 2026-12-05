@@ -384,6 +384,24 @@ pitagórica clásica solo se da cuando `h = 0`.
 - soporte KKT (3): pruebas=4/3 · cli_ejemplos+nucleo=1/1 · documentacion+nucleo=1/1 · `μ_N = -4/3` · primal: sí · dual: sí
 
 
+### Margen inscrito de Chebyshev del núcleo
+
+Sobre `c̃ = c + δc†` se resuelve el programa exacto
+`ρ* = max_x min_{S⊊N} (c̃(S) − x(S))` con `x(N) = c̃(N)`.
+Teorema medido: `ρ* = −ε*(c̃)`, porque para todo `x` eficiente
+`min_S (c̃(S) − x(S)) = −max_S (x(S) − c̃(S))`; el conjunto de
+centros de Chebyshev es exactamente el least core. La dimensión
+real de `C₀` se mide a nivel cero: `ρ* > 0` si y solo si
+`dim C₀ = k−1` (interior relativo no vacío); `ρ* = 0` cubre toda
+cara propia, no solo el punto rígido.
+
+- método: `margen-chebyshev-nucleo-v1` · `ρ* = 0/1` · `ε*(c̃) = 0/1` · `dim C₀ = 0` · `dim C_{ε*} = 0` · interior estricto: no
+- centro `x^Cheb` (1 vértices en `C₀`, 1 en `C_{ε*}`): `cli_ejemplos` 0/1 · `documentacion` 0/1 · `nucleo` 0/1 · `pruebas` 0/1 · holgura del centro: `0/1`
+- `x†` con holgura `0/1` · brecha de estabilidad `ρ* − h(x†) = 0/1` (no negativa) · `x†` es centro: sí
+- certificado dual: cobertura `β = 1/2` · pesos: cli_ejemplos=1/2 · documentacion+nucleo+pruebas=1/2 · identidad `ρ* = Ση c̃(S) − β c̃(N)`: sí
+- dirección `d = Aᵀ(AAᵀ)⁻¹e_S*` ante la coalición crítica `pruebas` (en soporte: sí): `cli_ejemplos` -1/1 · `documentacion` -1/1 · `nucleo` 1/1 · `pruebas` 1/1 · `Σd = 0`: sí
+
+
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;
 κ = 0 indica que las dos partes se sostienen por separado. El término
 de tercer orden mide lo que ningún par explica por sí solo.

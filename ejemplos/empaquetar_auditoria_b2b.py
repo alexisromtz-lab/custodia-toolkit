@@ -1072,6 +1072,63 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             "",
         ]
 
+    mc = ak.get("margen_chebyshev") or {}
+    if mc:
+        def _txt5(x):
+            return x.get("texto") if isinstance(x, dict) else "—"
+
+        centro5 = " · ".join("`%s` %s" % (v.get("clase"), _txt5(v))
+                             for v in mc.get("centro_chebyshev") or [])
+        dual5 = " · ".join(
+            "+".join(p.get("coalicion") or []) + "=" + _txt5(p.get("peso"))
+            for p in (mc.get("certificado_dual") or {}).get("pesos") or [])
+        dir5 = " · ".join("`%s` %s" % (v.get("clase"), _txt5(v.get("valor")))
+                          for v in (mc.get("direccion") or {})
+                          .get("derivada") or [])
+        crit5 = "+".join((mc.get("direccion") or {})
+                         .get("coalicion_critica") or []) or "∅"
+        lineas += [
+            "",
+            "### Margen inscrito de Chebyshev del núcleo",
+            "",
+            "Sobre `c̃ = c + δc†` se resuelve el programa exacto",
+            "`ρ* = max_x min_{S⊊N} (c̃(S) − x(S))` con `x(N) = c̃(N)`.",
+            "Teorema medido: `ρ* = −ε*(c̃)`, porque para todo `x` eficiente",
+            "`min_S (c̃(S) − x(S)) = −max_S (x(S) − c̃(S))`; el conjunto de",
+            "centros de Chebyshev es exactamente el least core. La dimensión",
+            "real de `C₀` se mide a nivel cero: `ρ* > 0` si y solo si",
+            "`dim C₀ = k−1` (interior relativo no vacío); `ρ* = 0` cubre toda",
+            "cara propia, no solo el punto rígido.",
+            "",
+            f"- método: `{mc.get('metodo')}` · `ρ* = "
+            f"{_txt5(mc.get('radio_chebyshev'))}` · `ε*(c̃) = "
+            f"{_txt5(mc.get('epsilon_reparado'))}` · `dim C₀ = "
+            f"{mc.get('dim_core')}` · `dim C_{{ε*}} = "
+            f"{mc.get('dim_least_core')}` · interior estricto: "
+            f"{'sí' if mc.get('interior_estricto') else 'no'}",
+            f"- centro `x^Cheb` ({mc.get('numero_vertices_core')} vértices en "
+            f"`C₀`, {mc.get('numero_vertices_least_core')} en `C_{{ε*}}`): "
+            f"{centro5} · holgura del centro: "
+            f"`{_txt5(mc.get('holgura_centro'))}`",
+            f"- `x†` con holgura `{_txt5(mc.get('holgura_proyeccion'))}` · "
+            f"brecha de estabilidad `ρ* − h(x†) = "
+            f"{_txt5(mc.get('brecha_estabilidad_chebyshev'))}` "
+            f"({'no negativa' if mc.get('brecha_no_negativa') else 'NEGATIVA'})"
+            f" · `x†` es centro: "
+            f"{'sí' if mc.get('proyeccion_es_centro') else 'no'}",
+            f"- certificado dual: cobertura "
+            f"`β = {_txt5((mc.get('certificado_dual') or {}).get('cobertura'))}`"
+            f" · pesos: {dual5 or '∅'} · identidad "
+            f"`ρ* = Ση c̃(S) − β c̃(N)`: "
+            f"{'sí' if (mc.get('certificado_dual') or {}).get('identidad_epsilon') else 'NO'}",
+            f"- dirección `d = Aᵀ(AAᵀ)⁻¹e_S*` ante la coalición crítica "
+            f"`{crit5}` (en soporte: "
+            f"{'sí' if (mc.get('direccion') or {}).get('en_soporte') else 'no'}): "
+            f"{dir5} · `Σd = 0`: "
+            f"{'sí' if (mc.get('direccion') or {}).get('anula_eficiencia') else 'NO'}",
+            "",
+        ]
+
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -2293,6 +2350,40 @@ def _self_test() -> int:
         vk._nk_nucleo_restaurado(_g_k3, clases_k3, n35k3h, l2_k3, err_k3h)
         casos.append(("cliente_k_nucleo_restaurado_holgura", bool(err_k3h),
                       f"holgura incoherente -> {len(err_k3h)} errores"))
+
+        # --- H36_2 · margen de Chebyshev: el verificador autonomo acepta el
+        # certificado positivo k=2 (rho*=0, centro 3/2) y refuta el radio y
+        # la brecha manipulados; un paquete de Acto 35 sin el bloque no cierra.
+        m36k2 = unificado.margen_chebyshev_nucleo(
+            juego_rep, ("a", "b"), reparacion=bl_rep, canonica=bl_l2)
+        err_m36: list[str] = []
+        vk._nk_margen_chebyshev(g_rep, ("a", "b"), m36k2, bl_l2, err_m36)
+        casos.append(("cliente_k_margen_positivo", not err_m36,
+                      f"rho={m36k2['radio_chebyshev']['texto']} "
+                      f"dim={m36k2['dim_core']} "
+                      f"errores={len(err_m36)}"))
+        m36r = _copy.deepcopy(m36k2)
+        fila = m36r["radio_chebyshev"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        err_m36r: list[str] = []
+        vk._nk_margen_chebyshev(g_rep, ("a", "b"), m36r, bl_l2, err_m36r)
+        casos.append(("cliente_k_margen_radio", bool(err_m36r),
+                      f"radio incoherente -> {len(err_m36r)} errores"))
+        m36b = _copy.deepcopy(m36k2)
+        fila = m36b["brecha_estabilidad_chebyshev"]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        err_m36b: list[str] = []
+        vk._nk_margen_chebyshev(g_rep, ("a", "b"), m36b, bl_l2, err_m36b)
+        casos.append(("cliente_k_margen_brecha", bool(err_m36b),
+                      f"brecha incoherente -> {len(err_m36b)} errores"))
+        doc_m36f = _copy.deepcopy(res_k["rec"])
+        del doc_m36f["acoplamiento_k"]["margen_chebyshev"]
+        casos.append(("cliente_k_margen_ausente",
+                      _resellar(doc_m36f, raiz / "cliente-k-margen-ausente")
+                      == 3,
+                      "paquete de Acto 35 sin margen -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

@@ -1977,7 +1977,7 @@ antiguas de FM `readme16`/`readme17`, ELQ `readme16`, PC `anillos16` y ACFP
   y `Δ_mix = 0`; la matriz `4 × |Σ|` sobre `{30,45,60,90}³` cubre `64`
   secuencias. La tabla de partición se rehace exacta para `3`, `4` y `5`
   reservas: la brecha es suma de tres términos no negativos con
-  `Δ_memoria = 0`, y salen `14/17, 27/38, 3/5` como `V*_[0,B]` frente a
+  `Delta_memoria = 0`, y salen `14/17, 27/38, 3/5` como `V*_[0,B]` frente a
   `7/17, 7/17, 11/32` como `V*_[a,b]`. Las bifurcaciones se publican:
   `λ = 1/80` (`54 → 55` clases) y salto de valor en `λ = 27/70`, de `14/17` en
   `3/8` a `19/30`, sobre `211` candidatos.
@@ -2441,3 +2441,172 @@ Límites medidos:
 - Las leyes del Anillo 22 recomputan aritmética entera y textos de los commits
   fijados; no ejecutan Lean, Rust, Sage ni el solver externo. Certifican
   coherencia entre artefactos, no el comportamiento de los programas.
+
+## Acto 36 · margen de Chebyshev del núcleo y `K8` Anillo 23
+
+El Acto 35 restauró el núcleo `C₀(c̃)` y midió la distancia ℓ2 de `φ(c̃)` a él,
+pero no medía cuánto margen interior tiene el núcleo ni cómo se mueve el
+reparto cuando una coalición gana capacidad. El Acto 36 cierra esa pieza con
+el radio inscrito de Chebyshev y su derivada direccional.
+
+**H36_1 · `ρ*`, centro `x^Cheb` y sensibilidad de `x†`.** Sobre
+`c̃ = c + δc†` se resuelve el programa exacto
+
+```
+ρ* = max_x min_{S ⊊ N} (c̃(S) − x(S)),   x(N) = c̃(N).
+```
+
+El óptimo `x^Cheb` es el centro de la mayor bola ℓ∞ inscrita en el núcleo
+restaurado y `ρ*` es su margen interior. La identidad que ordena el acto es
+
+```
+ρ*(c̃) = −ε*(c̃),
+```
+
+válida para todo `x` eficiente porque
+`min_S (c̃(S) − x(S)) = −max_S (x(S) − c̃(S))`; por tanto el conjunto de
+centros de Chebyshev es exactamente el least core `C_{ε*}(c̃)` y `x^Cheb` es
+su baricentro vértice a vértice. El certificado dual es una colección
+balanceada `η_S ≥ 0`, `Σ_S η_S = 1`, cobertura común `β = Σ_{S∋i} η_S`, con
+`ρ* = Σ_S η_S c̃(S) − β c̃(N)`.
+
+La hipótesis del acto anterior se corrige: `ρ* = 0 ⟺ dim C₀ = 0` es falsa.
+Lo correcto es
+
+```
+ρ* > 0  ⟺  dim C₀(c̃) = k − 1   (interior relativo no vacío);
+ρ* = 0  cubre toda cara propia dim C₀ = 0, 1, …, k − 2.
+```
+
+La brecha de estabilidad separa el centro del reparto de Shapley,
+
+```
+brecha = ρ* − holgura_min(x†) ≥ 0,
+```
+
+con `holgura_min(x) = min_{S⊊N} (c̃(S) − x(S))`; `x†` es centro de Chebyshev
+si y solo si `brecha = 0`. La sensibilidad del reparto ante un aumento de
+capacidad en la coalición crítica `S*` es la derivada afín exacta
+
+```
+d = Aᵀ (A Aᵀ)⁻¹ e_{S*},   A d = e_{S*},   Σ_i d_i = 0,
+```
+
+donde `A` apila las filas indicadoras del soporte KKT activo y la fila de
+eficiencia; `S*` es la faceta del soporte con mayor multiplicador o, si el
+soporte está vacío, la coalición de menor holgura. Todo es `int` y
+`Fraction`: cero `float`, cero red, cero reloj.
+
+El barrido de `120` juegos cierra `0` fallos: `ρ* = −ε*` en `120/120`;
+`ρ* > 0` en `75` y `ρ* = 0` en `45`; `dim C₀` vale `0` en `39`, `1` en `3`,
+`2` en `3` y `3` en `75` (coincide con `k − 1` exactamente cuando `ρ* > 0`);
+`dim` del least core vale `0` en `69`, `1` en `9` y `2` en `42`;
+`x† = x^Cheb` en `105`; `brecha > 0` en `15`; la derivada no es nula en `49`.
+Cuatro canarios fijan la geometría:
+
+- `margen_chebyshev_k2`: con `k = 2`, el núcleo puntual da `ρ* = 0` y
+  `x^Cheb = (1, 1)`; el juego con interior da `ρ* = 1` y `x^Cheb = (2, −1)`.
+- `margen_chebyshev_dim0`: `dim C₀ = 0` con `ρ* = 0`,
+  `x^Cheb = (8/3, −4/3, 11/3)` y dirección `d = (1, −1, 0)` (`Σ d_i = 0`).
+- `margen_chebyshev_brecha`: `ρ* = 1/2`, `holgura_min(x†) = 1/3`,
+  `brecha = 1/6`; el dual óptimo es la colección `{a, c} + {b, d}`.
+- `margen_chebyshev_simetrico`: `ρ* = 5`, `x^Cheb = (0, 0, 0)` y `6`
+  vértices en el least core.
+
+El kernel añade `CRITERIO_MARGEN_CHEBYSHEV`, `_vertices_nivel`,
+`_direccion_soporte` y `margen_chebyshev_nucleo`, y lo cablea como bloque
+`margen_chebyshev` dentro de `acoplamiento_k` sin tocar el key-set de
+`nucleo_restaurado_canonico`. Su self-test pasa de `69/69` a `74/74`.
+
+**H36_2 · plantilla, empaquetador y paquetes.** La plantilla incorpora
+`_nk_margen_chebyshev`: rehace `c̃` desde el delta canónico ℓ2, recalcula el
+bloque completo con `_nk_margen_calcula` y exige igualdad exacta, incluidos
+el certificado dual balanceado y la dirección `d`. Un paquete sin el bloque
+nuevo se rechaza con `RC 3`. El empaquetador renderiza «Margen inscrito de
+Chebyshev del núcleo» y añade cuatro canarios
+(`cliente_k_margen_positivo`, `..._radio`, `..._brecha`, `..._ausente`), todos
+`RC 3` ante un radio, un centro, una brecha o un bloque incoherentes. Su
+self-test pasa de `123/123` a `127/127`.
+
+Los tres paquetes se regeneraron desde los mismos clones fijados
+(`agent-browser 6323df5`, `formalizacion-monotile 8d36465de411`,
+`ace-step-ui a1fdf91`):
+
+| paquete | digesto | veredicto | RC | `dim C₀` | `ρ*` | brecha |
+|---|---|---|---:|---:|---:|---:|
+| `agent-browser` | `dab2fac840bef6ad` | `APTO` | 0 | 0 | 0 | 0 |
+| `formalizacion-monotile` | `f62184ff39c14c22` | `APTO_CON_FRONTERA` | 0 | 2 | 0 | 0 |
+| `ace-step-ui` | `1b88cd8fb0d9d70e` | `NO_APTO` | 1 | 1 | 0 | 0 |
+
+`shasum -a 256 -c` cierra en los tres, no aparece ninguna ruta `/Users/marlene`
+y los tres verificadores son byte a byte iguales a la plantilla; sus
+self-tests dan `224131/224131`, `209290/209290` y `212813/212813`, todos
+`RC 0`. En los tres `x† = x^Cheb` y la brecha es `0`. En `agent-browser` el
+núcleo es un punto (`dim C₀ = 0`), el centro es `(0, 0, 0)` y la derivada ante
+capacidad en `pruebas` es `d = (−1, −1, 1, 1)` con `‖d‖² = 4`; en
+`formalizacion-monotile` el soporte KKT es vacío (`dim C₀ = 2`), el centro es
+`(−35/2, 11/2, 12, 0)` y `d = 0`; en `ace-step-ui` el centro es `(0, 2, 4, 0)`
+y también `d = 0`.
+
+**H36_3 · `K8` Anillo 23: PC `1d3e15e`, ELQ `6f20e09`, PUO `dde5f88`,
+FM `0d1d99f`.** `protocol-core` sube al Anillo 23, `exact-lattice-quantiles`
+publica `H_ELQ_21`, `puente-unificado-obstruccion` sube a `v0.5.0` y
+`formalizacion-monotile` publica `H23`; `auditoria-circuitos-fp` (`2804fa6`)
+y `cohomologia-consistencia-ia` (`77163ec6`) conservan su pin porque sus
+repos están sucios y no se repinan. El corpus externo pasa de `1135` a
+`1207/1207` leyes (`+72`), con `0` divergentes, `0` no medidas y `0` no
+aplica. El canario externo sube de `59/59` a `64/64`: el limpio cierra en
+`RC 0` y los `64` mutantes de un dígito en `RC 1`.
+
+- **PC Anillo 23**: gram orientado, Hodge mínimo y cotas espectrales. Con la
+  incidencia orientada de `K4`, `G̃ = ((3,1,−1),(1,3,1),(−1,1,3))` y
+  `τ = det G̃ = 16`, frente a `det G = 20` del Gram sin signo (brecha `4`);
+  Smith `(1, 4, 4)`, `B̃_C mod 2` rango `3`/déficit `0`, `G̃ mod 2` rango
+  `1`/déficit `2` y `v₂ = 4`. La adjunta
+  `adj(G̃) = ((8,−4,4),(−4,8,−4),(4,−4,8))` cumple `G̃·adj = 16·I`; el flujo
+  armónico es `f_arm = (−1/2, 0, 1/2, −1/2, 0, −1/2)`, `E_Hodge = 1` y
+  `B̃_C f_arm = (1, 1, 1)`. Las cotas dan `tr adj = 24`, `λmin = 2/3`,
+  `λmax = 9`, `κ = 27/2` y el polinomio `x³ − 9x² + 24x − 16`; las tres
+  banderas son opt-in y la forma vieja no se rompe.
+- **ELQ `H_ELQ_21`**: cociente suficiente, valor de información y fibras. Las
+  tablas de `k = 3, 4, 5` dan `63/84/100/126`, `170/263/379/603` y
+  `408/737/991/2396`; el reparto aditivo es control `21/93/329`,
+  observación `16/116/254` y canónica `26/224/1405` (total `63/433/1988`),
+  con `Delta_memoria = 0`. El valor de información cae
+  `19/30 → 16/27 → 11/21` con pérdidas `11/270` y `13/189`, y
+  `Delta_causal = −23/210`; el testigo de cobertura empata en valor pleno y
+  pierde `107/357`. Las tres caídas son una mixta y dos de holgura, ninguna
+  de soporte (`(1, 2, 0, 0)`); el verificador autónomo cierra en
+  `84/263/737`.
+- **PUO `v0.5.0`**: dualidad de Alexander, Euler con signo y reparación.
+  `K* = {S ⊆ [n] : [n] \ S ∉ K}`, `H̃_i(K*) ≅ H̃_{n−3−i}(K)` y
+  `χ̃(K) = (−1)^{n−1} χ̃(K*)`. Los testigos `C₃` (`χ̃ = −1/−1`), ternario
+  (`1/−1`) y `S³` (`−1/1`) fijan el signo; reparar el único fallo baja el
+  `dof` de `1` a `0` con coste `1`, y el contraejemplo de dos triángulos
+  **sube** el `dof` de `1` a `2`. Declara `353 pruebas`.
+- **FM `H23`**: sistema de raíces `A2`, grupo de Weyl y retículo de pesos.
+  Seis raíces de norma `2` con productos `{−2,−1,1,2}`; Cartan
+  `((2,1),(1,2))` de determinante `3`; tres reflexiones, `24` pares con
+  producto de orden `3` y `12` con producto identidad; Weyl `S₃` de orden
+  `6`, `D6` de orden `12` y seis pesos minimales. Los layouts dan
+  `2365/935/549/386`, `SistemaRaicesA2H23.lean` no contiene `sorry`,
+  `1030/1030` combinaciones y `63` artefactos.
+
+Límites medidos:
+
+- `ρ*` es un margen ℓ∞ (bola inscrita), no euclídeo; otra norma daría otro
+  centro y otro radio.
+- La identidad `ρ* = −ε*` se apoya en `x` eficiente; certifica el enlace con
+  el least core, no vuelve a resolver el solver externo.
+- El centro se publica como baricentro de los vértices del least core: es
+  canónico, pero no el único punto con margen `ρ*`.
+- La derivada `d` es la derivada afín sobre el soporte KKT publicado; si el
+  soporte es vacío (interior relativo) la derivada es `0` y no describe
+  cambios de faceta.
+- El verificador autónomo rehace `c̃` desde el delta ℓ2 publicado, recalcula
+  el bloque y exige igualdad exacta; no vuelve a medir el juego original ni
+  re-ejecuta el solver externo.
+- Las leyes del Anillo 23 recomputan aritmética entera y textos de los
+  commits fijados; no ejecutan Lean, Rust, Sage ni el solver externo.
+  Certifican coherencia entre artefactos, no el comportamiento de los
+  programas.
