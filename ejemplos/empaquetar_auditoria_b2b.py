@@ -733,6 +733,44 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             lineas.append(
                 f"| `{c}` | {fila['valor']['texto']} | "
                 f"{eficiente.get(c, '—')} | {difs.get(c, '—')} |")
+    py = ak.get("proyeccion_nucleo") or {}
+    if py:
+        lineas += [
+            "",
+            "### Proyección euclídea sobre el least core",
+            "",
+            "`π_C(y) = argmin_{x∈C} ‖x−y‖²` sobre el least core `C`, el punto",
+            "más cercano a un reparto dado en norma euclídea. El certificado es",
+            "KKT: `y − π = Σ_{S∈A} μ_S 1_S + μ_N 1` con `μ_S ≥ 0` en las",
+            "facetas activas y factibilidad primal exacta; por convexidad basta.",
+            "La desigualdad pitagórica `‖y−ν‖² = ‖y−π‖² + ‖π−ν‖² + holgura`",
+            "mide cuánto queda fuera del tramo recto hacia el nucleolo.",
+            "",
+            f"- método: `{py.get('metodo')}` · ε*: "
+            f"{py['epsilon_least_core']['texto']} · ν ∈ C: "
+            f"{'sí' if py.get('nucleolo_en_least_core') else 'no'}",
+            "",
+            "| objetivo | π_C(y) | d²(y,C) | d²(y,ν) | holgura | μ_N | facetas |",
+            "| --- | --- | ---: | ---: | ---: | ---: | ---: |",
+        ]
+        for o in py.get("objetivos") or []:
+            punto = " · ".join(f"`{v['clase']}` {v['valor']['texto']}"
+                               for v in o.get("proyeccion") or [])
+            lineas.append(
+                f"| {o.get('objetivo')} | {punto} | "
+                f"{o['distancia_cuadrada']['texto']} | "
+                f"{o['distancia_nucleolo_cuadrada']['texto']} | "
+                f"{o['holgura_pitagorica_nu']['texto']} | "
+                f"{o['multiplicador_eficiencia']['texto']} | "
+                f"{len(o.get('facetas_activas') or [])} |")
+        lineas += [
+            "",
+            "Un `μ_N` negativo solo corrige la eficiencia; los `μ_S` propios",
+            "quedan no negativos. Si `π_C(y) = ν`, el reparto ya estaba en el",
+            "least core y la holgura pitagórica se anula.",
+            "",
+        ]
+
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -1669,6 +1707,32 @@ def _self_test() -> int:
         casos.append(("cliente_k_divergencia_banzhaf",
                       _resellar(doc_l, raiz / "cliente-k-div-bz") == 3,
                       "divergencia Shapley-Banzhaf incoherente -> rc 3"))
+        # --- H29_2 · proyeccion sobre el least core: un canario por la
+        # distancia, por el multiplicador KKT y por el punto proyectado.
+        doc_p = _copy.deepcopy(res_k["rec"])
+        fila = doc_p["acoplamiento_k"]["proyeccion_nucleo"]["objetivos"][0][
+            "distancia_cuadrada"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_proyeccion_distancia",
+                      _resellar(doc_p, raiz / "cliente-k-proy-d2") == 3,
+                      "distancia de proyeccion incoherente -> rc 3"))
+        doc_u = _copy.deepcopy(res_k["rec"])
+        fila = doc_u["acoplamiento_k"]["proyeccion_nucleo"]["objetivos"][0][
+            "multiplicador_eficiencia"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_proyeccion_kkt",
+                      _resellar(doc_u, raiz / "cliente-k-proy-kkt") == 3,
+                      "multiplicador KKT incoherente -> rc 3"))
+        doc_w = _copy.deepcopy(res_k["rec"])
+        fila = doc_w["acoplamiento_k"]["proyeccion_nucleo"]["objetivos"][1][
+            "proyeccion"][0]["valor"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_proyeccion_punto",
+                      _resellar(doc_w, raiz / "cliente-k-proy-punto") == 3,
+                      "punto proyectado incoherente -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

@@ -1487,6 +1487,65 @@ sigue `RC 1` (`2/10`: `investigacion-espectral-fibracion` declarado
 declarado `beb9e3a7808c/0` / actual `090552257c4c/0`); es **bloqueo externo**,
 no se repina ni se edita el handoff. `__pycache__` y `*.pyc`: cero.
 
+### Acto 29 · proyección euclídea exacta sobre el least core y `K8` Anillo 16
+
+**H29_1 · `π_C(x)` por conjunto activo y KKT.** El Acto 28 proyectaba Banzhaf
+sobre el hiperplano eficiente; este acto proyecta sobre el conjunto factible.
+Con `C = {x : 1·x = c(N), 1_S·x ≥ c(S)+ε* ∀S⊊N}`, la condición KKT de
+`π_C(y) = argmin_{x∈C} ‖x−y‖²` es `x−y = Σ_{S∈A} μ_S 1_S + μ_N 1` con
+`μ_S ≥ 0`. El kernel enumera los soportes propios de tamaño `0..n−1` con filas
+independientes junto a `1`, resuelve `G w = rhs` (`G_ij = ⟨a_i,a_j⟩`,
+`rhs_i = c(S_i)+ε*−⟨a_i,y⟩`, última fila `c(N)−⟨1,y⟩`), forma `x = y + Aᵀw`
+con `μ = −w`, exige `μ_S ≥ 0` y factibilidad primal
+`x(S) − (c(S)+ε*) ≤ 0`, y toma el primer candidato en orden
+`(tamaño, lexicográfico)`. En el juego de déficit la restricción es
+`x(S) ≤ c(S)+ε*`: el signo del residuo y el de `μ` son los que la matemática
+impone, no los de la convención de beneficio.
+
+La holgura pitagórica `‖y−ν‖² = ‖y−π‖² + ‖π−ν‖² + holgura` con
+`holgura = −2⟨y−π, ν−π⟩ ≥ 0` mide cuánto se separa el nucleolo de la
+geodésica. En `agent-browser` (`cli, doc, núcleo, pruebas`):
+
+| objetivo | `y` | `π_C(y)` | `‖y−π‖²` | `‖y−ν‖²` | holgura |
+|---|---|---|---|---|---|
+| Shapley `φ` | `−1/3, −1/3, 2/3, 0` | `0, 0, 0, 0` | `2/3` | `2/3` | `0` |
+| Banzhaf `β̃` | `−3/8, −3/8, 5/8, 1/8` | `0, 0, 0, 0` | `11/16` | `11/16` | `0` |
+
+con `μ_{pruebas} = 4/3` y `3/2`, `μ_{cli,núcleo} = μ_{doc,núcleo} = 1` y
+`μ_N = −4/3` y `−11/8`. El barrido determinista de `120` juegos (`240`
+proyecciones) cierra con `0` fallos, `141` coincidencias con el nucleolo y
+`43` holguras estrictamente positivas: `π = ν` es una coincidencia medida, no
+una regla. El kernel pasa a `46/46`.
+
+**H29_2 · plantilla y paquetes.** La plantilla rehace la proyección con
+`_nk_proyeccion_least_core` y `_nk_bloque_proyeccion`, exige el bloque para
+`n ≤ 4` y lo rechaza para `n > 4`; el empaquetador lo renderiza y añade tres
+canarios (`99/99`). Los paquetes regenerados desde los commits fijados dan
+`agent-browser` `1031ec51bb5f0f04` (`APTO`, `RC 0`), `formalizacion-monotile`
+`25a5f6cdc1183e35` (`APTO_CON_FRONTERA`, `RC 0`) y `ace-step-ui`
+`a03c28eef3c1a981` (`NO_APTO`, `RC 1`), con `shasum` limpio y `0` rutas
+absolutas.
+
+**H29_3 · `K8` Anillo 16.** Los pines se mueven a `protocol-core 22cb366` y
+`formalizacion-monotile 0905522`; las `38` leyes nuevas llevan el corpus de
+`558` a `596/596`. El Anillo 15 de `protocol-core` cubre la reparación
+ponderada, el radio direccional con alcanzabilidad y `Δ_I = −1/2`
+(`RC 1/0/2`). H16 remide la corona desde `LAYOUT_CORONA_Z12.json`:
+`V=790, E=891, F=101, χ=0`, `β=[1,1,0]`, `componentes=1`,
+`frontera=421+10=431`, `38` T-junctions, `n=101`, `escala=2` y base
+`LAYOUT_H14_77_Z12.json`; el recuento ingenuo de polígonos crudos (`E=925`)
+no vale porque las T-junctions subdividen. El README se contrasta con su
+propia tabla (`526−603+77=0`, `790−891+101=0`), el rombo
+`4−5+2=1=1+1−1` y el payload `β₀−β₁+β₂=χ`. El canario externo pasa a
+`31/31`.
+
+**H29_4 · cierre.** `recibo_unificado` `46/46`, `empaquetar_b2b` `99/99`,
+`auditar_conservacion` `68/68` y `--externos --canario-externos` `596/596` y
+`31/31`, `verify_all` `24/24` y `custodia-audit` `8/8`. Los tres
+verificadores de paquete dan `RC 0/0/1` con `113 727`, `114 317` y `115 190`
+mutaciones. `verify_all --handoff-check` sigue `RC 1` (`2/10`) por el mismo
+bloqueo externo.
+
 ## Lo que este índice no dice
 
 - No re-mide los sujetos: los conteos son los de cada dictamen, con su fecha y
@@ -1587,3 +1646,10 @@ no se repina ni se edita el handoff. `__pycache__` y `*.pyc`: cero.
   aritmética que declaran los textos: verifican que no se contradicen, no que
   la LP externa se ejecute ni que la curva minimax sea óptima. El censo de
   `5 440` casos es el que declara el README de ELQ, no uno re-ejecutado aquí.
+- El Acto 29 proyecta sobre el least core de la tabla `c(S) = ΔG(S)`, no sobre
+  el sistema real, y la enumeración de soportes es exacta para `n ≤ 5`: el
+  primer candidato factible es óptimo por KKT, pero eso no demuestra que `ε*`
+  sea el de un juego externo ni que la tabla describa bien al sujeto. Que
+  `π = ν` en `agent-browser` es una coincidencia medida (`141/240` en el
+  barrido), no una ley general; la holgura pitagórica positiva en `43` casos
+  recuerda que la geodésica no siempre pasa por el nucleolo.

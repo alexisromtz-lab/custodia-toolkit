@@ -1666,6 +1666,16 @@ CRITERIO_BANZHAF = (
     "divergencia l1 exacta entre Shapley y Banzhaf eficiente; "
     "exceso maximo y pertenencia al nucleo del reparto eficiente")
 
+CRITERIO_PROYECCION = (
+    "proyeccion euclidea exacta pi_C(y) = argmin_{x en C} ||x-y||^2 sobre el "
+    "least core C = {x eficiente : x(S) >= c(S)+eps* para toda S propia}; "
+    "KKT: x = y + sum_{S en A} mu_S 1_S + mu_N 1, mu_S >= 0, con A un "
+    "soporte de facetas activas x(S)=c(S)+eps* y factibilidad primal exacta; "
+    "se enumeran los soportes A de tamano <= k-1 con filas independientes y "
+    "se toma el primer candidato factible en orden canonico; "
+    "desigualdad pitagorica: ||y-nu||^2 = ||y-pi||^2 + ||pi-nu||^2 + holgura, "
+    "holgura = -2<y-pi, nu-pi> >= 0 porque y-pi esta en el cono normal de C")
+
 
 def _segunda_diferencia(g, r, i: str, j: str) -> int:
     """`c(R|ij) + c(R) - c(R|i) - c(R|j)`, la obstruccion de segundo orden.
@@ -1964,6 +1974,178 @@ def _bloque_banzhaf(deltas: dict[tuple[str, ...], int],
     }
 
 
+def _bhat_eficiente(deltas: dict[tuple[str, ...], int],
+                    clases: tuple[str, ...]) -> dict[str, Fraction]:
+    """Banzhaf eficiente `beta~ = beta - Delta_eff/k`, exacto por Mobius."""
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    g = _g(deltas)
+    potencia = _potencia(clases)
+    div = descomposicion_mobius(deltas)["mobius"]
+    beta = {c: Fraction(0) for c in clases}
+    for t in potencia:
+        if not t:
+            continue
+        for c in t:
+            beta[c] += Fraction(div.get(t, 0), 2 ** (len(t) - 1))
+    defecto = sum(beta.values(), Fraction(0)) - g(clases)
+    return {c: beta[c] - defecto / k for c in clases}
+
+
+def _proyeccion_least_core(deltas: dict[tuple[str, ...], int],
+                           clases: tuple[str, ...],
+                           y: list) -> dict:
+    """Proyeccion euclidea exacta `pi_C(y)` por conjunto activo y KKT.
+
+    El least core se escribe `C = {x : 1·x = c(N), 1_S·x >= c(S)+eps*}`. La
+    condicion KKT de la proyeccion es `x - y = sum_{S en A} mu_S 1_S + mu_N 1`
+    con `mu_S >= 0`. Para cada soporte `A` de a lo sumo `k-1` facetas propias
+    con filas independientes se resuelve la proyeccion afin exacta sobre
+    `{x(S)=c(S)+eps* (S en A), 1·x=c(N)}`; si los multiplicadores propios son
+    no negativos y el punto es primalmente factible, el candidato es optimo
+    (KKT suficiente por convexidad). El primero en orden canonico se publica.
+    """
+    from itertools import combinations
+
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (2 <= n <= 5):
+        raise ValueError("proyeccion requiere entre dos y cinco clases")
+    eps = epsilon_least_core(deltas, clases)
+    g = _g(deltas)
+    total = g(clases)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    indices = _indices_clases(clases)
+    filas = {s: _fila_sub(s, indices, n) for s in propias}
+    eficiencia = [1] * n
+    yv = list(y)
+
+    def proyectar(soporte):
+        A = [filas[s] for s in soporte] + [eficiencia]
+        m = len(A)
+        G = [[sum(A[i][q] * A[j][q] for q in range(n)) for j in range(m)]
+             for i in range(m)]
+        rhs = [-sum(A[i][q] * yv[q] for q in range(n)) for i in range(m)]
+        for i, s in enumerate(soporte):
+            rhs[i] += g(s) + eps
+        rhs[-1] += total
+        w = _sistema_exacto(G, rhs)
+        if w is None:
+            return None
+        # `x = y + A^T w` proyecta sobre las facetas del soporte. El
+        # certificado dual es `y - x = A^T mu` con `mu = -w`; las facetas
+        # propias exigen `mu_S >= 0`.
+        mu = [-v for v in w]
+        if any(mu[i] < 0 for i in range(len(soporte))):
+            return None
+        x = [yv[q] + sum(w[i] * A[i][q] for i in range(m))
+             for q in range(n)]
+        # Least core del juego de deficit: `x(S) <= c(S) + eps*`.
+        for s in propias:
+            if sum((x[i] for i in indices[s]), Fraction(0)) \
+                    - (g(s) + eps) > 0:
+                return None
+        return x, mu
+
+    for tam in range(0, n):
+        for soporte in combinations(propias, tam):
+            r = proyectar(soporte)
+            if r is None:
+                continue
+            x, w = r
+            activas = [s for s in propias
+                       if sum((x[i] for i in indices[s]), Fraction(0))
+                       == g(s) + eps]
+            holguras = [(g(s) + eps)
+                        - sum((x[i] for i in indices[s]), Fraction(0))
+                        for s in propias]
+            return {
+                "metodo": "proyeccion-kkt-v1",
+                "epsilon_least_core": eps,
+                "x": x,
+                "soporte": [list(s) for s in soporte],
+                "multiplicadores": [
+                    {"clases": list(s), "valor": _racional(w[i])}
+                    for i, s in enumerate(soporte)],
+                "multiplicador_eficiencia": _racional(w[-1]),
+                "facetas_activas": [list(s) for s in activas],
+                "holgura_minima": _racional(min(holguras)),
+                "eficiente": sum(x, Fraction(0)) == total,
+                "primal_factible": all(h >= 0 for h in holguras),
+                "dual_factible": all(w[i] >= 0 for i in range(len(soporte))),
+            }
+    raise ValueError("proyeccion: sin candidato factible")
+
+
+def _d2(a: list, b: list) -> Fraction:
+    """Cuadrado de la distancia euclidea exacta entre dos puntos."""
+    return sum(((a[i] - b[i]) ** 2 for i in range(len(a))), Fraction(0))
+
+
+def _bloque_proyeccion_nucleo(deltas: dict[tuple[str, ...], int],
+                              clases: tuple[str, ...],
+                              x_nu: list,
+                              phi: dict[str, Fraction],
+                              beta: dict[str, Fraction] | None = None) -> dict:
+    """Proyeccion exacta de Shapley y Banzhaf eficiente sobre el least core.
+
+    Publica el punto proyectado, su distancia cuadrada, las facetas activas y
+    el certificado KKT. La holgura pitagorica respecto del nucleolo
+    `||y-nu||^2 - ||y-pi||^2 - ||pi-nu||^2 = -2<y-pi, nu-pi>` es no negativa
+    porque `y-pi` vive en el cono normal de `C` y `nu` pertenece a `C`.
+    """
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if beta is None:
+        beta = _bhat_eficiente(deltas, clases)
+    objetivos = []
+    for nombre, ymap in (("shapley", phi),
+                         ("banzhaf_eficiente", beta)):
+        y = [ymap[c] for c in clases]
+        pr = _proyeccion_least_core(deltas, clases, y)
+        x = pr["x"]
+        d2 = _d2(x, y)
+        d2_nu = _d2(x_nu, y)
+        d2_pi_nu = _d2(x_nu, x)
+        pitagoras = d2_nu - d2 - d2_pi_nu
+        objetivos.append({
+            "objetivo": nombre,
+            "punto": [{"clase": c, "valor": _racional(y[i])}
+                      for i, c in enumerate(clases)],
+            "proyeccion": [{"clase": c, "valor": _racional(x[i])}
+                           for i, c in enumerate(clases)],
+            "distancia_cuadrada": _racional(d2),
+            "distancia_nucleolo_cuadrada": _racional(d2_nu),
+            "distancia_proyeccion_nucleolo_cuadrada": _racional(d2_pi_nu),
+            "mejora_sobre_nucleolo": _racional(d2_nu - d2),
+            "holgura_pitagorica_nu": _racional(pitagoras),
+            "holgura_no_negativa": pitagoras >= 0,
+            "proyeccion_es_nucleolo": x == list(x_nu),
+            "soporte_kkt": pr["soporte"],
+            "multiplicadores": pr["multiplicadores"],
+            "multiplicador_eficiencia": pr["multiplicador_eficiencia"],
+            "facetas_activas": pr["facetas_activas"],
+            "holgura_minima": pr["holgura_minima"],
+            "eficiente": pr["eficiente"],
+            "primal_factible": pr["primal_factible"],
+            "dual_factible": pr["dual_factible"],
+        })
+    return {
+        "metodo": "proyeccion-least-core-v1",
+        "criterio": CRITERIO_PROYECCION,
+        "clases": list(clases),
+        "epsilon_least_core": _racional(
+            epsilon_least_core(deltas, clases)),
+        "delta_g_union": _g(deltas)(clases),
+        "nucleolo_en_least_core": all(
+            (_g(deltas)(s) + epsilon_least_core(deltas, clases))
+            - sum((x_nu[i] for i in _indices_clases(clases)[s]), Fraction(0))
+            >= 0
+            for s in _subconjuntos(clases) if s != clases),
+        "objetivos": objetivos,
+    }
+
+
 def _medir_parte(raiz: Path, clases: tuple[str, ...], clasificador) -> tuple[int, int]:
     """Materializa las clases pedidas y devuelve `(ficheros, ΔG)`."""
     import shutil
@@ -2073,6 +2255,14 @@ def acoplamiento_k(raiz: Path, union: dict,
         # H27_1 · dividendos de Harsanyi y brecha dual Weber-Núcleo.
         bloque["dividendos_harsanyi"] = _bloque_dividendos(
             deltas, clases, phi)
+        # H29_1 · proyeccion euclidea exacta de Shapley y Banzhaf eficiente
+        # sobre el least core, con certificado KKT y holgura pitagorica.
+        if len(clases) <= 4:
+            _beta_proy = {
+                v["clase"]: Fraction(v["valor"]["num"], v["valor"]["den"])
+                for v in bloque["banzhaf"]["eficiente"]}
+            bloque["proyeccion_nucleo"] = _bloque_proyeccion_nucleo(
+                deltas, clases, x_nu, phi, _beta_proy)
     return bloque
 
 
@@ -2979,6 +3169,9 @@ def _self_test() -> int:
         deff_cancel28 = 0
         bz_nucleo28 = 0
         bz_sup28 = 0
+        fallos29 = []
+        proy_nu29 = 0
+        pit_pos29 = 0
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -3142,6 +3335,75 @@ def _self_test() -> int:
                     bz_nucleo28 += 1
                 if bz28["interaccion_orden_superior"]:
                     bz_sup28 += 1
+                # H29_1 · proyeccion euclidea exacta sobre el least core:
+                # KKT reconstruye cada coordenada, el punto proyectado es
+                # eficiente y factible, y la holgura pitagorica respecto del
+                # nucleolo es no negativa. Proyectar ν lo deja quieto.
+                beta29 = {v["clase"]: Fraction(v["valor"]["num"],
+                                              v["valor"]["den"])
+                          for v in bz28["eficiente"]}
+                bl29 = _bloque_proyeccion_nucleo(
+                    juego, clases24, x24, phi24, beta29)
+                if not bl29["nucleolo_en_least_core"]:
+                    fallos29.append((familia, "nu_fuera"))
+                prnu29 = _proyeccion_least_core(juego, clases24, x24)
+                if prnu29["x"] != list(x24):
+                    fallos29.append((familia, "pi_nu"))
+                for o29 in bl29["objetivos"]:
+                    x29 = [Fraction(v["valor"]["num"], v["valor"]["den"])
+                           for v in o29["proyeccion"]]
+                    if sum(x29, Fraction(0)) != g24(clases24):
+                        fallos29.append((familia, "eficiencia",
+                                         o29["objetivo"]))
+                    for s29 in _subconjuntos(clases24):
+                        if s29 == clases24:
+                            continue
+                        if sum((x29[i] for i in idx24[s29]), Fraction(0)) \
+                                > g24(s29) + eps24:
+                            fallos29.append((familia, "primal",
+                                             o29["objetivo"]))
+                            break
+                    d229 = _d2(x29, [phi24[c] if o29["objetivo"] == "shapley"
+                                    else beta29[c] for c in clases24])
+                    if _racional(d229)["texto"] \
+                            != o29["distancia_cuadrada"]["texto"]:
+                        fallos29.append((familia, "d2", o29["objetivo"]))
+                    d2nu29 = _d2(x24, [phi24[c]
+                                       if o29["objetivo"] == "shapley"
+                                       else beta29[c] for c in clases24])
+                    if d229 > d2nu29:
+                        fallos29.append((familia, "d2_nu",
+                                         o29["objetivo"]))
+                    pit29 = Fraction(o29["holgura_pitagorica_nu"]["num"],
+                                     o29["holgura_pitagorica_nu"]["den"])
+                    if pit29 < 0:
+                        fallos29.append((familia, "pitagoras",
+                                         o29["objetivo"]))
+                    elif pit29 > 0:
+                        pit_pos29 += 1
+                    if o29["proyeccion_es_nucleolo"]:
+                        proy_nu29 += 1
+                    # Certificado dual: y - x = suma mu_S 1_S + mu_N 1.
+                    y29 = [phi24[c] if o29["objetivo"] == "shapley"
+                           else beta29[c] for c in clases24]
+                    res29 = [y29[q] - x29[q] for q in range(4)]
+                    for m29, sop29 in zip(o29["multiplicadores"],
+                                          o29["soporte_kkt"]):
+                        mu29 = Fraction(m29["valor"]["num"],
+                                        m29["valor"]["den"])
+                        if mu29 < 0:
+                            fallos29.append((familia, "dual",
+                                             o29["objetivo"]))
+                        for q in range(4):
+                            if clases24[q] in sop29:
+                                res29[q] -= mu29
+                    mun29 = Fraction(
+                        o29["multiplicador_eficiencia"]["num"],
+                        o29["multiplicador_eficiencia"]["den"])
+                    for q in range(4):
+                        res29[q] -= mun29
+                    if any(v != 0 for v in res29):
+                        fallos29.append((familia, "kkt", o29["objetivo"]))
         casos.append(("nucleolo_barrido", not fallos24,
                       f"juegos=120 fallos={len(fallos24)} "
                       f"rondas_max={rondas24}", None))
@@ -3260,11 +3522,80 @@ def _self_test() -> int:
                       f"beta={bz_par['indice'][0]['valor']['texto']} "
                       f"deff={bz_par['defecto_eficiencia']['texto']}", None))
 
+        # H29_1 · canario real de `agent-browser` reproducido en el kernel:
+        # c(nucleo)=c(nucleo+pruebas)=2 y el resto 0. El least core es el
+        # singleton {0}; phi y beta~ se proyectan a 0 con d2 = 2/3 y 11/16,
+        # y los multiplicadores KKT miden 4/3, 1, 1 (phi) y 3/2, 1, 1
+        # (beta~), con coeficiente de eficiencia -4/3 y -11/8.
+        ab = {sub: 0 for n in range(1, 5)
+              for sub in _comb_s(("cli", "doc", "nucleo", "pruebas"), n)}
+        ab[("nucleo",)] = 2
+        ab[("nucleo", "pruebas")] = 2
+        ab_clases = ("cli", "doc", "nucleo", "pruebas")
+        x_ab, _niv_ab = _peeling_nucleolo(ab, ab_clases)
+        phi_ab = _shapley_diferencias(ab, ab_clases)
+        beta_ab = _bhat_eficiente(ab, ab_clases)
+        bl_ab = _bloque_proyeccion_nucleo(ab, ab_clases, x_ab, phi_ab,
+                                          beta_ab)
+        o_phi, o_bet = bl_ab["objetivos"]
+        ok_ab = (
+            bl_ab["epsilon_least_core"]["texto"] == "0/1"
+            and bl_ab["nucleolo_en_least_core"]
+            and [v["valor"]["texto"] for v in o_phi["proyeccion"]]
+            == ["0/1"] * 4
+            and o_phi["distancia_cuadrada"]["texto"] == "2/3"
+            and o_phi["distancia_nucleolo_cuadrada"]["texto"] == "2/3"
+            and o_phi["holgura_pitagorica_nu"]["texto"] == "0/1"
+            and o_phi["multiplicador_eficiencia"]["texto"] == "-4/3"
+            and {(m["clases"][0] if len(m["clases"]) == 1
+                  else "+".join(m["clases"])): m["valor"]["texto"]
+                 for m in o_phi["multiplicadores"]}
+            == {"pruebas": "4/3", "cli+nucleo": "1/1",
+                "doc+nucleo": "1/1"}
+            and [v["valor"]["texto"] for v in o_bet["proyeccion"]]
+            == ["0/1"] * 4
+            and o_bet["distancia_cuadrada"]["texto"] == "11/16"
+            and o_bet["distancia_nucleolo_cuadrada"]["texto"] == "11/16"
+            and o_bet["holgura_pitagorica_nu"]["texto"] == "0/1"
+            and o_bet["multiplicador_eficiencia"]["texto"] == "-11/8"
+            and {(m["clases"][0] if len(m["clases"]) == 1
+                  else "+".join(m["clases"])): m["valor"]["texto"]
+                 for m in o_bet["multiplicadores"]}
+            == {"pruebas": "3/2", "cli+nucleo": "1/1",
+                "doc+nucleo": "1/1"}
+            and o_phi["eficiente"] and o_phi["primal_factible"]
+            and o_phi["dual_factible"] and o_bet["eficiente"]
+            and o_bet["primal_factible"] and o_bet["dual_factible"])
+        casos.append(("proyeccion_agent_browser", ok_ab,
+                      f"d2(phi)={o_phi['distancia_cuadrada']['texto']} "
+                      f"d2(beta~)={o_bet['distancia_cuadrada']['texto']} "
+                      f"muN={o_phi['multiplicador_eficiencia']['texto']}", None))
+
+        # H29_1 · con k = 2 el least core del juego de deficit `c(a)=c(b)=1`,
+        # `c(ab)=3` es el singleton `(3/2, 3/2)`. Proyectar `(0, 3)` da ese
+        # punto con `d2 = 9/2` y ambas cotas activas.
+        par_proy = {("a",): 1, ("b",): 1, ("a", "b"): 3}
+        pr_par = _proyeccion_least_core(par_proy, ("a", "b"),
+                                        [Fraction(0), Fraction(3)])
+        ok_pp = (pr_par["x"] == [Fraction(3, 2), Fraction(3, 2)]
+                 and _d2(pr_par["x"], [Fraction(0), Fraction(3)])
+                 == Fraction(9, 2)
+                 and pr_par["facetas_activas"] == [["a"], ["b"]]
+                 and pr_par["eficiente"] and pr_par["primal_factible"]
+                 and pr_par["dual_factible"])
+        casos.append(("proyeccion_k2", ok_pp,
+                      f"x={[str(v) for v in pr_par['x']]} "
+                      f"d2={_d2(pr_par['x'], [Fraction(0), Fraction(3)])}", None))
+
         casos.append(("banzhaf_barrido", not fallos28,
                       f"juegos=120 fallos={len(fallos28)} "
                       f"deff_no_nulo={deff_no_nulo28} "
                       f"deff_cancelado={deff_cancel28} "
                       f"orden_sup={bz_sup28} en_nucleo={bz_nucleo28}", None))
+
+        casos.append(("proyeccion_barrido", not fallos29,
+                      f"juegos=120 fallos={len(fallos29)} "
+                      f"proy_nu={proy_nu29} pit_pos={pit_pos29}", None))
 
         # H25_1 · barrido simetrico: c(S) solo depende de |S|. Cuando τ esta
         # definido y el nucleo no es vacio (ε* <= 0), τ debe coincidir con ν.
@@ -3367,6 +3698,21 @@ def _self_test() -> int:
                       f"deff={bz_k.get('defecto_eficiencia', {}).get('texto')} "
                       f"l1={bz_k.get('divergencia_shapley_banzhaf_eficiente_l1', {}).get('texto')} "
                       f"nucleo={bz_k.get('banzhaf_en_nucleo')}", None))
+        py_k = kk.get("proyeccion_nucleo") or {}
+        _py_objs = py_k.get("objetivos") or []
+        ok_py_k = (py_k.get("metodo") == "proyeccion-least-core-v1"
+                   and len(_py_objs) == 2
+                   and py_k.get("nucleolo_en_least_core") is True
+                   and all(o.get("primal_factible") is True
+                           and o.get("dual_factible") is True
+                           and o.get("eficiente") is True
+                           and o.get("holgura_no_negativa") is True
+                           and len(o.get("proyeccion") or []) == 4
+                           for o in _py_objs))
+        casos.append(("proyeccion_k4", ok_py_k,
+                      f"objetivos={[o.get('objetivo') for o in _py_objs]} "
+                      f"pit={[o.get('holgura_pitagorica_nu', {}).get('texto') for o in _py_objs]}",
+                      None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 

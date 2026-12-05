@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `c4510750e327c9d1` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `ad5c23c499e9d1db` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `a669faa0d66c745e` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `2a04ad520a2b4386` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `0ce15dd9e72291ba` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `aa2aa83996770507` |
 
 - materia medida: 14
 - identidad entre aristas: cierra
@@ -257,6 +257,27 @@ ortogonal sobre el hiperplano eficiente.
 | `documentacion` | -1/2 | -3/8 | 1/24 |
 | `nucleo` | 1/2 | 5/8 | 1/24 |
 | `pruebas` | 0/1 | 1/8 | -1/8 |
+
+### Proyección euclídea sobre el least core
+
+`π_C(y) = argmin_{x∈C} ‖x−y‖²` sobre el least core `C`, el punto
+más cercano a un reparto dado en norma euclídea. El certificado es
+KKT: `y − π = Σ_{S∈A} μ_S 1_S + μ_N 1` con `μ_S ≥ 0` en las
+facetas activas y factibilidad primal exacta; por convexidad basta.
+La desigualdad pitagórica `‖y−ν‖² = ‖y−π‖² + ‖π−ν‖² + holgura`
+mide cuánto queda fuera del tramo recto hacia el nucleolo.
+
+- método: `proyeccion-least-core-v1` · ε*: 0/1 · ν ∈ C: sí
+
+| objetivo | π_C(y) | d²(y,C) | d²(y,ν) | holgura | μ_N | facetas |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| shapley | `cli_ejemplos` 0/1 · `documentacion` 0/1 · `nucleo` 0/1 · `pruebas` 0/1 | 2/3 | 2/3 | 0/1 | -4/3 | 12 |
+| banzhaf_eficiente | `cli_ejemplos` 0/1 · `documentacion` 0/1 · `nucleo` 0/1 · `pruebas` 0/1 | 11/16 | 11/16 | 0/1 | -11/8 | 12 |
+
+Un `μ_N` negativo solo corrige la eficiencia; los `μ_S` propios
+quedan no negativos. Si `π_C(y) = ν`, el reparto ya estaba en el
+least core y la holgura pitagórica se anula.
+
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;
 κ = 0 indica que las dos partes se sostienen por separado. El término

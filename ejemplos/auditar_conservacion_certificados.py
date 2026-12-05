@@ -2309,15 +2309,20 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         },
     },
     "formalizacion-monotile": {
-        "commit": "56f83a61b9d298ae6588f4f0908a947ad6bd1c28",
+        "commit": "090552257c4c08826f1bb841b7fc20b8711e0cbb",
         "artefactos": {
             "evidencia": "EVIDENCIA_H14_EDGE_T57.json",
             "layout": "LAYOUT_H14_77_Z12.json",
             "layout_h12": "LAYOUT_H12_77_Z12.json",
             "recibo_h12": "RECIBO_H12_77_Z12.json",
             "recibo": "RECIBO_B2B.json",
+            "corona": "LAYOUT_CORONA_Z12.json",
         },
-        "esperado": {"contactos_h14": 1988, "pares_h14": 494494},
+        "textos": {
+            "readme16": "README.md",
+        },
+        "esperado": {"contactos_h14": 1988, "pares_h14": 494494,
+                     "corona_n": 101, "corona_t": 38},
     },
     "investigacion-espectral-fibracion": {
         "commit": "041d97268b7db4e148c47115e734f9f511cb1c4f",
@@ -2331,7 +2336,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
     },
     "protocol-core": {
-        "commit": "f8a17d52d5833315979923d283b19fc485907608",
+        "commit": "22cb366dc62078bf6e8b6ac085f407ca8a573fa1",
         "artefactos": {
             "recibo": "examples/dictamen-red-tipado-b2b/recibo.json",
         },
@@ -2339,6 +2344,7 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
             "anillos10_12": "COMPOSICION.md",
             "anillos13": "COMPOSICION.md",
             "anillos14": "COMPOSICION.md",
+            "anillos15": "COMPOSICION.md",
             "composicion": "COMPOSICION.md",
             "tests": "tests/test_composicion.py",
         },
@@ -3338,6 +3344,139 @@ def k8_fm_h14(reg: Registro, docs: dict[str, dict],
                 "contactos 0 y veredicto SIN_COLISION")
 
 
+def k8_fm_h16(reg: Registro, rel: str, doc: dict,
+              esperado: dict | None = None) -> None:
+    """H16 de `formalizacion-monotile`: la corona de 101 fichas.
+
+    Verifica la homología publicada en `LAYOUT_CORONA_Z12.json` sin creerla:
+    Euler–Poincaré `V − E + F = χ`, `β₀ − β₁ + β₂ = χ`,
+    `componentes = β₀`, `frontera` igual a la suma de los dos ciclos, la base
+    H14 y la escala entera. Ningún número se lee del README.
+    """
+    esperado = esperado or {}
+    top = doc.get("topologia") if isinstance(doc.get("topologia"), dict) else {}
+    hom = doc.get("homologia") if isinstance(doc.get("homologia"), dict) else {}
+    ver = _entero(top.get("V"))
+    ear = _entero(top.get("E"))
+    fac = _entero(top.get("F"))
+    chi = _entero(top.get("chi"))
+    frontera = _entero(top.get("frontera"))
+    tj = _entero(top.get("t_junctions"))
+    ciclos = top.get("ciclos") if isinstance(top.get("ciclos"), list) else []
+    betti = hom.get("betti") if isinstance(hom.get("betti"), list) else []
+    componentes = _entero(hom.get("componentes"))
+    n = _entero(doc.get("n"))
+    poligonos = (doc.get("poligonos")
+                 if isinstance(doc.get("poligonos"), list) else [])
+    if (None in (ver, ear, fac, chi, frontera, tj, componentes, n)
+            or len(betti) != 3
+            or not all(_entero(b) is not None for b in betti)):
+        reg.no_medido(f"K8.{rel}.corona", "externo", "K8", "lectura", rel,
+                      "corona sin topología, homología o fichas enteras")
+        return
+    _k8_ley(reg, f"K8.{rel}.euler", rel, chi, ver - ear + fac,
+            "V - E + F = χ")
+    _k8_ley(reg, f"K8.{rel}.poincare", rel, chi,
+            betti[0] - betti[1] + betti[2], "β₀ − β₁ + β₂ = χ")
+    _k8_ley(reg, f"K8.{rel}.componentes", rel, betti[0], componentes,
+            "componentes = β₀")
+    _k8_ley(reg, f"K8.{rel}.borde", rel, True,
+            hom.get("borde_borde_cero") is True, "∂∘∂ = 0")
+    _k8_ley(reg, f"K8.{rel}.torsion", rel, True,
+            hom.get("torsion_libre") is True, "H₁/H₂ sin torsión")
+    _k8_ley(reg, f"K8.{rel}.euler_poincare", rel, True,
+            hom.get("euler_poincare") is True, "Euler–Poincaré declarado")
+    _k8_ley(reg, f"K8.{rel}.fichas", rel, n, fac, "F = n = 101")
+    _k8_ley(reg, f"K8.{rel}.poligonos", rel, n, len(poligonos),
+            "un polígono por ficha")
+    _k8_ley(reg, f"K8.{rel}.frontera", rel, frontera, sum(ciclos),
+            "frontera = suma de los dos ciclos")
+    _k8_ley(reg, f"K8.{rel}.tj", rel, esperado.get("corona_t", 38), tj,
+            "38 T-junctions heredadas de H14")
+    _k8_ley(reg, f"K8.{rel}.n", rel, esperado.get("corona_n", 101), n,
+            "la corona declara 101 fichas")
+    _k8_ley(reg, f"K8.{rel}.base", rel, "LAYOUT_H14_77_Z12.json",
+            doc.get("base"), "la corona crece desde H14")
+    _k8_ley(reg, f"K8.{rel}.escala", rel, 2, doc.get("escala"),
+            "escala entera 2")
+    caras_ok = all(
+        isinstance(p, list) and len(p) == 13
+        and all(isinstance(v, list) and len(v) == 4
+                and all(_entero(c) is not None for c in v) for v in p)
+        for p in poligonos)
+    _k8_ley(reg, f"K8.{rel}.forma", rel, True, caras_ok,
+            "101 fichas de 13 vértices enteros")
+
+
+def k8_fm_h16_texto(reg: Registro, rel: str, texto: str) -> None:
+    """H16 en el README: tabla de la corona y leyes de pegado.
+
+    Contrasta la tabla H14/corona con su propia aritmética, el testigo rombo
+    `4 − 5 + 2 = 1`, el ejemplo `--homologia` `β₀ − β₁ + β₂ = χ` y los RC
+    del verificador. La corona se remide además en el artefacto JSON.
+    """
+    m14 = re.search(
+        r"\| H14 \(referencia\) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| "
+        r"(\d+) \| (\d+) \+ (\d+) \| (\d+) \|", texto)
+    m16 = re.search(
+        r"\| corona H16 \| \*\*(\d+)\*\* \| \*\*(\d+)\*\* \| \*\*(\d+)\*\* "
+        r"\| \*\*(\d+)\*\* \| \*\*(\d+)\*\* \| \*\*(\d+) \+ (\d+)\*\* \| "
+        r"(\d+) \|", texto)
+    if m14 is None or m16 is None:
+        reg.no_medido(f"K8.{rel}.tabla", "externo", "K8", "lectura", rel,
+                      "no se encuentra la tabla H14/corona de H16")
+        return
+    v0, e0, f0, chi0, fr0, c0a, c0b, t0 = (int(v) for v in m14.groups())
+    v1, e1, f1, chi1, fr1, c1a, c1b, t1 = (int(v) for v in m16.groups())
+    _k8_ley(reg, f"K8.{rel}.h14.euler", rel, chi0, v0 - e0 + f0,
+            "H14: 526 - 603 + 77 = 0")
+    _k8_ley(reg, f"K8.{rel}.h14.frontera", rel, fr0, c0a + c0b,
+            "H14: 157 + 10 = 167")
+    _k8_ley(reg, f"K8.{rel}.h16.euler", rel, chi1, v1 - e1 + f1,
+            "corona: 790 - 891 + 101 = 0")
+    _k8_ley(reg, f"K8.{rel}.h16.frontera", rel, fr1, c1a + c1b,
+            "corona: 421 + 10 = 431")
+    _k8_ley(reg, f"K8.{rel}.h16.tj", rel, t0, t1,
+            "la corona conserva las 38 T-junctions de H14")
+
+    m = re.search(
+        r"`V=(\d+), E=(\d+), F=(\d+)`, "
+        r"`χ = (\d+)\+(\d+)−(\d+) = (\d+)`", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.rombo", "externo", "K8", "lectura", rel,
+                      "no se encuentra el testigo rombo")
+    else:
+        rv, re_, rf, a, b, c, rchi = (int(v) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.rombo.euler", rel, rchi, rv - re_ + rf,
+                "rombo: 4 - 5 + 2 = 1")
+        _k8_ley(reg, f"K8.{rel}.rombo.pegado", rel, rchi, a + b - c,
+                "χ = 1 + 1 - 1 = 1")
+
+    m = re.search(r'"betti": \[(\d+), (\d+), (\d+)\]', texto)
+    m_comp = _texto_int(texto, r'"componentes": (\d+)')
+    if m is None or m_comp is None:
+        reg.no_medido(f"K8.{rel}.payload", "externo", "K8", "lectura", rel,
+                      "no se encuentra el payload de --homologia")
+    else:
+        b0, b1, b2 = (int(v) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.payload.componentes", rel, b0, m_comp,
+                "el payload publica componentes = β₀")
+        _k8_ley(reg, f"K8.{rel}.payload.euler", rel, chi1,
+                b0 - b1 + b2, "el payload cumple β₀ − β₁ + β₂ = χ de la corona")
+
+    m = re.search(
+        r"un layout válido con `--homologia` da RC (\d+); un byte\s*"
+        r"mutado .*? da \*\*RC (\d+)\*\*", texto, re.S)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.rc", "externo", "K8", "lectura", rel,
+                      "no se encuentran los RC de --homologia")
+    else:
+        valido, mutado = (int(v) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.rc.verificador", rel, (0, 1),
+                (valido, mutado),
+                "layout válido RC 0 y byte mutado RC 1")
+
+
 def _loss_cascade(ideal: int, divisible: int, packed: int,
                   scheduled: int, online: int) -> dict:
     """Cascada telescopica exacta de H_ELQ_7, sin float ni red."""
@@ -3966,6 +4105,120 @@ def k8_protocol_anillos14(reg: Registro, rel: str, texto: str) -> None:
         _k8_ley(reg, f"K8.{rel}.14j.verificador", rel,
                 (0, 1, 2), (cons, no_cons, mutado),
                 "RC 0 conservador, RC 1 no conservador, RC 2 mutado")
+
+
+def k8_protocol_anillos15(reg: Registro, rel: str, texto: str) -> None:
+    """Anillo 15: reparación ponderada, radio direccional y defecto de frontera.
+
+    Las tres cifras del relato se rehacen sin LP: la caja `[0, 2]^2` de
+    `M = [[1, 1], [1, 2]]`, `b = (0, 2)` tiene mínimo L1 `1` en `(0, 1)` y,
+    con pesos `(3, 1)`, mínimo ponderado `2` en `(0, 0)`; `2x₁ + 3x₂ = 6`
+    con `x₁ ≤ 3, x₂ ≤ 2` alcanza `5, 4, 3, 2` y rompe en `1`, así que
+    `radio = 4` y `ruptura = 5`; y el contraejemplo `G1 ⊕ G2` da
+    `Δ_I = 1/2 - (1/2 + 1/2) = -1/2` con la compuesta por debajo de la suma.
+    """
+    # 15a: la ponderación mueve el testigo de la reparación L1.
+    m = re.search(
+        r"sin pesos gana `\((\d+), (\d+)\)` a\s*distancia `(\d+)`; con pesos "
+        r"`\((\d+), (\d+)\)` gana `\((\d+), (\d+)\)` a distancia ponderada "
+        r"`(\d+)`", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.15a", "externo", "K8", "lectura", rel,
+                      "no se encuentra la reparación ponderada del anillo 15")
+    else:
+        wx1, wx2, dist, p1, p2, zx1, zx2, pdist = (
+            int(v) for v in m.groups())
+        mejor = None
+        testigo = None
+        mejor_w = None
+        testigo_w = None
+        for x1 in range(3):
+            for x2 in range(3):
+                r1 = x1 + x2
+                r2 = x1 + 2 * x2 - 2
+                d = abs(r1) + abs(r2)
+                dw = p1 * abs(r1) + p2 * abs(r2)
+                if mejor is None or d < mejor:
+                    mejor, testigo = d, (x1, x2)
+                if mejor_w is None or dw < mejor_w:
+                    mejor_w, testigo_w = dw, (x1, x2)
+        _k8_ley(reg, f"K8.{rel}.15a.distancia", rel, dist, mejor,
+                "sin pesos el mínimo L1 de la caja es 1")
+        _k8_ley(reg, f"K8.{rel}.15a.testigo", rel, (wx1, wx2), testigo,
+                "el testigo sin pesos es (0, 1)")
+        _k8_ley(reg, f"K8.{rel}.15a.ponderada", rel, pdist, mejor_w,
+                "con pesos (3, 1) el mínimo ponderado es 2")
+        _k8_ley(reg, f"K8.{rel}.15a.testigo_ponderado", rel, (zx1, zx2),
+                testigo_w, "el testigo ponderado es (0, 0)")
+
+    # 15b: el radio de estabilidad es direccional.
+    m = re.search(
+        r"`([0-9, ]+)` siguen alcanzables y `(\d+)` rompe en\s*"
+        r"`t = (\d+)`, así que `radio = (\d+)`, `ruptura = (\d+)`", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.15b", "externo", "K8", "lectura", rel,
+                      "no se encuentra el radio direccional del anillo 15")
+    else:
+        lista = [int(v) for v in m.group(1).split(",")]
+        roto, t_roto, radio, ruptura = (int(v) for v in m.groups()[1:])
+        alcanzables = [
+            any(2 * x1 + 3 * x2 == valor
+                for x1 in range(4) for x2 in range(3))
+            for valor in lista
+        ]
+        rompe = any(2 * x1 + 3 * x2 == roto
+                    for x1 in range(4) for x2 in range(3))
+        _k8_ley(reg, f"K8.{rel}.15b.alcance", rel, True, all(alcanzables),
+                "5, 4, 3, 2 son términos alcanzables en la caja")
+        _k8_ley(reg, f"K8.{rel}.15b.ruptura", rel, False, rompe,
+                "el término 1 no tiene punto entero en la caja")
+        _k8_ley(reg, f"K8.{rel}.15b.paso", rel, t_roto - 1, radio,
+                "el radio es el último paso estable")
+        _k8_ley(reg, f"K8.{rel}.15b.ortogonal", rel, t_roto, ruptura,
+                "la ruptura ocurre en t = 5")
+
+    # 15c: el defecto de frontera firmado sustituye a la superaditividad.
+    m = re.search(
+        r"déficit `(\d+)/(\d+)`, pero la compuesta\s*también: "
+        r"`(\d+)/(\d+) < (\d+)/(\d+) \+ (\d+)/(\d+)`, con "
+        r"`Δ_I = −(\d+)/(\d+)`", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.15c", "externo", "K8", "lectura", rel,
+                      "no se encuentra el defecto de frontera del anillo 15")
+    else:
+        dn, dd, cn, cd, an, ad, bn, bd, inum, iden = (
+            int(v) for v in m.groups())
+        deficit = Fraction(dn, dd)
+        compuesta = Fraction(cn, cd)
+        suma = Fraction(an, ad) + Fraction(bn, bd)
+        delta = Fraction(-inum, iden)
+        _k8_ley(reg, f"K8.{rel}.15c.deficit", rel, compuesta, deficit,
+                "cada corte tiene déficit 1/2")
+        _k8_ley(reg, f"K8.{rel}.15c.suma", rel,
+                compuesta + compuesta, suma,
+                "la suma de las dos partes es 1")
+        _k8_ley(reg, f"K8.{rel}.15c.superaditiva", rel, True,
+                compuesta < suma,
+                "1/2 < 1/2 + 1/2: la superaditividad es falsa")
+        _k8_ley(reg, f"K8.{rel}.15c.delta", rel, delta, deficit - suma,
+                "Δ_I = 1/2 - 1 = -1/2")
+
+    # P-151i: los digestos viejos se conservan.
+    viejos = ("d194c70f", "fa3992cb", "f34f53f")
+    _k8_ley(reg, f"K8.{rel}.15i.digestos", rel, True,
+            all(d in texto for d in viejos),
+            "los tres digestos previos siguen publicados")
+    m = re.search(
+        r"RC (\d+) para un\s*recibo no conservador,\s*RC (\d+) para uno "
+        r"conservador y RC (\d+) ante una\s*mutación de\s*un byte", texto)
+    if m is None:
+        reg.no_medido(f"K8.{rel}.15h", "externo", "K8", "lectura", rel,
+                      "no se encuentran los RC del verificador del anillo 15")
+    else:
+        no_cons, cons, mutado = (int(v) for v in m.groups())
+        _k8_ley(reg, f"K8.{rel}.15h.verificador", rel,
+                (1, 0, 2), (no_cons, cons, mutado),
+                "RC 1 no conservador, RC 0 conservador, RC 2 mutado")
 
 
 def k8_elq_readme9(reg: Registro, rel: str, texto: str) -> None:
@@ -5226,7 +5479,9 @@ K8_TEXTOS = {
     ("protocol-core", "anillos10_12"): k8_protocol_anillos,
     ("protocol-core", "anillos13"): k8_protocol_anillos13,
     ("protocol-core", "anillos14"): k8_protocol_anillos14,
+    ("protocol-core", "anillos15"): k8_protocol_anillos15,
     ("protocol-core", "tests"): k8_protocol_tests,
+    ("formalizacion-monotile", "readme16"): k8_fm_h16_texto,
     ("exact-lattice-quantiles", "readme9"): k8_elq_readme9,
     ("exact-lattice-quantiles", "readme10_11"): k8_elq_readme10_11,
     ("exact-lattice-quantiles", "readme12"): k8_elq_readme12,
@@ -5313,7 +5568,11 @@ def auditar_externos(raices: dict[str, Path],
         ley(reg, rel, texto)
 
     if fm:
-        k8_fm_h14(reg, fm, pines.get("formalizacion-monotile", {}).get("esperado"))
+        esperado_fm = pines.get("formalizacion-monotile", {}).get("esperado")
+        k8_fm_h14(reg, fm, esperado_fm)
+        if isinstance(fm.get("corona"), dict):
+            k8_fm_h16(reg, "formalizacion-monotile/corona",
+                      fm["corona"], esperado_fm)
 
     # Cada identidad del corpus externo tiene ya un artefacto fijado por
     # commit. No queda ninguna ley en "no aplica": lo que no se puede medir
@@ -6946,6 +7205,8 @@ _MUTACIONES_EXTERNAS = (
      ("busqueda", "candidatos_unicos")),
     ("formalizacion-monotile", "layout", ("vertices",)),
     ("formalizacion-monotile", "recibo", ("poda_proj1",)),
+    ("formalizacion-monotile", "corona", ("topologia", "chi")),
+    ("formalizacion-monotile", "corona", ("homologia", "componentes")),
     ("investigacion-espectral-fibracion", "m9", ("resumen", "chequeos")),
     ("investigacion-espectral-fibracion", "m12", ("resumen", "chequeos")),
     ("sintesis-corpus-b2b", "maestro", ("consistencia", "discrepancias")),
@@ -6969,6 +7230,8 @@ _MUTACIONES_EXTERNAS_TEXTO = (
     ("protocol-core", "anillos10_12",
      "5` es el caso mínimo, con `g = 2`"),
     ("protocol-core", "anillos14", "ρ = 1/2"),
+    ("protocol-core", "anillos15", "`radio = 4`"),
+    ("formalizacion-monotile", "readme16", "**421 + 10**"),
     ("exact-lattice-quantiles", "readme13", "executes `7` migrations"),
     ("auditoria-circuitos-fp", "readme03", "`v0.3.0`: H_ZK_7"),
     ("auditoria-circuitos-fp", "teoria03", "\\(101\\) testigos"),

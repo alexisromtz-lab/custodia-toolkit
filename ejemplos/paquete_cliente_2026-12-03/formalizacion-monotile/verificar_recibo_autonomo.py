@@ -1386,6 +1386,139 @@ def _nk_bloque_banzhaf(g, clases, phi):
     }
 
 
+CRITERIO_PROYECCION = (
+    "proyeccion euclidea exacta pi_C(y) = argmin_{x en C} ||x-y||^2 sobre el "
+    "least core C = {x eficiente : x(S) >= c(S)+eps* para toda S propia}; "
+    "KKT: x = y + sum_{S en A} mu_S 1_S + mu_N 1, mu_S >= 0, con A un "
+    "soporte de facetas activas x(S)=c(S)+eps* y factibilidad primal exacta; "
+    "se enumeran los soportes A de tamano <= k-1 con filas independientes y "
+    "se toma el primer candidato factible en orden canonico; "
+    "desigualdad pitagorica: ||y-nu||^2 = ||y-pi||^2 + ||pi-nu||^2 + holgura, "
+    "holgura = -2<y-pi, nu-pi> >= 0 porque y-pi esta en el cono normal de C")
+
+
+def _nk_d2(a, b):
+    return sum(((a[i] - b[i]) ** 2 for i in range(len(a))), Fraction(0))
+
+
+def _nk_proyeccion_least_core(g, clases, y):
+    """Proyeccion euclidea exacta sobre el least core por conjunto activo."""
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (2 <= n <= 5):
+        raise ValueError("proyeccion requiere entre dos y cinco clases")
+    eps = _nk_eps(g, clases)
+    total = g(clases)
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    indices = _nk_indices(clases)
+    filas = {s: _nk_fila(s, indices, n) for s in propias}
+    eficiencia = [1] * n
+    yv = list(y)
+
+    def proyectar(soporte):
+        A = [filas[s] for s in soporte] + [eficiencia]
+        m = len(A)
+        G = [[sum(A[i][q] * A[j][q] for q in range(n)) for j in range(m)]
+             for i in range(m)]
+        rhs = [-sum(A[i][q] * yv[q] for q in range(n)) for i in range(m)]
+        for i, s in enumerate(soporte):
+            rhs[i] += g(s) + eps
+        rhs[-1] += total
+        w = _nk_sistema(G, rhs)
+        if w is None:
+            return None
+        mu = [-v for v in w]
+        if any(mu[i] < 0 for i in range(len(soporte))):
+            return None
+        x = [yv[q] + sum(w[i] * A[i][q] for i in range(m))
+             for q in range(n)]
+        for s in propias:
+            if sum((x[i] for i in indices[s]), Fraction(0)) \
+                    - (g(s) + eps) > 0:
+                return None
+        return x, mu
+
+    for tam in range(0, n):
+        for soporte in combinations(propias, tam):
+            r = proyectar(soporte)
+            if r is None:
+                continue
+            x, mu = r
+            activas = [s for s in propias
+                       if sum((x[i] for i in indices[s]), Fraction(0))
+                       == g(s) + eps]
+            holguras = [(g(s) + eps)
+                        - sum((x[i] for i in indices[s]), Fraction(0))
+                        for s in propias]
+            return {
+                "metodo": "proyeccion-kkt-v1",
+                "epsilon_least_core": eps,
+                "x": x,
+                "soporte": [list(s) for s in soporte],
+                "multiplicadores": [
+                    {"clases": list(s), "valor": _nk_rat(mu[i])}
+                    for i, s in enumerate(soporte)],
+                "multiplicador_eficiencia": _nk_rat(mu[-1]),
+                "facetas_activas": [list(s) for s in activas],
+                "holgura_minima": _nk_rat(min(holguras)),
+                "eficiente": sum(x, Fraction(0)) == total,
+                "primal_factible": all(h >= 0 for h in holguras),
+                "dual_factible": all(mu[i] >= 0 for i in range(len(soporte))),
+            }
+    raise ValueError("proyeccion: sin candidato factible")
+
+
+def _nk_bloque_proyeccion(g, clases, x_nu, phi, beta_eficiente):
+    """Rehace la proyeccion de Shapley y Banzhaf eficiente sobre el least core."""
+    clases = tuple(sorted(clases))
+    eps = _nk_eps(g, clases)
+    objetivos = []
+    for nombre, ymap in (("shapley", phi),
+                         ("banzhaf_eficiente", beta_eficiente)):
+        y = [ymap[c] for c in clases]
+        pr = _nk_proyeccion_least_core(g, clases, y)
+        x = pr["x"]
+        d2 = _nk_d2(x, y)
+        d2_nu = _nk_d2(x_nu, y)
+        d2_pi_nu = _nk_d2(x_nu, x)
+        pitagoras = d2_nu - d2 - d2_pi_nu
+        objetivos.append({
+            "objetivo": nombre,
+            "punto": [{"clase": c, "valor": _nk_rat(y[i])}
+                      for i, c in enumerate(clases)],
+            "proyeccion": [{"clase": c, "valor": _nk_rat(x[i])}
+                           for i, c in enumerate(clases)],
+            "distancia_cuadrada": _nk_rat(d2),
+            "distancia_nucleolo_cuadrada": _nk_rat(d2_nu),
+            "distancia_proyeccion_nucleolo_cuadrada": _nk_rat(d2_pi_nu),
+            "mejora_sobre_nucleolo": _nk_rat(d2_nu - d2),
+            "holgura_pitagorica_nu": _nk_rat(pitagoras),
+            "holgura_no_negativa": pitagoras >= 0,
+            "proyeccion_es_nucleolo": x == list(x_nu),
+            "soporte_kkt": pr["soporte"],
+            "multiplicadores": pr["multiplicadores"],
+            "multiplicador_eficiencia": pr["multiplicador_eficiencia"],
+            "facetas_activas": pr["facetas_activas"],
+            "holgura_minima": pr["holgura_minima"],
+            "eficiente": pr["eficiente"],
+            "primal_factible": pr["primal_factible"],
+            "dual_factible": pr["dual_factible"],
+        })
+    indices = _nk_indices(clases)
+    return {
+        "metodo": "proyeccion-least-core-v1",
+        "criterio": CRITERIO_PROYECCION,
+        "clases": list(clases),
+        "epsilon_least_core": _nk_rat(eps),
+        "delta_g_union": g(clases),
+        "nucleolo_en_least_core": all(
+            (g(s) + eps)
+            - sum((x_nu[i] for i in indices[s]), Fraction(0)) >= 0
+            for s in _nk_subs(clases) if s != clases),
+        "objetivos": objetivos,
+    }
+
+
 def nucleolo_k(ak, g, clases, phi, e):
     """Rehace el nucleolo y exige que los bloques geometricos coincidan."""
     n = len(clases)
@@ -1394,10 +1527,12 @@ def nucleolo_k(ak, g, clases, phi, e):
                "intervalos_nucleo", "valor_tau", "metricas_nucleo",
                "dividendos_harsanyi")
     if n > 5:
-        chk(e, all(ak.get(k) is None for k in nombres),
+        chk(e, all(ak.get(k) is None
+                   for k in nombres + ("proyeccion_nucleo",)),
             "nucleolo: bloque inesperado")
         return
-    if any(not isinstance(ak.get(k), dict) for k in nombres):
+    exigidos = nombres if n > 4 else nombres + ("proyeccion_nucleo",)
+    if any(not isinstance(ak.get(k), dict) for k in exigidos):
         e.append("nucleolo: bloques ausentes")
         return
     x, niveles = _nk_peeling(g, clases)
@@ -1425,6 +1560,16 @@ def nucleolo_k(ak, g, clases, phi, e):
     if ak.get("dividendos_harsanyi") != _nk_bloque_dividendos(
             g, clases, phi):
         e.append("dividendos_harsanyi: no coincide")
+    if n <= 4:
+        beta_ef = {f["clase"]: Fraction(f["valor"]["num"],
+                                       f["valor"]["den"])
+                   for f in _nk_bloque_banzhaf(g, clases, phi)["eficiente"]}
+        if ak.get("proyeccion_nucleo") != _nk_bloque_proyeccion(
+                g, clases, x, phi, beta_ef):
+            e.append("proyeccion_nucleo: no coincide")
+    else:
+        chk(e, ak.get("proyeccion_nucleo") is None,
+            "proyeccion_nucleo: bloque inesperado")
 
 
 def acop_k(c, e):
@@ -1451,6 +1596,7 @@ def acop_k(c, e):
              "divergencia_shapley_nucleolo", "nucleo_vertices",
              "intervalos_nucleo", "valor_tau", "metricas_nucleo",
              "dividendos_harsanyi"}
+    extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),
         "acoplamiento_k: claves")
