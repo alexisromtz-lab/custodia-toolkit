@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `713f5ebc3e4bfbc6` |
-| `A` | atestación Lean | sí | 0 | 0 | 0 | `e2397b849eadccab` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `6d4a7365429c625d` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `827980194eaf5743` |
+| `A` | atestación Lean | sí | 0 | 0 | 0 | `e1d273d0015321b7` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `689e8706adddc7c8` |
 
 - materia medida: 59
 - identidad entre aristas: cierra
@@ -476,6 +476,26 @@ testigo cuando falla.
 - holgura mínima por centro: `proyeccion` 0/1 · `chebyshev_intrinseco` 0/1 · `baricentro` 0/1 · `kalai_smorodinsky` 0/1 · `igualitario` 0/1 · centro de máxima holgura `proyeccion` con `0/1`
 - Lorenz: `x^Egal` maximal: sí · dominadores estrictos: ∅
 - caja `[d,u]`: `d = -35/1 · 0/1 · 0/1 · 0/1` · `u = 0/1 · 11/1 · 24/1 · 0/1` · vértices de caja: `4` · fuera del núcleo: `0` · testigo: ∅ · corte exacto: sí · cota teórica `k ≤ 3`: sí
+
+
+### Régimen del least core, radio de estabilidad y grados de libertad
+
+El signo de `ε*` clasifica el juego en tres regímenes:
+`ε* < 0` interior no vacío (`dim C₀ = k−1`), `ε* = 0` frontera
+crítica (`C₀ = C_ε*`) y `ε* > 0` obstrucción balanceada
+(`C₀ = ∅`, certificada por el dual de Bondareva–Shapley). El
+radio `r = −ε*` es exacto: desplazar uniformemente las
+coaliciones propias cambia `ε*` en la misma cantidad, de modo
+que el núcleo se vacía justo en `t = −ε*`. Los grados de
+libertad `dof_critico` y `dof_nucleo` miden la dimensión del
+least core y del núcleo; la cota de Lipschitz–Bondareva acota
+la sensibilidad de `ε*` frente a perturbaciones de `c`.
+
+- régimen `FRONTERA_CRITICA` · `ε* = 0/1` · radio `r = 0/1` (`NULO`) · margen del núcleo `0/1`
+- testigo primal `x^Bar = `cli_ejemplos` None · `documentacion` None · `nucleo` None · `pruebas` None` · exceso máximo `0/1` · eficiente: sí · en núcleo: sí · tensas: `pruebas+cli_ejemplosdocumentacionnucleo`
+- grados de libertad: hiperplano `3` · crítico `2` · núcleo `2` · contracción `0` · dim de vértices coincide: sí
+- certificado dual: `1` colecciones · soporte `pruebas+cli_ejemplosdocumentacionnucleo` · identidad primal‑dual: sí · obstrucción activa: no
+- cota `|ε*(c+d)−ε*(c)| ≤ 7/4·‖d‖∞` con `μ_max = 3/4` · leyes estructurales: todas
 
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;

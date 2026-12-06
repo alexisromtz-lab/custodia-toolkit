@@ -3067,6 +3067,212 @@ def _nk_equidad_holgura(g, clases, bloque, rep_l2, e):
     chk(e, bloque.get("verificado") is True, "equidad: verificado")
 
 
+CRITERIO_ESTABILIDAD = (
+    "regimen y grados de libertad del least core con certificado dual exacto. "
+    "Sea eps* = min_x max_{S propia} (x(S) - c(S)) y C_t = {x : x(N)=c(N), "
+    "x(S) <= c(S)+t}. La tricotomia del regimen es: eps* < 0 INTERIOR_NO_VACIO "
+    "(C_0 tiene interior relativo no vacio y dim C_0 = k-1), eps* = 0 "
+    "FRONTERA_CRITICA (C_0 no vacio, sin interior: C_0 = C_eps*), eps* > 0 "
+    "OBSTRUCCION_BALANCEADA (C_0 vacio; el dual de Bondareva-Shapley con pesos "
+    "lam_S >= 0 y cobertura comun mu certifica muc(N) - sum lam_S c(S) = eps* "
+    "> 0). El radio de estabilidad es r = -eps*: bajo el desplazamiento "
+    "uniforme c_t(S) = c(S) - t de las coaliciones propias se tiene "
+    "eps*(c_t) = eps* + t, de modo que la identidad r = -eps* es exacta y "
+    "C_0(c_r) queda en la frontera; para eps* > 0, eps* es el aumento "
+    "uniforme que restaura el nucleo. El testigo primal es el baricentro b de "
+    "los vertices de C_eps*, que por convexidad alcanza "
+    "max_S (b(S)-c(S)) = eps* exactamente. Los grados de libertad son "
+    "dof_critico = k - rango{1_N, 1_S : S en E*}, con "
+    "E* = {S propia : v(S) = c(S)+eps* para todo vertice v de C_eps*}, y "
+    "dof_nucleo = dim C_0 (None si C_0 vacio); se contrasta "
+    "dof_critico = dim_afin(vertices(C_eps*)). Leyes: al ser C_eps* "
+    "subconjunto de C_0 cuando eps* <= 0, dof_critico <= dof_nucleo; si "
+    "dof_nucleo = 0 entonces dof_critico = 0; en frontera dof_critico = "
+    "dof_nucleo; en interior dof_nucleo = k-1. Cota Lipschitz-Bondareva: "
+    "|eps*(c+d)-eps*(c)| <= (1+mu_max)||d||_inf, con mu_max el maximo de la "
+    "cobertura comun sobre las colecciones balanceadas minimales propias. "
+    "Todo es int y Fraction: cero float, cero red, cero reloj."
+)
+
+
+def _nk_cobertura_maxima(clases):
+    """`mu_max` sobre las colecciones balanceadas minimales propias."""
+    total = frozenset({tuple(sorted(clases))})
+    peor = Fraction(0)
+    for b in _nk_minimas(clases):
+        if frozenset(s for s, _ in b) == total:
+            continue
+        mu = sum((w for s, w in b if sorted(clases)[0] in s), Fraction(0))
+        if mu > peor:
+            peor = mu
+    return peor
+
+
+def _nk_estabilidad_calcula(g, clases):
+    """Rehace el regimen, el radio y los grados de libertad desde `g`."""
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    eps, verts = _nk_vertices(g, clases)
+    indices = _nk_indices(clases)
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    if not verts:
+        raise ValueError("estabilidad sin vertices del least core")
+    if eps < 0:
+        regimen = "INTERIOR_NO_VACIO"
+    elif eps == 0:
+        regimen = "FRONTERA_CRITICA"
+    else:
+        regimen = "OBSTRUCCION_BALANCEADA"
+
+    tensas = [s for s in propias
+              if all(_nk_exceso(v, indices, g, s) == eps for v in verts)]
+    rk_critico = _nk_rango(
+        [[1] * k] + [_nk_fila(s, indices, k) for s in tensas])
+    dof_critico = k - rk_critico
+    dof_critico_vertices = _nk_rango_afin(verts)
+
+    v0 = _nk_vertices_nivel(g, clases, Fraction(0))
+    dof_nucleo = _nk_rango_afin(v0) if v0 else None
+
+    nv = len(verts)
+    bar = [sum((v[i] for v in verts), Fraction(0)) / nv for i in range(k)]
+    excesos = {s: _nk_exceso(bar, indices, g, s) for s in propias}
+    exceso_max = max(excesos.values())
+    tensas_bar = [s for s in propias if excesos[s] == exceso_max]
+    eficiente = sum(bar, Fraction(0)) == g(clases)
+    en_nucleo_bar = exceso_max <= 0
+
+    optimas = _nk_collecciones_optimas(g, clases, eps)
+    if not optimas:
+        raise ValueError("estabilidad sin colecciones optimas")
+    colecciones = []
+    for mu, b in optimas:
+        obj = mu * g(clases) - sum((w * g(s) for s, w in b), Fraction(0))
+        colecciones.append({
+            "cobertura": _nk_rat(mu),
+            "pesos": [{"coalicion": list(s), "peso": _nk_rat(w)}
+                      for s, w in b],
+            "objetivo": _nk_rat(obj),
+            "cierra": obj == eps,
+        })
+    soporte = sorted({s for _mu, b in optimas for s, _w in b},
+                     key=lambda x: (len(x), x))
+    identidad_dual = all(c["cierra"] for c in colecciones)
+
+    radio = -eps
+    mu_max = _nk_cobertura_maxima(clases)
+    coeficiente = Fraction(1) + mu_max
+
+    ley_contencion = (dof_nucleo is None) or (dof_critico <= dof_nucleo)
+    ley_colapso = (dof_nucleo is None) or (dof_nucleo != 0
+                                           or dof_critico == 0)
+    ley_frontera = (regimen != "FRONTERA_CRITICA"
+                    or dof_critico == dof_nucleo)
+    ley_interior = (regimen != "INTERIOR_NO_VACIO" or dof_nucleo == k - 1)
+    ley_obstruccion = (regimen != "OBSTRUCCION_BALANCEADA"
+                       or dof_nucleo is None)
+    regimen_cierra = (
+        (regimen == "OBSTRUCCION_BALANCEADA") == (dof_nucleo is None)
+        and (regimen == "INTERIOR_NO_VACIO") == (dof_nucleo == k - 1)
+    )
+    verificado = (
+        identidad_dual
+        and dof_critico == dof_critico_vertices
+        and exceso_max == eps
+        and eficiente
+        and en_nucleo_bar == (regimen != "OBSTRUCCION_BALANCEADA")
+        and ley_contencion and ley_colapso and ley_frontera
+        and ley_interior and ley_obstruccion and regimen_cierra
+        and len(tensas) >= 1
+        and sum((w for _mu, b in optimas for _s, w in b), Fraction(0))
+        == len(optimas)
+    )
+    return {
+        "metodo": "estabilidad-grados-libertad-v1",
+        "criterio": CRITERIO_ESTABILIDAD,
+        "clases": list(clases),
+        "epsilon_least_core": _nk_rat(eps),
+        "regimen": regimen,
+        "radio_estabilidad": {
+            "valor": _nk_rat(radio),
+            "signo": ("POSITIVO" if radio > 0
+                      else "NULO" if radio == 0 else "NEGATIVO"),
+            "margen_nucleo": _nk_rat(-eps),
+            "desplazamiento_uniforme_frontera": _nk_rat(radio),
+            "aumento_uniforme_restaurador": (_nk_rat(-radio)
+                                             if eps > 0 else None),
+            "identidad": "eps*(c - t*1_propias) = eps* + t",
+            "exacto": True,
+        },
+        "testigo_primal": {
+            "baricentro": [{"clase": c, "valor": _nk_rat(bar[i])}
+                           for i, c in enumerate(clases)],
+            "exceso_maximo": _nk_rat(exceso_max),
+            "alcanza_epsilon": exceso_max == eps,
+            "eficiente": eficiente,
+            "en_nucleo": en_nucleo_bar,
+            "coaliciones_tensas": [list(s)
+                                   for s in sorted(tensas_bar,
+                                                   key=lambda x: (len(x), x))],
+        },
+        "grados_libertad": {
+            "hiperplano": k - 1,
+            "critico": dof_critico,
+            "vertices_criticos": dof_critico_vertices,
+            "dimension_cierra": dof_critico == dof_critico_vertices,
+            "nucleo": dof_nucleo,
+            "contraccion": (None if dof_nucleo is None
+                            else dof_nucleo - dof_critico),
+            "coaliciones_tensas_criticas": [list(s) for s in tensas],
+        },
+        "leyes": {
+            "contencion_critico_en_nucleo": ley_contencion,
+            "colapso_nucleo_implica_critico": ley_colapso,
+            "frontera_igual_dimension": ley_frontera,
+            "interior_pleno": ley_interior,
+            "obstruccion_sin_nucleo": ley_obstruccion,
+            "regimen_cierra": regimen_cierra,
+        },
+        "certificado_dual": {
+            "numero_colecciones": len(colecciones),
+            "identidad_cierra": identidad_dual,
+            "soporte": [list(s) for s in soporte],
+            "colecciones": colecciones,
+            "obstruccion_activa": eps > 0,
+        },
+        "cota_lipschitz_bondareva": {
+            "mu_max": _nk_rat(mu_max),
+            "coeficiente": _nk_rat(coeficiente),
+            "enunciado": "|eps*(c+d)-eps*(c)| <= (1+mu_max)*||d||_inf",
+        },
+        "verificado": verificado,
+    }
+
+
+def _nk_estabilidad(g, clases, bloque, e):
+    """Verifica el bloque de estabilidad recomputandolo desde `g`."""
+    claves = {"metodo", "criterio", "clases", "epsilon_least_core", "regimen",
+              "radio_estabilidad", "testigo_primal", "grados_libertad",
+              "leyes", "certificado_dual", "cota_lipschitz_bondareva",
+              "verificado"}
+    if not isinstance(bloque, dict) or set(bloque) != claves:
+        e.append("estabilidad: claves")
+        return
+    chk(e, bloque.get("metodo") == "estabilidad-grados-libertad-v1",
+        "estabilidad: metodo")
+    chk(e, bloque.get("criterio") == CRITERIO_ESTABILIDAD,
+        "estabilidad: criterio")
+    chk(e, bloque.get("clases") == list(clases), "estabilidad: clases")
+    try:
+        esperado = _nk_estabilidad_calcula(g, clases)
+    except ValueError:
+        e.append("estabilidad: recálculo imposible")
+        return
+    if bloque != esperado:
+        e.append("estabilidad: no coincide")
+    chk(e, bloque.get("verificado") is True, "estabilidad: verificado")
+
+
 def _nk_bloque_intervalos(vertices, clases, x_nu):
     filas = []
     for i, c in enumerate(clases):
@@ -3986,7 +4192,8 @@ def nucleolo_k(ak, g, clases, phi, e):
                "reparacion_nucleo", "reparacion_canonica_l2",
                "nucleo_restaurado_canonico", "margen_chebyshev",
                "interior_relativo_nucleo", "politopo_extremo_nucleo",
-               "regateo_y_centros_nucleo", "equidad_y_holgura_nucleo")
+               "regateo_y_centros_nucleo", "equidad_y_holgura_nucleo",
+               "estabilidad_y_grados_libertad")
     if n > 5:
         chk(e, all(ak.get(k) is None
                    for k in nombres + ("proyeccion_nucleo",)),
@@ -4043,6 +4250,7 @@ def nucleolo_k(ak, g, clases, phi, e):
                         ak.get("reparacion_canonica_l2"), e)
     _nk_equidad_holgura(g, clases, ak.get("equidad_y_holgura_nucleo"),
                         ak.get("reparacion_canonica_l2"), e)
+    _nk_estabilidad(g, clases, ak.get("estabilidad_y_grados_libertad"), e)
     if n <= 4:
         beta_ef = {f["clase"]: Fraction(f["valor"]["num"],
                                        f["valor"]["den"])
@@ -4083,7 +4291,8 @@ def acop_k(c, e):
              "reparacion_nucleo", "reparacion_canonica_l2",
              "nucleo_restaurado_canonico", "margen_chebyshev",
              "interior_relativo_nucleo", "politopo_extremo_nucleo",
-             "regateo_y_centros_nucleo", "equidad_y_holgura_nucleo"}
+             "regateo_y_centros_nucleo", "equidad_y_holgura_nucleo",
+             "estabilidad_y_grados_libertad"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),

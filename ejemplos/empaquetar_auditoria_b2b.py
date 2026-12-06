@@ -1350,6 +1350,69 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             "",
         ]
 
+    est = ak.get("estabilidad_y_grados_libertad") or {}
+    if est:
+        def _txt10(x):
+            return x.get("texto") if isinstance(x, dict) else "—"
+
+        rad10 = est.get("radio_estabilidad") or {}
+        dof10 = est.get("grados_libertad") or {}
+        tst10 = est.get("testigo_primal") or {}
+        dual10 = est.get("certificado_dual") or {}
+        cota10 = est.get("cota_lipschitz_bondareva") or {}
+        bar10 = " · ".join("`%s` %s" % (v.get("clase"), _txt10(v))
+                          for v in tst10.get("baricentro") or [])
+        ten10 = ("+".join("".join(s) for s in tst10.get(
+            "coaliciones_tensas") or []) or "∅")
+        sop10 = ("+".join("".join(s) for s in dual10.get("soporte") or [])
+                 or "∅")
+        leyes10 = est.get("leyes") or {}
+        lineas += [
+            "",
+            "### Régimen del least core, radio de estabilidad y grados de "
+            "libertad",
+            "",
+            "El signo de `ε*` clasifica el juego en tres regímenes:",
+            "`ε* < 0` interior no vacío (`dim C₀ = k−1`), `ε* = 0` frontera",
+            "crítica (`C₀ = C_ε*`) y `ε* > 0` obstrucción balanceada",
+            "(`C₀ = ∅`, certificada por el dual de Bondareva–Shapley). El",
+            "radio `r = −ε*` es exacto: desplazar uniformemente las",
+            "coaliciones propias cambia `ε*` en la misma cantidad, de modo",
+            "que el núcleo se vacía justo en `t = −ε*`. Los grados de",
+            "libertad `dof_critico` y `dof_nucleo` miden la dimensión del",
+            "least core y del núcleo; la cota de Lipschitz–Bondareva acota",
+            "la sensibilidad de `ε*` frente a perturbaciones de `c`.",
+            "",
+            f"- régimen `{est.get('regimen')}` · `ε* = "
+            f"{_txt10(est.get('epsilon_least_core'))}` · radio "
+            f"`r = {_txt10(rad10.get('valor'))}` "
+            f"(`{rad10.get('signo')}`) · margen del núcleo "
+            f"`{_txt10(rad10.get('margen_nucleo'))}`"
+            + (f" · aumento uniforme restaurador "
+               f"`{_txt10(rad10.get('aumento_uniforme_restaurador'))}`"
+               if rad10.get("aumento_uniforme_restaurador") else ""),
+            f"- testigo primal `x^Bar = {bar10}` · exceso máximo "
+            f"`{_txt10(tst10.get('exceso_maximo'))}` · eficiente: "
+            f"{'sí' if tst10.get('eficiente') else 'NO'} · en núcleo: "
+            f"{'sí' if tst10.get('en_nucleo') else 'no'} · tensas: `{ten10}`",
+            f"- grados de libertad: hiperplano `{dof10.get('hiperplano')}` · "
+            f"crítico `{dof10.get('critico')}` · núcleo "
+            f"`{dof10.get('nucleo')}` · contracción "
+            f"`{dof10.get('contraccion')}` · dim de vértices coincide: "
+            f"{'sí' if dof10.get('dimension_cierra') else 'NO'}",
+            f"- certificado dual: `{dual10.get('numero_colecciones')}` "
+            f"colecciones · soporte `{sop10}` · identidad primal‑dual: "
+            f"{'sí' if dual10.get('identidad_cierra') else 'NO'} · "
+            f"obstrucción activa: "
+            f"{'sí' if dual10.get('obstruccion_activa') else 'no'}",
+            f"- cota `|ε*(c+d)−ε*(c)| ≤ "
+            f"{_txt10(cota10.get('coeficiente'))}·‖d‖∞` con "
+            f"`μ_max = {_txt10(cota10.get('mu_max'))}` · leyes "
+            f"estructurales: "
+            f"{'todas' if all(leyes10.values()) else 'FALLAN'}",
+            "",
+        ]
+
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -2837,6 +2900,85 @@ def _self_test() -> int:
                       _resellar(doc_e40f, raiz / "cliente-k-equidad-ausente")
                       == 3,
                       "paquete de Acto 39 sin equidad -> rc 3"))
+
+        # --- H41_2 · estabilidad y grados de libertad: el verificador
+        # autonomo acepta la tricotomia k=2, el hexagono k=3 (interior pleno)
+        # y una obstruccion k=3; refuta el grado de libertad critico y el
+        # radio manipulados; un paquete de Acto 40 sin el bloque no cierra.
+        est41k2 = unificado.estabilidad_y_grados_libertad(
+            juego_rep, ("a", "b"))
+        err_s41k2: list[str] = []
+        vk._nk_estabilidad(g_rep, ("a", "b"), est41k2, err_s41k2)
+        casos.append(("cliente_k_estabilidad_positivo", not err_s41k2,
+                      f"reg={est41k2['regimen']} "
+                      f"dof={est41k2['grados_libertad']['critico']}"
+                      f"/{est41k2['grados_libertad']['nucleo']} "
+                      f"radio={est41k2['radio_estabilidad']['valor']['texto']} "
+                      f"errores={len(err_s41k2)}"))
+        est41hex = unificado.estabilidad_y_grados_libertad(
+            juego_hex39, ("a", "b", "c"))
+        err_s41hex: list[str] = []
+        vk._nk_estabilidad(_g39h, ("a", "b", "c"), est41hex, err_s41hex)
+        ok_s41hex = (
+            not err_s41hex
+            and est41hex["regimen"] == "INTERIOR_NO_VACIO"
+            and est41hex["grados_libertad"]["critico"] == 0
+            and est41hex["grados_libertad"]["nucleo"] == 2
+            and est41hex["radio_estabilidad"]["valor"]["texto"] == "1/1"
+            and est41hex["testigo_primal"]["exceso_maximo"]["texto"] == "-1/1"
+            and est41hex["cota_lipschitz_bondareva"]["mu_max"]["texto"]
+            == "2/3")
+        casos.append(("cliente_k_estabilidad_hexagono", ok_s41hex,
+                      f"reg=INTERIOR dof=0/2 radio=1 ex=-1 "
+                      f"errores={len(err_s41hex)}"))
+        _j41obs2 = {("a",): 3, ("b",): 0, ("c",): 8, ("d",): 7,
+                    ("a", "b"): 7, ("a", "c"): 2, ("a", "d"): 2,
+                    ("b", "c"): 5, ("b", "d"): 1, ("c", "d"): 1,
+                    ("a", "b", "c"): 3, ("a", "b", "d"): 1,
+                    ("a", "c", "d"): 1, ("b", "c", "d"): 0,
+                    ("a", "b", "c", "d"): 4}
+        _cl41obs2 = ("a", "b", "c", "d")
+        est41obs = unificado.estabilidad_y_grados_libertad(
+            _j41obs2, _cl41obs2)
+
+        def _g41obs2(s, _j=_j41obs2):
+            s = tuple(sorted(s))
+            return _Fr(0) if not s else _Fr(_j[s])
+
+        err_s41obs: list[str] = []
+        vk._nk_estabilidad(_g41obs2, _cl41obs2, est41obs, err_s41obs)
+        ok_s41obs = (
+            not err_s41obs
+            and est41obs["regimen"] == "OBSTRUCCION_BALANCEADA"
+            and est41obs["grados_libertad"]["nucleo"] is None
+            and est41obs["epsilon_least_core"]["texto"] == "7/4"
+            and est41obs["radio_estabilidad"]["valor"]["texto"] == "-7/4"
+            and est41obs["radio_estabilidad"][
+                "aumento_uniforme_restaurador"]["texto"] == "7/4"
+            and len(est41obs["certificado_dual"]["soporte"]) == 4)
+        casos.append(("cliente_k_estabilidad_obstruccion", ok_s41obs,
+                      f"reg=OBSTRUCCION eps=7/4 dof=None "
+                      f"errores={len(err_s41obs)}"))
+        est41d = _copy.deepcopy(est41k2)
+        est41d["grados_libertad"]["critico"] += 1
+        err_s41d: list[str] = []
+        vk._nk_estabilidad(g_rep, ("a", "b"), est41d, err_s41d)
+        casos.append(("cliente_k_estabilidad_dof", bool(err_s41d),
+                      f"dof critico incoherente -> {len(err_s41d)} errores"))
+        est41r = _copy.deepcopy(est41hex)
+        fila = est41r["radio_estabilidad"]["valor"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        err_s41r: list[str] = []
+        vk._nk_estabilidad(_g39h, ("a", "b", "c"), est41r, err_s41r)
+        casos.append(("cliente_k_estabilidad_radio", bool(err_s41r),
+                      f"radio incoherente -> {len(err_s41r)} errores"))
+        doc_s41 = _copy.deepcopy(res_k["rec"])
+        del doc_s41["acoplamiento_k"]["estabilidad_y_grados_libertad"]
+        casos.append(("cliente_k_estabilidad_ausente",
+                      _resellar(doc_s41, raiz / "cliente-k-estab-ausente")
+                      == 3,
+                      "paquete de Acto 40 sin estabilidad -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

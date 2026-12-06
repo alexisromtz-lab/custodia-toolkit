@@ -1959,6 +1959,32 @@ CRITERIO_EQUIDAD_HOLGURA = (
     "de los centros y la dominancia de Lorenz del igualitario. Todo es int "
     "y Fraction: cero float, cero red, cero reloj."
 )
+CRITERIO_ESTABILIDAD = (
+    "regimen y grados de libertad del least core con certificado dual exacto. "
+    "Sea eps* = min_x max_{S propia} (x(S) - c(S)) y C_t = {x : x(N)=c(N), "
+    "x(S) <= c(S)+t}. La tricotomia del regimen es: eps* < 0 INTERIOR_NO_VACIO "
+    "(C_0 tiene interior relativo no vacio y dim C_0 = k-1), eps* = 0 "
+    "FRONTERA_CRITICA (C_0 no vacio, sin interior: C_0 = C_eps*), eps* > 0 "
+    "OBSTRUCCION_BALANCEADA (C_0 vacio; el dual de Bondareva-Shapley con pesos "
+    "lam_S >= 0 y cobertura comun mu certifica muc(N) - sum lam_S c(S) = eps* "
+    "> 0). El radio de estabilidad es r = -eps*: bajo el desplazamiento "
+    "uniforme c_t(S) = c(S) - t de las coaliciones propias se tiene "
+    "eps*(c_t) = eps* + t, de modo que la identidad r = -eps* es exacta y "
+    "C_0(c_r) queda en la frontera; para eps* > 0, eps* es el aumento "
+    "uniforme que restaura el nucleo. El testigo primal es el baricentro b de "
+    "los vertices de C_eps*, que por convexidad alcanza "
+    "max_S (b(S)-c(S)) = eps* exactamente. Los grados de libertad son "
+    "dof_critico = k - rango{1_N, 1_S : S en E*}, con "
+    "E* = {S propia : v(S) = c(S)+eps* para todo vertice v de C_eps*}, y "
+    "dof_nucleo = dim C_0 (None si C_0 vacio); se contrasta "
+    "dof_critico = dim_afin(vertices(C_eps*)). Leyes: al ser C_eps* "
+    "subconjunto de C_0 cuando eps* <= 0, dof_critico <= dof_nucleo; si "
+    "dof_nucleo = 0 entonces dof_critico = 0; en frontera dof_critico = "
+    "dof_nucleo; en interior dof_nucleo = k-1. Cota Lipschitz-Bondareva: "
+    "|eps*(c+d)-eps*(c)| <= (1+mu_max)||d||_inf, con mu_max el maximo de la "
+    "cobertura comun sobre las colecciones balanceadas minimales propias. "
+    "Todo es int y Fraction: cero float, cero red, cero reloj."
+)
 CRITERIO_INTERIOR_RELATIVO = (
     "interior relativo del nucleo restaurado. Sobre c~ = c + dc+ se enumeran "
     "los vertices exactos del nucleo C_0(c~) y se aislan las coaliciones "
@@ -3682,6 +3708,189 @@ def equidad_y_holgura_nucleo(deltas: dict[tuple[str, ...], int],
     }
 
 
+def _cobertura_balanceada_maxima(clases: tuple[str, ...]) -> Fraction:
+    """`mu_max` sobre las colecciones balanceadas minimales propias.
+
+    Toda coleccion balanceada minimal `(lam_S)` tiene una cobertura comun
+    `mu = sum_{S contiene i} lam_S` independiente de `i` y `sum_S lam_S = 1`.
+    El maximo de `mu` acota la sensibilidad de `eps*` frente a perturbaciones
+    del juego: la cota Lipschitz-Bondareva usa `1 + mu_max`.
+    """
+    total = frozenset({clases})
+    peor = Fraction(0)
+    for b in _colecciones_minimas(clases):
+        if frozenset(s for s, _ in b) == total:
+            continue
+        mu = sum((w for s, w in b if clases[0] in s), Fraction(0))
+        if mu > peor:
+            peor = mu
+    return peor
+
+
+def estabilidad_y_grados_libertad(deltas: dict[tuple[str, ...], int],
+                                  clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Regimen del least core, radio de estabilidad y grados de libertad.
+
+    Sobre `eps* = epsilon_least_core` y los vertices exactos `V(C_eps*)` de
+    `_vertices_least_core` clasifica el juego en `INTERIOR_NO_VACIO`
+    (`eps* < 0`), `FRONTERA_CRITICA` (`eps* = 0`) u `OBSTRUCCION_BALANCEADA`
+    (`eps* > 0`). Publica el radio exacto `r = -eps*`, el testigo primal
+    `b = baricentro(V(C_eps*))` —que alcanza `max_S (b(S)-c(S)) = eps*`— y los
+    grados de libertad `dof_critico = k - rango{1_N,1_S : S en E*}` y
+    `dof_nucleo = dim C_0` (`None` si el nucleo es vacio). Comprueba las
+    leyes de contencion `dof_critico <= dof_nucleo`, colapso, frontera e
+    interior, certifica la identidad dual `mu*c(N) - sum lam_S c(S) = eps*` y
+    publica la cota Lipschitz-Bondareva con `mu_max`. Todo es `int` y
+    `Fraction`: cero `float`, cero red, cero reloj.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("estabilidad requiere entre dos y cinco clases")
+    eps, verts = _vertices_least_core(deltas, clases)
+    g = _g(deltas)
+    indices = _indices_clases(clases)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    if not verts:
+        raise ValueError("estabilidad sin vertices del least core")
+    if eps < 0:
+        regimen = "INTERIOR_NO_VACIO"
+    elif eps == 0:
+        regimen = "FRONTERA_CRITICA"
+    else:
+        regimen = "OBSTRUCCION_BALANCEADA"
+
+    # E*(c): coaliciones activas en todo el least core y grados de libertad.
+    tensas = [s for s in propias
+              if all(_exceso_nu(v, indices, g, s) == eps for v in verts)]
+    rk_critico = _rango_entero(
+        [[1] * k] + [_fila_sub(s, indices, k) for s in tensas])
+    dof_critico = k - rk_critico
+    dof_critico_vertices = _rango_afin(verts)
+
+    # Nucleo C_0: dimension afín exacta o None si es vacio.
+    v0 = _vertices_nivel(deltas, clases, Fraction(0))
+    dof_nucleo = _rango_afin(v0) if v0 else None
+
+    # Testigo primal: el baricentro de los vertices del least core.
+    nv = len(verts)
+    bar = [sum((v[i] for v in verts), Fraction(0)) / nv for i in range(k)]
+    excesos = {s: _exceso_nu(bar, indices, g, s) for s in propias}
+    exceso_max = max(excesos.values())
+    tensas_bar = [s for s in propias if excesos[s] == exceso_max]
+    eficiente = sum(bar, Fraction(0)) == g(clases)
+    en_nucleo_bar = exceso_max <= 0
+
+    # Certificado dual: colecciones optimas y soporte de la obstruccion.
+    optimas = _colecciones_optimas(deltas, clases, eps)
+    if not optimas:
+        raise ValueError("estabilidad sin colecciones optimas")
+    colecciones = []
+    for mu, b in optimas:
+        obj = mu * g(clases) - sum((w * g(s) for s, w in b), Fraction(0))
+        colecciones.append({
+            "cobertura": _racional(mu),
+            "pesos": [{"coalicion": list(s), "peso": _racional(w)}
+                      for s, w in b],
+            "objetivo": _racional(obj),
+            "cierra": obj == eps,
+        })
+    soporte = sorted({s for _mu, b in optimas for s, _w in b},
+                     key=lambda x: (len(x), x))
+    identidad_dual = all(c["cierra"] for c in colecciones)
+
+    radio = -eps
+    mu_max = _cobertura_balanceada_maxima(clases)
+    coeficiente = Fraction(1) + mu_max
+
+    # Leyes estructurales del regimen.
+    ley_contencion = (dof_nucleo is None) or (dof_critico <= dof_nucleo)
+    ley_colapso = (dof_nucleo is None) or (dof_nucleo != 0
+                                           or dof_critico == 0)
+    ley_frontera = (regimen != "FRONTERA_CRITICA"
+                    or dof_critico == dof_nucleo)
+    ley_interior = (regimen != "INTERIOR_NO_VACIO" or dof_nucleo == k - 1)
+    ley_obstruccion = (regimen != "OBSTRUCCION_BALANCEADA"
+                       or dof_nucleo is None)
+    regimen_cierra = (
+        (regimen == "OBSTRUCCION_BALANCEADA") == (dof_nucleo is None)
+        and (regimen == "INTERIOR_NO_VACIO") == (dof_nucleo == k - 1)
+    )
+    verificado = (
+        identidad_dual
+        and dof_critico == dof_critico_vertices
+        and exceso_max == eps
+        and eficiente
+        and en_nucleo_bar == (regimen != "OBSTRUCCION_BALANCEADA")
+        and ley_contencion and ley_colapso and ley_frontera
+        and ley_interior and ley_obstruccion and regimen_cierra
+        and len(tensas) >= 1
+        and sum((w for _mu, b in optimas for _s, w in b), Fraction(0))
+        == len(optimas)
+    )
+    return {
+        "metodo": "estabilidad-grados-libertad-v1",
+        "criterio": CRITERIO_ESTABILIDAD,
+        "clases": list(clases),
+        "epsilon_least_core": _racional(eps),
+        "regimen": regimen,
+        "radio_estabilidad": {
+            "valor": _racional(radio),
+            "signo": ("POSITIVO" if radio > 0
+                      else "NULO" if radio == 0 else "NEGATIVO"),
+            "margen_nucleo": _racional(-eps),
+            "desplazamiento_uniforme_frontera": _racional(radio),
+            "aumento_uniforme_restaurador": (_racional(-radio)
+                                             if eps > 0 else None),
+            "identidad": "eps*(c - t*1_propias) = eps* + t",
+            "exacto": True,
+        },
+        "testigo_primal": {
+            "baricentro": [{"clase": c, "valor": _racional(bar[i])}
+                           for i, c in enumerate(clases)],
+            "exceso_maximo": _racional(exceso_max),
+            "alcanza_epsilon": exceso_max == eps,
+            "eficiente": eficiente,
+            "en_nucleo": en_nucleo_bar,
+            "coaliciones_tensas": [list(s)
+                                   for s in sorted(tensas_bar,
+                                                   key=lambda x: (len(x), x))],
+        },
+        "grados_libertad": {
+            "hiperplano": k - 1,
+            "critico": dof_critico,
+            "vertices_criticos": dof_critico_vertices,
+            "dimension_cierra": dof_critico == dof_critico_vertices,
+            "nucleo": dof_nucleo,
+            "contraccion": (None if dof_nucleo is None
+                            else dof_nucleo - dof_critico),
+            "coaliciones_tensas_criticas": [
+                list(s) for s in tensas],
+        },
+        "leyes": {
+            "contencion_critico_en_nucleo": ley_contencion,
+            "colapso_nucleo_implica_critico": ley_colapso,
+            "frontera_igual_dimension": ley_frontera,
+            "interior_pleno": ley_interior,
+            "obstruccion_sin_nucleo": ley_obstruccion,
+            "regimen_cierra": regimen_cierra,
+        },
+        "certificado_dual": {
+            "numero_colecciones": len(colecciones),
+            "identidad_cierra": identidad_dual,
+            "soporte": [list(s) for s in soporte],
+            "colecciones": colecciones,
+            "obstruccion_activa": eps > 0,
+        },
+        "cota_lipschitz_bondareva": {
+            "mu_max": _racional(mu_max),
+            "coeficiente": _racional(coeficiente),
+            "enunciado": "|eps*(c+d)-eps*(c)| <= (1+mu_max)*||d||_inf",
+        },
+        "verificado": verificado,
+    }
+
+
 def sensibilidad_dual(deltas: dict[tuple[str, ...], int],
                       clases: tuple[str, ...] = CLASES_K) -> dict:
     """Politopo dual `Lambda*(c)`, derivada de Danskin y camara parametrica.
@@ -4971,6 +5180,10 @@ def acoplamiento_k(raiz: Path, union: dict,
             interior=bloque["interior_relativo_nucleo"],
             politopo=bloque["politopo_extremo_nucleo"],
             regateo=bloque["regateo_y_centros_nucleo"])
+        # H41_1 · regimen del least core, radio de estabilidad, grados de
+        # libertad del nucleo y cota Lipschitz-Bondareva.
+        bloque["estabilidad_y_grados_libertad"] = (
+            estabilidad_y_grados_libertad(deltas, clases))
         # H26_1 · la geometría afín y Weber viajan con el recibo.
         bloque["metricas_nucleo"] = _bloque_metricas(
             eps25, verts25, clases, x_nu, delta_union, deltas)
@@ -5997,6 +6210,15 @@ def _self_test() -> int:
         max_egal40 = 0
         lorenz_max40 = 0
         contraste40 = 0
+        # H41_1 · regimen, radio de estabilidad, grados de libertad y cota
+        # Lipschitz-Bondareva sobre el mismo banco deterministico.
+        fallos41 = []
+        regimen41 = {}
+        dofs41 = {}
+        lips41 = 0
+        traslacion41 = 0
+        homog41 = 0
+        contraste41 = 0
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -6664,6 +6886,70 @@ def _self_test() -> int:
                 if e40["igualitaria_lorenz_maxima"]:
                     lorenz_max40 += 1
                 contraste40 += 1
+                # H41_1 · tricotomia de regimen, radio de estabilidad,
+                # grados de libertad y leyes estructurales; contraste con el
+                # certificado dual de H30_1 y leyes de traslacion,
+                # homogeneidad y Lipschitz-Bondareva.
+                g41 = estabilidad_y_grados_libertad(juego, clases24)
+                if not g41["verificado"]:
+                    fallos41.append((familia, "certificado"))
+                regimen41[g41["regimen"]] = (
+                    regimen41.get(g41["regimen"], 0) + 1)
+                dofs41[(g41["grados_libertad"]["critico"],
+                        g41["grados_libertad"]["nucleo"])] = (
+                    dofs41.get((g41["grados_libertad"]["critico"],
+                                g41["grados_libertad"]["nucleo"]), 0) + 1)
+                eps41 = _de_racional(g41["epsilon_least_core"])
+                if _de_racional(g41["radio_estabilidad"]["valor"]) != -eps41:
+                    fallos41.append((familia, "radio"))
+                if _de_racional(g41["testigo_primal"]["exceso_maximo"]) \
+                        != eps41:
+                    fallos41.append((familia, "testigo"))
+                if not (g41["grados_libertad"]["dimension_cierra"]
+                        and g41["certificado_dual"]["identidad_cierra"]):
+                    fallos41.append((familia, "identidad"))
+                if (g41["grados_libertad"]["critico"]
+                        != d30["dimension_verificada"]
+                        or g41["certificado_dual"]["soporte"]
+                        != d30["soporte_dual"]
+                        or _de_racional(g41["epsilon_least_core"])
+                        != _de_racional(d30["epsilon_least_core"])):
+                    fallos41.append((familia, "contraste_dual"))
+                for _m41 in (1, 2):
+                    _j41 = {s: juego[s] + (_m41 if s != clases24 else 0)
+                            for s in juego}
+                    if epsilon_least_core(_j41, clases24) != eps41 - _m41:
+                        fallos41.append((familia, "traslacion"))
+                    else:
+                        traslacion41 += 1
+                _j41h = {s: 2 * v for s, v in juego.items()}
+                if epsilon_least_core(_j41h, clases24) != 2 * eps41:
+                    fallos41.append((familia, "homogeneidad"))
+                else:
+                    homog41 += 1
+                _cota41 = _de_racional(
+                    g41["cota_lipschitz_bondareva"]["coeficiente"])
+                _propias41 = [s for s in _subconjuntos(clases24)
+                              if s != clases24]
+                for _signo41 in (1, -1):
+                    _d41 = {s: 0 for s in juego}
+                    for s in _propias41:
+                        _d41[s] = _signo41
+                    _jp41 = {s: juego[s] + _d41[s] for s in juego}
+                    if abs(epsilon_least_core(_jp41, clases24) - eps41) \
+                            > _cota41:
+                        fallos41.append((familia, "lipschitz_uniforme"))
+                    else:
+                        lips41 += 1
+                    _s41 = _propias41[0]
+                    _jp41 = {s: juego[s] + (_signo41 if s == _s41 else 0)
+                             for s in juego}
+                    if abs(epsilon_least_core(_jp41, clases24) - eps41) \
+                            > _cota41:
+                        fallos41.append((familia, "lipschitz_una"))
+                    else:
+                        lips41 += 1
+                contraste41 += 1
         m_por_dim_legible = {d: sorted(v)
                              for d, v in sorted(m_por_dim38.items())}
         casos.append(("politopo_extremo_barrido", not fallos38,
@@ -6686,6 +6972,13 @@ def _self_test() -> int:
                       f"var>0={var_pos40} kkt={kkt40} "
                       f"max_egal={max_egal40} lorenz_max={lorenz_max40}",
                       None))
+        _reg41 = ",".join(f"{k}={v}" for k, v in sorted(regimen41.items()))
+        _dof41 = sorted(dofs41.items(), key=lambda t: str(t[0]))
+        casos.append(("estabilidad_grados_libertad_barrido", not fallos41,
+                      f"juegos={contraste41} fallos={len(fallos41)} "
+                      f"reg={_reg41} dofs={_dof41} "
+                      f"traslacion={traslacion41} homog={homog41} "
+                      f"lipschitz={lips41}", None))
         casos.append(("interior_relativo_barrido", not fallos37,
                       f"juegos={contraste37} fallos={len(fallos37)} "
                       f"rho_int>0={rho_int_pos37} dims={dims37} "
@@ -7703,6 +7996,139 @@ def _self_test() -> int:
                       f"caja2=(1,2),(2,1) fuera=ab/1 dentro=holm1 lorenz",
                       None))
 
+        # H41_1 · hexagono k=3: regimen interior, radio 1, least core el
+        # punto (1,1,1) (dof critico 0) dentro de un nucleo pleno (dof 2), las
+        # seis coaliciones propias tensas y mu_max = 2/3 (cota 5/3).
+        est41hex = estabilidad_y_grados_libertad(_j38p3, ("a", "b", "c"))
+        ok_est41hex = (
+            est41hex["verificado"]
+            and est41hex["regimen"] == "INTERIOR_NO_VACIO"
+            and est41hex["epsilon_least_core"]["texto"] == "-1/1"
+            and est41hex["radio_estabilidad"]["valor"]["texto"] == "1/1"
+            and est41hex["radio_estabilidad"]["signo"] == "POSITIVO"
+            and est41hex["grados_libertad"]["critico"] == 0
+            and est41hex["grados_libertad"]["nucleo"] == 2
+            and est41hex["grados_libertad"]["contraccion"] == 2
+            and [v["valor"]["texto"]
+                 for v in est41hex["testigo_primal"]["baricentro"]]
+            == ["1/1", "1/1", "1/1"]
+            and est41hex["testigo_primal"]["exceso_maximo"]["texto"] == "-1/1"
+            and len(est41hex["testigo_primal"]["coaliciones_tensas"]) == 6
+            and est41hex["certificado_dual"]["numero_colecciones"] == 5
+            and est41hex["cota_lipschitz_bondareva"]["mu_max"]["texto"]
+            == "2/3"
+            and est41hex["cota_lipschitz_bondareva"]["coeficiente"]["texto"]
+            == "5/3"
+            and est41hex["leyes"]["interior_pleno"])
+        casos.append(("estabilidad_hexagono_k3", ok_est41hex,
+                      f"reg=INTERIOR radio=1 dof=0/2 bar=(1,1,1) "
+                      f"ex=-1 mu=2/3", None))
+
+        # H41_1 · interior k=4 del testigo de H40_1: eps* = -1/2, least core
+        # de dimension 2 (tensas {a,c} y {b,d}) dentro del nucleo pleno,
+        # baricentro (-33/20,-3/20,23/20,13/20) con exceso -1/2.
+        est41k4 = estabilidad_y_grados_libertad(_j40, ("a", "b", "c", "d"))
+        ok_est41k4 = (
+            est41k4["verificado"]
+            and est41k4["regimen"] == "INTERIOR_NO_VACIO"
+            and est41k4["epsilon_least_core"]["texto"] == "-1/2"
+            and est41k4["grados_libertad"]["critico"] == 2
+            and est41k4["grados_libertad"]["nucleo"] == 3
+            and [v["valor"]["texto"]
+                 for v in est41k4["testigo_primal"]["baricentro"]]
+            == ["-33/20", "-3/20", "23/20", "13/20"]
+            and est41k4["testigo_primal"]["exceso_maximo"]["texto"] == "-1/2"
+            and est41k4["testigo_primal"]["coaliciones_tensas"]
+            == [["a", "c"], ["b", "d"]]
+            and est41k4["certificado_dual"]["numero_colecciones"] == 1
+            and est41k4["cota_lipschitz_bondareva"]["coeficiente"]["texto"]
+            == "7/4")
+        casos.append(("estabilidad_interior_k4", ok_est41k4,
+                      f"eps=-1/2 dof=2/3 bar=-33/20 ex=-1/2 coef=7/4",
+                      None))
+
+        # H41_1 · obstruccion balanceada k=4: eps* = 7/4 > 0, nucleo vacio
+        # (dof nucleo None), menos core un punto con exceso 7/4, soporte dual
+        # de los cuatro triples y radio -7/4; el aumento uniforme que
+        # restauraria el nucleo es 7/4.
+        _j41obs = {("a",): 3, ("b",): 0, ("c",): 8, ("d",): 7,
+                   ("a", "b"): 7, ("a", "c"): 2, ("a", "d"): 2,
+                   ("b", "c"): 5, ("b", "d"): 1, ("c", "d"): 1,
+                   ("a", "b", "c"): 3, ("a", "b", "d"): 1,
+                   ("a", "c", "d"): 1, ("b", "c", "d"): 0,
+                   ("a", "b", "c", "d"): 4}
+        est41obs = estabilidad_y_grados_libertad(
+            _j41obs, ("a", "b", "c", "d"))
+        _d41obs = dualidad_bondareva(_j41obs, ("a", "b", "c", "d"))
+        ok_est41obs = (
+            est41obs["verificado"]
+            and est41obs["regimen"] == "OBSTRUCCION_BALANCEADA"
+            and est41obs["epsilon_least_core"]["texto"] == "7/4"
+            and est41obs["radio_estabilidad"]["signo"] == "NEGATIVO"
+            and est41obs["radio_estabilidad"]["valor"]["texto"] == "-7/4"
+            and est41obs["radio_estabilidad"][
+                "aumento_uniforme_restaurador"]["texto"] == "7/4"
+            and est41obs["grados_libertad"]["nucleo"] is None
+            and est41obs["grados_libertad"]["critico"] == 0
+            and est41obs["testigo_primal"]["exceso_maximo"]["texto"] == "7/4"
+            and not est41obs["testigo_primal"]["en_nucleo"]
+            and len(est41obs["certificado_dual"]["soporte"]) == 4
+            and est41obs["certificado_dual"]["identidad_cierra"]
+            and est41obs["grados_libertad"]["critico"]
+            == _d41obs["dimension_verificada"]
+            and est41obs["certificado_dual"]["soporte"]
+            == _d41obs["soporte_dual"])
+        casos.append(("estabilidad_obstruccion_k4", ok_est41obs,
+                      f"eps=7/4 nucleo=vacio soporte=4 radio=-7/4", None))
+
+        # H41_1 · frontera critica k=4: eps* = 0, nucleo no vacio pero sin
+        # interior (dof 2 = dof critico), tensas {a} y {b,c,d}, baricentro
+        # (2,2,1/2,-3/2) con exceso 0 y radio nulo.
+        _j41front = {("a",): 2, ("b",): 3, ("c",): 1, ("d",): 4,
+                     ("a", "b"): 8, ("a", "c"): 5, ("a", "d"): 1,
+                     ("b", "c"): 4, ("b", "d"): 1, ("c", "d"): 1,
+                     ("a", "b", "c"): 5, ("a", "b", "d"): 3,
+                     ("a", "c", "d"): 8, ("b", "c", "d"): 1,
+                     ("a", "b", "c", "d"): 3}
+        est41front = estabilidad_y_grados_libertad(
+            _j41front, ("a", "b", "c", "d"))
+        ok_est41front = (
+            est41front["verificado"]
+            and est41front["regimen"] == "FRONTERA_CRITICA"
+            and est41front["epsilon_least_core"]["texto"] == "0/1"
+            and est41front["radio_estabilidad"]["signo"] == "NULO"
+            and est41front["grados_libertad"]["critico"] == 2
+            and est41front["grados_libertad"]["nucleo"] == 2
+            and est41front["grados_libertad"]["contraccion"] == 0
+            and [v["valor"]["texto"]
+                 for v in est41front["testigo_primal"]["baricentro"]]
+            == ["2/1", "2/1", "1/2", "-3/2"]
+            and est41front["testigo_primal"]["exceso_maximo"]["texto"] == "0/1"
+            and est41front["testigo_primal"]["en_nucleo"]
+            and est41front["testigo_primal"]["coaliciones_tensas"]
+            == [["a"], ["b", "c", "d"]]
+            and est41front["leyes"]["frontera_igual_dimension"])
+        casos.append(("estabilidad_frontera_k4", ok_est41front,
+                      f"eps=0 dof=2/2 bar=(2,2,1/2,-3/2) ex=0 radio=0",
+                      None))
+
+        # H41_1 · canario k=2: el least core es el punto (5/2,1/2), el nucleo
+        # la recta eficiente (dof 1) y mu_max = 1/2 (cota 3/2).
+        est41k2 = estabilidad_y_grados_libertad(
+            {("a",): 3, ("b",): 1, ("a", "b"): 3}, ("a", "b"))
+        ok_est41k2 = (
+            est41k2["verificado"]
+            and est41k2["regimen"] == "INTERIOR_NO_VACIO"
+            and est41k2["grados_libertad"]["critico"] == 0
+            and est41k2["grados_libertad"]["nucleo"] == 1
+            and [v["valor"]["texto"]
+                 for v in est41k2["testigo_primal"]["baricentro"]]
+            == ["5/2", "1/2"]
+            and est41k2["cota_lipschitz_bondareva"]["mu_max"]["texto"] == "1/2"
+            and _cobertura_balanceada_maxima(("a", "b")) == Fraction(1, 2))
+        casos.append(("estabilidad_k2_canario", ok_est41k2,
+                      f"dof=0/1 bar=(5/2,1/2) mu=1/2", None))
+
         # H32_1 · canario real de `agent-browser`: dos camaras, muro en 3/5
         # con salto D+ - D- = 5/6 y margen -5/6. eps* ya es 0 en t=0, de
         # modo que el nucleo esta restaurado desde el principio.
@@ -7929,6 +8355,31 @@ def _self_test() -> int:
                       f"col={db_k.get('numero_colecciones')} "
                       f"tensas={db_k.get('numero_tensas')} "
                       f"dim={db_k.get('dimension_verificada')}", None))
+        # H41_1 · el recibo real publica regimen, radio y grados de libertad
+        # consistentes con el certificado dual de H30_1.
+        est_k = kk.get("estabilidad_y_grados_libertad") or {}
+        _est_eps = (_de_racional(est_k["epsilon_least_core"])
+                    if est_k.get("epsilon_least_core") else None)
+        _est_leyes = est_k.get("leyes") or {}
+        _est_dof = est_k.get("grados_libertad") or {}
+        _est_radio = (est_k.get("radio_estabilidad") or {}).get("valor") or {}
+        _est_bar = (est_k.get("testigo_primal") or {}).get("exceso_maximo")
+        ok_est_k = (
+            est_k.get("metodo") == "estabilidad-grados-libertad-v1"
+            and est_k.get("verificado") is True
+            and _est_eps is not None
+            and _est_eps == _de_racional(db_k.get("epsilon_least_core") or {})
+            and _de_racional(_est_radio) == -_est_eps
+            and _est_dof.get("critico") == db_k.get("dimension_verificada")
+            and _est_dof.get("dimension_cierra") is True
+            and (est_k.get("certificado_dual") or {}).get("soporte")
+            == db_k.get("soporte_dual")
+            and (_est_leyes and all(_est_leyes.values()))
+            and _de_racional(_est_bar or {}) == _est_eps)
+        casos.append(("estabilidad_k4", ok_est_k,
+                      f"reg={est_k.get('regimen')} "
+                      f"dof={_est_dof.get('critico')}/{_est_dof.get('nucleo')} "
+                      f"radio={_est_radio.get('texto')}", None))
         rk = kk.get("reparacion_nucleo") or {}
         ok_r_k = (rk.get("metodo") == "reparacion-minima-nucleo-v1"
                   and rk.get("regla_pesos") == "w_S=|S|"

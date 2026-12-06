@@ -2995,3 +2995,105 @@ Límites medidos:
 - Las leyes de los pines nuevos contrastan aritmética entera y textos de
   commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
 
+## Acto 41 · estabilidad del least core, grados de libertad y `K8` 2120
+
+El Acto 41 mide la **estabilidad** del núcleo, no su geometría facial: cuánto
+se puede degradar el reparto antes de salir de él y cuánta libertad queda
+dentro. El kernel sube de `92` a `99` casos, el empaquetador de `147` a `153`
+y el corpus externo de `1942` a `2120` leyes.
+
+**H41_1 · ε-núcleo, tricotomía y grados de libertad.** Para `ε ∈ ℚ` se
+define `C_ε(c) = {x : x(N) = c(N), x(S) − c(S) ≤ ε ∀S}` y
+`ε* = min {ε : C_ε ≠ ∅}`. La tricotomía distingue `INTERIOR_NO_VACIO`
+(`ε* < 0`), `FRONTERA_CRITICA` (`ε* = 0`) y `OBSTRUCCION_BALANCEADA`
+(`ε* > 0`, núcleo vacío por dualidad de Bondareva–Shapley). Se publica
+`radio_estabilidad = −ε*`, un testigo primal (baricentro de los vértices de
+`C_{ε*}`, con `exceso_max = ε*`), `dof_critico = k − rango{1_N, 1_S : S ∈ E*}`
+y `dof_nucleo = dim C_0` (`None` si el núcleo es vacío). La ley de dimensiones
+`C_{ε*} ⊆ C_0 ⟹ dof_critico ≤ dof_nucleo` se mide, no se postula, y su
+conversa se refuta con el `K_2` canario (`0/1`).
+
+Barrido sobre `120` juegos: `fallos = 0`, con
+`FRONTERA_CRITICA = 1`, `INTERIOR_NO_VACIO = 75` y
+`OBSTRUCCION_BALANCEADA = 44`; `240` traslaciones, `120` escalados y `480`
+cotas de Lipschitz–Bondareva `(1 + μ_max)‖d‖∞` conformes. Cinco canarios
+(`k_2`, `k_3` hexágono, `k_4` interior, `k_4` obstrucción y `k_4` frontera)
+más el contraste `estabilidad_k4` con `dualidad_bondareva`
+(`reg = FRONTERA_CRITICA`, `dof = 1/1`, `radio = 0/1`); self-test `99/99`
+(`+7` sobre los `92` del Acto 40).
+
+**H41_2 · propagación a plantilla y empaquetador.** La plantilla fija
+`CRITERIO_ESTABILIDAD` y registra `_nk_cobertura_maxima`,
+`_nk_estabilidad_calcula` y `_nk_estabilidad`, que recalculan el bloque desde
+el `g` reparado y lo contrastan por diccionario, criterio y grados de
+libertad. El empaquetador añade la sección `DICTAMEN` tras la equidad y seis
+canarios:
+`cliente_k_estabilidad_{positivo,hexagono,obstruccion,dof,radio,ausente}`;
+self-test `153/153` (`+6` sobre los `147` del Acto 40). Los `ε*` de los tres
+paquetes son `0/1`, así que el régimen se contrasta con la holgura y no solo
+con el signo: `APTO → ε* ≤ 0`, `APTO_CON_FRONTERA → ε* = 0`,
+`NO_APTO → ε* > 0`.
+
+Paquetes regenerados con cuatro ficheros cada uno, `shasum -c` en `RC 0`,
+verificador byte a byte igual a la plantilla y sin rutas del hogar:
+
+| paquete | digesto | veredicto | RC | régimen | `dof_critico` / `dof_nucleo` |
+|---|---|---|---|---:|---|---|
+| `agent-browser` | `d9fbc13e5337745a` | `APTO` | 0 | `FRONTERA_CRITICA` | `0` / `0` |
+| `formalizacion-monotile` | `c4f7fff9c5c81b9c` | `APTO_CON_FRONTERA` | 0 | `FRONTERA_CRITICA` | `2` / `2` |
+| `ace-step-ui` | `2793800b44f03469` | `NO_APTO` | 1 | `FRONTERA_CRITICA` | `1` / `1` |
+
+**H41_3 · `K8` al corpus externo ampliado.** El corpus pasa de `1942` a
+`2120/2120` leyes (`+178`), con `0` divergentes, `0` no medidas y `0` no
+aplica; el canario externo sube de `108/108` a `117/117`, con el limpio en
+`RC 0` y los `117` mutantes de un dígito en `RC 1`. Los cuatro pines nuevos
+son sufijados (`artefactos: {}`, solo textos), de modo que ninguna ley ya
+medida se mueve, y cada texto lleva una aguja con dígito y `count == 1`
+sobre `git show`.
+
+- **PC `16f5418` · Anillos 31–33.** Contingencia LODF con `X = D L⁺ Dᵀ`
+  (simétrica e idempotente), `LODF(e′ ← e) = X_{e′,e}/(1 − R_eff(e))`,
+  conservación nodal y `K4` con `±1/2` frente a `±1` en `K3` y `C4`, arista
+  crítica `(0,3)`; distancia biarmónica
+  `d_biharm²(u,v) = (M2)_{uu} + (M2)_{vv} − 2(M2)_{uv}` con
+  `d_biharm² ≥ ½ R(u,v)²` (igualdad en `K4` y `K3`) y amortiguamiento
+  `Λ = Kf/B_biharm` acotado por Cauchy–Schwarz; contingencias dobles de
+  Schur–Woodbury (`Δ₂ ≥ 0`, `Δ₂ = 0` si y solo si el par desconecta),
+  curvatura de Devriendt `κ = R_C⁻¹ 1` y momentos espectrales `T_k`
+  (Schatten `T₂² ≤ T₁T₃`); Foster `Tr(X) = n − c`, defecto de corte,
+  tiempos de impacto de Kemeny y detector de Braess (la pata de `K_{1,3}`
+  baja `K_f` en `8/3` y sube `K` en `1/24`).
+- **ELQ `47d55cd` · `H_ELQ_26`.** Núcleo de acción sobre los `666` cliques
+  (tamaños `{1:33, 2:1, 4:1, 6:1, 8:2}`, `{1:136, 2:3, 4:12, 6:1}` y
+  `{1:407, 2:48, 4:17, 8:4}`, nunca vacíos), Burnside `(64 + 3·16 + 2·4)/6
+  = 20` órbitas `{1:4, 3:12, 6:4}`, descendente que nunca empeora
+  (`166718` contra `164425`, `+2293`) y silla universal `1/k_g` sobre `229`
+  grupos.
+- **ELQ `01b21fd` · `H_ELQ_27`.** Nervio de `666` maximales y `678` caras,
+  Euler reducido `437 = 666 − 229`, Möbius `−666 = −χ`, split de Reynolds
+  `64 = 20 + 4 + 40` con la componente signo exactamente cero (rangos
+  `10 + 0 + 4 = 14` contra `11`, solape `3`), Parseval
+  `246203960/3 + 22402/3 = 82075454` y frente de Pareto
+  `C(m) = Σ_{i≤m} 1/k_i` con breakpoints hasta
+  `(229, 18, 5719838/45045)` y brecha primal–dual cero.
+- **FM `5cad300` · `H29`–`H32`.** Ley universal por tesela
+  (`L = a+b+6`, `Φ = a+b−3`, `E_Q = a+4b+18`, `331/331` caras), doble
+  conteo `2648 = 8·331` y `17874 = 54·331`, partición de Kostant–Weyl y
+  errata del centro de `SU(3)` (`ℤ/3`, no el toro); índice de Dynkin entero
+  `I₂ = dim·3C₂/12` con los quince residuos `0` y Euler celular
+  `χ = V − E + F = 2 − b`; Gauss–Bonnet `Σδ_V + Σδ_F = 2χ` con
+  `Σδ_F = −3791` y fusión tensorial de `A2`; norma ciclotómica de
+  `Z[ζ₁₂]` (`4N = (2U+W)² + 3W²`, multiplicativa), anomalía cúbica
+  `A3/120` antisimétrica y Hodge–Euler con el pegado `4 = 2·2`.
+
+Límites medidos:
+
+- La tricotomía y las leyes de grados de libertad se miden sobre `120`
+  juegos racionales; no se enuncian para `n > 6`.
+- `dof_nucleo = None` cuando el núcleo es vacío: la desigualdad
+  `dof_critico ≤ dof_nucleo` solo se exige en los casos con núcleo no vacío.
+- Los tres paquetes comparten `ε* = 0/1`; el régimen no distingue `APTO` de
+  `APTO_CON_FRONTERA`, que se separa por el estado de la frontera.
+- Las leyes de los pines nuevos contrastan aritmética entera y textos de
+  commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
+
