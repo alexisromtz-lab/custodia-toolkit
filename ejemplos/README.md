@@ -3097,3 +3097,97 @@ Límites medidos:
 - Las leyes de los pines nuevos contrastan aritmética entera y textos de
   commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
 
+
+## Acto 42 · nucleolo de Schmeidler, cascada de Kohlberg y `K8` 2279
+
+El Acto 42 cierra la triangulación entre tres repartos que hasta ahora se
+medían por separado: el nucleolo `η`, el reparto igualitario proyectado
+`x^Egal` y el valor de Shapley `φ`. El kernel sube de `99` a `103` casos, el
+empaquetador de `153` a `158` y el corpus externo de `2120` a `2279` leyes.
+
+**H42_1 · nucleolo exacto, Kohlberg y triangulación.** El nucleolo es el
+mínimo lexicográfico del vector de excesos `e_x(S) = x(S) − c(S)`. La cascada
+exacta reutiliza el peeling de Maschler–Peleg y publica en cada etapa `r` el
+nivel `ε_r`, las coaliciones apretadas `E_r` y una **colección balanceada
+explícita** de pesos `λ_S > 0` con soporte en
+`D(ε_r) = {S propia : e_η(S) ≥ ε_r}`: el certificado de Kohlberg. La cascada
+termina cuando `rango{1_N, 1_S : S fija} = k`, de modo que
+`dof_residual = k − rango = 0` certifica unicidad. Sobre el mismo juego se
+calcula `φ_i = Σ_{S ⊆ N∖{i}} |S|!(k−|S|−1)!/k! (c(S∪{i}) − c(S))` y
+`x^Egal = π_{C_ε*}((c(N)/k)·1)`, y se publican las distancias exactas
+`‖η−x^Egal‖₁`, `‖·‖∞`, `‖η−φ‖₁` y `‖·‖∞`. La pertenencia a `C_0` se decide
+desde cero: `η ∈ C_0 ⟺ ε* ≤ 0`, y `φ`/`x^Egal` por exceso máximo `≤ 0`.
+
+Barrido sobre los mismos `120` juegos deterministas: `fallos = 0`,
+`dof_residual = 0` en `120/120`, Kohlberg verificado en `120/120` y `492`
+pesos estrictamente positivos. La triangulación clasifica `η ∈ C_0` en `76`
+juegos, `x^Egal ∈ C_0` en `76` y `φ ∈ C_0` en `70`: en `6` juegos Shapley
+sale del núcleo mientras `η` y `x^Egal` lo preservan. Cuatro canarios nuevos
+(`nucleolo_kohlberg_{k2,divergencia,k4}` y el barrido) llevan el self-test a
+`103/103`.
+
+**H42_2 · propagación a plantilla, empaquetador y paquetes.** La plantilla
+fija `CRITERIO_NUCLEOLO_KOHLBERG` y añade `_nk_pesos_kohlberg`,
+`_nk_shapley_exacto`, `_nk_nucleolo_kohlberg_calcula` y
+`_nk_nucleolo_kohlberg`, que recomputan el bloque entero desde `g` y lo
+contrastan clave por clave. El empaquetador añade la sección del dictamen y
+cinco canarios:
+`cliente_k_nucleolo_{kohlberg,divergencia,peso,residual,ausente}`; self-test
+`158/158` (`+5`). Los tres paquetes se regeneraron desde sus commits fijados
+(`8d36465`, `6323df5`, `a1fdf91`) para no repinear frentes en movimiento:
+
+| paquete | digesto | veredicto | RC | régimen | `dof_critico` / `dof_nucleo` | residual | `‖η−φ‖₁` | `‖η−φ‖∞` |
+|---|---|---|---|---:|---|---:|---:|---:|---:|
+| `agent-browser` | `ee22c98b977f0fbc` | `APTO` | 0 | `FRONTERA_CRITICA` | `0` / `0` | `0` | `4/3` | `2/3` |
+| `formalizacion-monotile` | `9e0644fc4c05a806` | `APTO_CON_FRONTERA` | 0 | `FRONTERA_CRITICA` | `2` / `2` | `0` | `0/1` | `0/1` |
+| `ace-step-ui` | `bd3b9336f6f670b5` | `NO_APTO` | 1 | `FRONTERA_CRITICA` | `1` / `1` | `0` | `0/1` | `0/1` |
+
+Los tres comparten `ε* = 0/1`; el perfil lexicográfico `θ(η)` y
+`‖η−φ‖∞ = 2/3` del primero frente a `0/1` de los otros dos desempatan su
+comportamiento. `shasum -c` en `RC 0` y los tres verificadores autónomos en
+`--self-test` `RC 0`.
+
+**H42_3 · `K8` al corpus externo ampliado.** El corpus pasa de `2120` a
+`2279/2279` leyes (`+159`), con `0` divergentes, `0` no medidas y `0` no
+aplica. Dos pines sufijados nuevos (`artefactos: {}`, solo textos) re-miden
+`formalizacion-monotile` en `6847443` (H33) y
+`puente-unificado-obstruccion` en `d80266b` (v0.14.0, `H_UNI_53`–`H_UNI_57`),
+sin mover ninguna ley ya medida. El canario externo sube de `117` a `126`
+comprobaciones de un dígito.
+
+- **FM `6847443` · H33.** `D12` sobre `Z[ζ₁₂]` con `x⁴ = x² − 1`,
+  `T(a₀,a₁,a₂,a₃) = (−a₃,a₀,a₁+a₃,a₂)`, `σ = (a₀+a₂,a₁,−a₂,−a₁−a₃)`,
+  `T⁶ = −1`, `T¹² = 1`, `σ² = 1`, `TσT = σ`, `σTσ = T¹¹`, `24`
+  aplicaciones separadas por la huella en `(1,x)` y órbita de `1` de tamaño
+  `12`; capa unitaria `u² + uw + w² = 1` con las seis unidades de Eisenstein
+  y las doce raíces en tres cúbicas de multiplicidad `4`; Weyl `S3` con
+  trenza `s₁s₂s₁ = s₂s₁s₂`, Casimir
+  `C₂ = p² + pq + q² + 3p + 3q` y denominador `(p+1)(q+1)(p+q+2)`
+  antisimétrico; Poincaré `(V,E,F) ↦ (F,E,V)` con los cinco complejos
+  (`526/603/77`, `530/606/77`, `519/594/76`, `790/891/101`,
+  `2365/2694/331`) y el Lean `WeylA2DihedroD12PoincareH33` (392 líneas,
+  `14 125` bytes, 17 definiciones, 38 teoremas, `0` `sorry`).
+- **PUENTE `d80266b` · v0.14.0.** Proyectores racionales de Eckmann–Hodge
+  `P = B(BᵀB)⁻¹Bᵀ`, partición `ker L_k ⊕ im d_{k+1} ⊕ im d_kᵀ`,
+  `Tr(Π_harm) = β_k`, principio de Dirichlet y energías exactas (`3`, `4/6/4`,
+  `6/15/18/9`, `7/21/14`, `1/9`, `8/3`); curvatura de Forman–Ricci
+  `Ric_F(σ) = (k+1) + #cofac_{k+1}(σ) − Σ_{ρ<σ}(#cofac_k(ρ) − 1 −
+  #cofac_{k+1}(σ))`, en aristas `4 + 3t(e) − deg(u) − deg(v)`, Bochner
+  discreto (`min Ric_F ≥ 1 ⟹ β_k = 0`) y las familias `C_n`/`Δ^{n−1}`;
+  Reisner en `Q/F_2/F_3` con `RP²` roto solo en `F_2` y `T²` con
+  `h = [1,4,10,−1]`; Eagon–Reiner
+  `reg(I_{Δ^dual}) = n − dim Δ − 1` y sincronía `RP²` con Reisner; cierre
+  `H_UNI_57` del bloque aditivo `hodge_forman_reisner`.
+
+Límites medidos:
+
+- La cascada se mide para `2 ≤ k ≤ 5`; no se enuncia para `k > 6`.
+- La unicidad se certifica por rango exacto del subespacio fijado, no por
+  optimalidad de un solver genérico.
+- `x^Egal` se proyecta sobre `C_ε*`; coincide con la proyección sobre `C_0`
+  exactamente cuando `ε* ≤ 0`.
+- Los paquetes se regeneraron desde los commits fijados en sus recibos
+  anteriores (`8d36465`, `6323df5`, `a1fdf91`); el frente
+  `formalizacion-monotile` sigue avanzando y no se repina desde aquí.
+- Las leyes de los pines nuevos contrastan aritmética entera y textos de
+  commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.

@@ -2313,6 +2313,8 @@ RAICES_K8_EXTERNAS = {
     "exact-lattice-quantiles-v26": "~/exact-lattice-quantiles",
     "exact-lattice-quantiles-v27": "~/exact-lattice-quantiles",
     "formalizacion-monotile-h32": "~/formalizacion-monotile",
+    "formalizacion-monotile-h33": "~/formalizacion-monotile",
+    "puente-unificado-obstruccion-v12": "~/puente-unificado-obstruccion",
 }
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
@@ -2591,6 +2593,25 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
                    "readme30": "README.md",
                    "readme31": "README.md",
                    "readme32": "README.md"},
+    },
+    # Acto 42 · H42_3: H33 de FM y H_UNI_53-57 del puente v0.14 en pines
+    # sufijados, sin mover ninguna ley ya medida.
+    "formalizacion-monotile-h33": {
+        "commit": "6847443",
+        "artefactos": {},
+        "textos": {"readme33": "README.md",
+                   "readme34": "README.md",
+                   "readme35": "README.md",
+                   "readme36": "README.md"},
+    },
+    "puente-unificado-obstruccion-v12": {
+        "commit": "d80266b",
+        "artefactos": {},
+        "textos": {"readme42": "README.md",
+                   "teoria42": "README.md",
+                   "readme43": "README.md",
+                   "teoria43": "README.md",
+                   "readme44": "README.md"},
     },
 }
 
@@ -12702,6 +12723,373 @@ def k8_puente_teoria41(reg: Registro, rel: str, texto: str) -> None:
     _k8_puente_v11(reg, rel, texto, True)
 
 
+# --------------------------------------------------------------------------
+# Acto 42 · K8 externo: FM H33 (D12/Weyl/Poincare) y puente v0.14
+# (Hodge, Forman-Ricci, Reisner y Eagon-Reiner). Solo lectura sobre los
+# commits fijados; cada ley contrasta una identidad declarada en el texto.
+# --------------------------------------------------------------------------
+
+def k8_fm_h33_d12(reg: Registro, rel: str, texto: str) -> None:
+    """H33: accion de D12 sobre Z[zeta12] y norma ciclotomica."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.33.titulo", rel, True,
+            "acción de `D12` sobre `Z[ζ₁₂]`, Weyl `A2` y dualidad de "
+            "Poincaré–Lefschetz" in plano,
+            "la seccion H33 abre D12, Weyl A2 y Poincare-Lefschetz")
+    _k8_ley(reg, f"K8.{rel}.33.multiplicacion", rel, True,
+            "T(a₀,a₁,a₂,a₃) = (−a₃, a₀, a₁ + a₃, a₂)" in plano,
+            "la multiplicacion por x es la matriz T declarada")
+    _k8_ley(reg, f"K8.{rel}.33.conjugacion", rel, True,
+            "σ(a₀,a₁,a₂,a₃) = (a₀ + a₂, a₁, −a₂, −a₁ − a₃)" in plano,
+            "la conjugacion x -> x^-1 es la matriz sigma declarada")
+    _k8_ley(reg, f"K8.{rel}.33.orden_T", rel, True,
+            "`T⁶ = −1`, `T¹² = 1`" in plano,
+            "T tiene orden 12 y T^6 = -1")
+    _k8_ley(reg, f"K8.{rel}.33.involucion", rel, True,
+            "`σ² = 1`" in plano, "sigma es una involucion")
+    _k8_ley(reg, f"K8.{rel}.33.relacion_1", rel, True,
+            "`TσT = σ`" in plano, "se prueba T sigma T = sigma")
+    _k8_ley(reg, f"K8.{rel}.33.relacion_2", rel, True,
+            "`σTσ = T¹¹`" in plano, "se prueba sigma T sigma = T^11")
+    _k8_ley(reg, f"K8.{rel}.33.norma", rel, True,
+            "ambas aplicaciones conservan la norma ciclotómica de H32"
+            in plano,
+            "T y sigma preservan la norma ciclotomica")
+    _k8_ley(reg, f"K8.{rel}.33.veinticuatro", rel, True,
+            "Las `24` aplicaciones `Tᵏ` y `σTᵏ`" in plano,
+            "D12 aporta veinticuatro aplicaciones")
+    _k8_ley(reg, f"K8.{rel}.33.huella", rel, True,
+            "se distinguen por su huella en `(1, x)`" in plano,
+            "las 24 aplicaciones se separan por la huella en (1,x)")
+    _k8_ley(reg, f"K8.{rel}.33.orbita", rel, True,
+            "La órbita de `1` tiene `12` elementos" in plano,
+            "la orbita de 1 tiene doce elementos")
+    _k8_ley(reg, f"K8.{rel}.33.cerrado", rel, True,
+            "forman un conjunto cerrado bajo composición" in plano,
+            "el conjunto de las 24 aplicaciones es cerrado")
+    _k8_ley(reg, f"K8.{rel}.33.presentacion", rel, True,
+            "x⁴ = x² − 1" in plano,
+            "la presentacion de Z[zeta12] es x^4 = x^2 - 1")
+    _k8_ley(reg, f"K8.{rel}.33.marca", rel, True,
+            all(f in plano for f in ("`D12`", "`T`", "`σ`")),
+            "D12, T y sigma se nombran con sus simbolos")
+
+
+def k8_fm_h33_anillo(reg: Registro, rel: str, texto: str) -> None:
+    """H33: capa unitaria de Eisenstein y Weyl A2 con Casimir desplazado."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.33.unidad", rel, True,
+            "u² + uw + w² = 1" in plano,
+            "la capa unitaria es la conica de Eisenstein")
+    _k8_ley(reg, f"K8.{rel}.33.seis_unidades", rel, True,
+            "(1,0), (−1,0), (0,1), (0,−1), (1,−1), (−1,1)" in plano,
+            "las seis unidades de Eisenstein se enumeran")
+    _k8_ley(reg, f"K8.{rel}.33.norma_raices", rel, True,
+            "Las doce raíces `xᵏ` tienen norma `1`" in plano,
+            "las doce raices tienen norma uno")
+    _k8_ley(reg, f"K8.{rel}.33.tres_cubicas", rel, True,
+            "caen en las tres raíces cúbicas `(1,0)`, `(0,−1)`, `(−1,1)`"
+            in plano,
+            "las raices caen en tres raices cubicas")
+    _k8_ley(reg, f"K8.{rel}.33.multiplicidad", rel, True,
+            "multiplicidad exacta `4` (`4 + 4 + 4 = 12`)" in plano,
+            "cada raiz cubica tiene multiplicidad cuatro")
+    _k8_ley(reg, f"K8.{rel}.33.simple_1", rel, True,
+            "s₁(m₁,m₂) = (−m₁, m₁ + m₂)" in plano,
+            "la reflexion simple s1 esta declarada")
+    _k8_ley(reg, f"K8.{rel}.33.simple_2", rel, True,
+            "s₂(m₁,m₂) = (m₁ + m₂, −m₂)" in plano,
+            "la reflexion simple s2 esta declarada")
+    _k8_ley(reg, f"K8.{rel}.33.involuciones", rel, True,
+            "son involuciones, conservan `Q = m₁² + m₁m₂ + m₂²`" in plano,
+            "las reflexiones son involuciones y conservan Q")
+    _k8_ley(reg, f"K8.{rel}.33.trenza", rel, True,
+            "s₁s₂s₁ = s₂s₁s₂" in plano,
+            "las reflexiones satisfacen la relacion de trenza")
+    _k8_ley(reg, f"K8.{rel}.33.seis_weyl", rel, True,
+            "Sus seis elementos se separan por la huella" in plano,
+            "W(A2) = S3 tiene seis elementos separados por huella")
+    _k8_ley(reg, f"K8.{rel}.33.casimir", rel, True,
+            "C₂(p,q) = Q(p+1,q+1) − Q(1,1) = p² + pq + q² + 3p + 3q"
+            in plano,
+            "el Casimir desplazado publica su formula entera")
+    _k8_ley(reg, f"K8.{rel}.33.denweyl_1", rel, True,
+            "denWeyl(−p−2, p+q+1) = −denWeyl(p,q)" in plano,
+            "el denominador de Weyl cambia de signo con s1")
+    _k8_ley(reg, f"K8.{rel}.33.denweyl_2", rel, True,
+            "denWeyl(p+q+1, −q−2) = −denWeyl(p,q)" in plano,
+            "el denominador de Weyl cambia de signo con s2")
+    _k8_ley(reg, f"K8.{rel}.33.denweyl", rel, True,
+            "el denominador de Weyl `(p+1)(q+1)(p+q+2)`" in plano,
+            "el denominador de Weyl se declara explicitamente")
+
+
+def k8_fm_h33_poincare(reg: Registro, rel: str, texto: str) -> None:
+    """H33: dualidad de Poincare-Lefschetz, tabla de complejos y cierre Lean."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.33.dualidad", rel, True,
+            "(V,E,F) ↦ (F,E,V)" in plano,
+            "la dualidad combinatoria intercambia V y F")
+    _k8_ley(reg, f"K8.{rel}.33.chi", rel, True,
+            "conserva `χ = V − E + F`" in plano,
+            "la dualidad conserva la caracteristica de Euler")
+    _k8_ley(reg, f"K8.{rel}.33.lefschetz", rel, True,
+            "Λ = t₀ − t₁ + t₂ = χ" in plano,
+            "el Lefschetz de la identidad iguala chi")
+    _k8_ley(reg, f"K8.{rel}.33.t_no_fija", rel, True,
+            "la rotación `T` no fija ningún vértice ni arista (`Λ = 0`)"
+            in plano,
+            "T no fija celdas y aporta Lambda = 0")
+    _k8_ley(reg, f"K8.{rel}.33.sigma_fija", rel, True,
+            "la conjugación `σ` fija dos vértices y ninguna arista" in plano,
+            "sigma fija dos vertices y ninguna arista")
+    _k8_ley(reg, f"K8.{rel}.33.sigma_chi", rel, True,
+            "`Λ = 2 = χ(Fix σ)`" in plano,
+            "el Lefschetz de sigma es 2 = chi(Fix sigma)")
+    _k8_ley(reg, f"K8.{rel}.33.h14", rel, True,
+            "| H14 (anillo) | 526 | 603 | 77 | 0 | 0 |" in plano,
+            "H14 publica V=526 E=603 F=77 chi=0")
+    _k8_ley(reg, f"K8.{rel}.33.h15", rel, True,
+            "| H15 (disco) | 530 | 606 | 77 | 1 | 1 |" in plano,
+            "H15 publica V=530 E=606 F=77 chi=1")
+    _k8_ley(reg, f"K8.{rel}.33.limpio", rel, True,
+            "| limpio (disco) | 519 | 594 | 76 | 1 | 1 |" in plano,
+            "el disco limpio publica chi=1 duplicado")
+    _k8_ley(reg, f"K8.{rel}.33.corona", rel, True,
+            "| corona (anillo) | 790 | 891 | 101 | 0 | 0 |" in plano,
+            "la corona publica V=790 E=891 F=101 chi=0")
+    _k8_ley(reg, f"K8.{rel}.33.total", rel, True,
+            "| total (esfera) | 2365 | 2694 | 331 | 2 | 2 |" in plano,
+            "la esfera total publica chi=2 duplicado")
+    _k8_ley(reg, f"K8.{rel}.33.cinco", rel, True,
+            "Los cinco complejos del repositorio quedan sellados" in plano,
+            "los cinco complejos quedan sellados")
+    _k8_ley(reg, f"K8.{rel}.33.lean", rel, True,
+            "`WeylA2DihedroD12PoincareH33.lean` (392 líneas, 14 125 bytes"
+            in plano,
+            "el certificado Lean declara 392 lineas y 14125 bytes")
+    _k8_ley(reg, f"K8.{rel}.33.lean_decl", rel, True,
+            "declara 17 definiciones, 1 abreviatura y prueba 38 teoremas"
+            in plano,
+            "el Lean declara 17 definiciones y 38 teoremas")
+    _k8_ley(reg, f"K8.{rel}.33.lean_limpio", rel, True,
+            "0 `sorry`, 0 `admit`, 0 `axiom` propio, 0 `native_decide`"
+            in plano,
+            "el Lean no usa sorry, admit, axiomas propios ni native_decide")
+    _k8_ley(reg, f"K8.{rel}.33.indice", rel, True,
+            "**38 módulos y 308 teoremas**" in plano,
+            "el indice progresivo sube a 38 modulos y 308 teoremas")
+    _k8_ley(reg, f"K8.{rel}.33.bloque", rel, True,
+            "`weyl_a2_dihedro_d12_poincare`" in plano,
+            "el bloque opt-in se nombra")
+    _k8_ley(reg, f"K8.{rel}.33.recalculo", rel, True,
+            "`_weyl_a2_dihedro_d12_poincare_layout`, sin importar "
+            "`homologia_z12`" in plano,
+            "el bloque se recalcula sin importar homologia_z12")
+    _k8_ley(reg, f"K8.{rel}.33.retro", rel, True,
+            "`bad = 0`, 140 corridas" in plano,
+            "sin el flag la salida es byte a byte en 140 corridas")
+    _k8_ley(reg, f"K8.{rel}.33.mutacion", rel, True,
+            "Mutar un byte y re-sellar, o mutar un número y re-sellar, da "
+            "**RC 1**" in plano,
+            "mutar un byte o un numero re-sellado da RC 1")
+    _k8_ley(reg, f"K8.{rel}.33.alcance", rel, True,
+            "no se prueba que ésta sea la clausura integral maximal" in plano,
+            "el texto acota el alcance de la presentacion")
+    _k8_ley(reg, f"K8.{rel}.33.fisica", rel, True,
+            "Nada de esto decide fabricabilidad ni el valor físico" in plano,
+            "el texto no reclama fabricabilidad ni valor fisico")
+
+
+def k8_puente_hodge(reg: Registro, rel: str, texto: str) -> None:
+    """v0.14: proyectores de Eckmann-Hodge y principio de Dirichlet."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.53.titulo", rel, True,
+            "Proyectores racionales de Eckmann–Hodge (`H_UNI_53`)" in plano,
+            "H_UNI_53 abre los proyectores de Eckmann-Hodge")
+    _k8_ley(reg, f"K8.{rel}.53.descomposicion", rel, True,
+            "Q^{f_k} = ker L_k ⊕ im d_{k+1} ⊕ im d_k^T" in plano,
+            "la descomposicion ortogonal por grado es exacta")
+    _k8_ley(reg, f"K8.{rel}.53.proyector", rel, True,
+            "P = B(B^T B)^{-1}B^T" in plano,
+            "cada proyector se construye como B(B^T B)^-1 B^T")
+    _k8_ley(reg, f"K8.{rel}.53.traza", rel, True,
+            "Tr(Π_harm) = β_k" in plano,
+            "la traza armonica es el Betti reducido")
+    _k8_ley(reg, f"K8.{rel}.53.dirichlet", rel, True,
+            "ω − ω_harm = L_k x" in plano,
+            "el principio de Dirichlet descompone omega")
+    _k8_ley(reg, f"K8.{rel}.53.minimizador", rel, True,
+            "`ω_harm` es el único minimizador de norma en su clase de "
+            "cohomología" in plano,
+            "el armonico es el unico minimizador de norma")
+    _k8_ley(reg, f"K8.{rel}.53.c3", rel, True,
+            "C_3 [1,1] [1, 1] (2,0) (0,2)" in plano,
+            "C_3 publica beta [1,1], traza [1,1] y rangos (2,0)(0,2)")
+    _k8_ley(reg, f"K8.{rel}.53.ddelta", rel, True,
+            "∂Δ³ [1,0,1] [1, 0, 1] (3,0) (3,3) (0,3)" in plano,
+            "la frontera del 3-simplejo publica sus tres rangos")
+    _k8_ley(reg, f"K8.{rel}.53.join", rel, True,
+            "C_3 * C_3 [1,0,0,1] [1, 0, 0, 1]" in plano,
+            "C_3 * C_3 publica beta y traza en cuatro grados")
+    _k8_ley(reg, f"K8.{rel}.53.rp2", rel, True,
+            "RP² [1,0,0] [1, 0, 0] (5,0) (10,5) (0,10)" in plano,
+            "RP2 publica sus rangos exactos y armonico en grado 0")
+    _k8_ley(reg, f"K8.{rel}.53.t2", rel, True,
+            "T² [1,2,1] [1, 2, 1] (6,0) (13,6) (0,13)" in plano,
+            "el toro publica beta [1,2,1] y su traza")
+    _k8_ley(reg, f"K8.{rel}.53.energia_c3", rel, True,
+            "`C_3` `[3, 3/1 | 3/1, 1/3]`" in plano,
+            "C_3 publica energias exactas 3 y 1/3")
+    _k8_ley(reg, f"K8.{rel}.53.energia_delta", rel, True,
+            "`∂Δ³` `[4, 6, 4 | 4, 0, 0]`" in plano,
+            "la frontera del 3-simplejo publica energias 4,6,4")
+    _k8_ley(reg, f"K8.{rel}.53.energia_join", rel, True,
+            "`C_3*C_3` `[6, 15, 18, 9 | 6, 0, 0, 1/9]`" in plano,
+            "el join publica energias exactas incluido 1/9")
+    _k8_ley(reg, f"K8.{rel}.53.energia_t2", rel, True,
+            "`T²` `[7, 21, 14 | 7, 8/3, 0]`" in plano,
+            "el toro publica energias 7, 21, 14 y 8/3")
+    _k8_ley(reg, f"K8.{rel}.53.exacto", rel, True,
+            "los proyectores son racionales y se obtienen por eliminación "
+            "exacta" in plano,
+            "el texto acota los proyectores al calculo exacto")
+
+
+def k8_puente_forman(reg: Registro, rel: str, texto: str) -> None:
+    """v0.14: curvatura de Forman-Ricci y Bochner discreto."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.54.titulo", rel, True,
+            "Curvatura de Forman–Ricci y Bochner discreto (`H_UNI_54`)"
+            in plano,
+            "H_UNI_54 abre la curvatura de Forman-Ricci")
+    _k8_ley(reg, f"K8.{rel}.54.formula", rel, True,
+            "Ric_F(σ) = (k+1) + #cofac_{k+1}(σ)" in plano,
+            "la curvatura de un simplejo usa cofacetas superiores")
+    _k8_ley(reg, f"K8.{rel}.54.resta", rel, True,
+            "− Σ_{ρ<σ} (#cofac_k(ρ) − 1 − #cofac_{k+1}(σ))" in plano,
+            "la resta recorre las caras inferiores")
+    _k8_ley(reg, f"K8.{rel}.54.arista", rel, True,
+            "Ric_F(e) = 4 + 3t(e) − deg(u) − deg(v)" in plano,
+            "en aristas la curvatura usa grados y triangulos")
+    _k8_ley(reg, f"K8.{rel}.54.bochner", rel, True,
+            "`min Ric_F ≥ 1` en grado `k ≥ 1` implica `β_k = 0`" in plano,
+            "Bochner discreto anula el Betti con curvatura positiva")
+    _k8_ley(reg, f"K8.{rel}.54.contrapositiva", rel, True,
+            "todo ciclo armónico (`β_k > 0`) obliga a `min Ric_F ≤ 0`"
+            in plano,
+            "un ciclo armonico fuerza curvatura no positiva")
+    _k8_ley(reg, f"K8.{rel}.54.grado0", rel, True,
+            "El grado `0` queda exento" in plano,
+            "el grado cero queda exento de la obstruccion")
+    _k8_ley(reg, f"K8.{rel}.54.c3", rel, True,
+            "C_3 [3, 0] [1,1]" in plano,
+            "C_3 publica min Ric_F [3,0] y beta [1,1]")
+    _k8_ley(reg, f"K8.{rel}.54.ddelta", rel, True,
+            "∂Δ³ [4, 4, 0] [1,0,1]" in plano,
+            "la frontera del 3-simplejo publica [4,4,0]")
+    _k8_ley(reg, f"K8.{rel}.54.join", rel, True,
+            "C_3 * C_3 [6, 3, 3, 0] [1,0,0,1]" in plano,
+            "el join publica [6,3,3,0] y beta [1,0,0,1]")
+    _k8_ley(reg, f"K8.{rel}.54.rp2", rel, True,
+            "RP² [6, 0, 0] [1,0,0]" in plano,
+            "RP2 publica curvatura [6,0,0]")
+    _k8_ley(reg, f"K8.{rel}.54.t2", rel, True,
+            "T² [7, −2, 0] [1,2,1]" in plano,
+            "el toro publica curvatura negativa -2 en grado 1")
+    _k8_ley(reg, f"K8.{rel}.54.delta3", rel, True,
+            "Δ³ [4, 4, 4, 4] [1,0,0,0]" in plano,
+            "el 3-simplejo publica [4,4,4,4]")
+    _k8_ley(reg, f"K8.{rel}.54.ciclos", rel, True,
+            "los ciclos `C_n` tienen `min Ric_F = 0` y `β_1 = 1`" in plano,
+            "los ciclos tienen curvatura minima cero y Betti uno")
+    _k8_ley(reg, f"K8.{rel}.54.simplejos", rel, True,
+            "los simplejos `Δ^{n−1}` tienen `min Ric_F = n` y `β_1 = 0`"
+            in plano,
+            "los simplejos tienen curvatura n y Betti uno nulo")
+    _k8_ley(reg, f"K8.{rel}.54.familias", rel, True,
+            "Familias de cierre para `3 ≤ n ≤ 8`" in plano,
+            "las familias se cierran para 3 <= n <= 8")
+    _k8_ley(reg, f"K8.{rel}.54.alcance", rel, True,
+            "`Ric_F` es la curvatura combinatoria de Forman, no la curvatura "
+            "de Ricci riemanniana" in plano,
+            "el texto distingue Forman de Ricci riemanniana")
+
+
+def k8_puente_reisner_eagon(reg: Registro, rel: str, texto: str) -> None:
+    """v0.14: Reisner en tres cuerpos, Eagon-Reiner y cierre H_UNI_57."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.55.titulo", rel, True,
+            "Criterio de Reisner y cascarabilidad (`H_UNI_55`)" in plano,
+            "H_UNI_55 abre Reisner y cascarabilidad")
+    _k8_ley(reg, f"K8.{rel}.55.cuerpos", rel, True,
+            "en `Q`, `F_2` y `F_3`" in plano,
+            "Reisner se evalua en Q, F_2 y F_3")
+    _k8_ley(reg, f"K8.{rel}.55.enlaces", rel, True,
+            "Se evalúa Reisner sobre todos los enlaces, incluido el vacío"
+            in plano,
+            "Reisner recorre todos los enlaces, incluido el vacio")
+    _k8_ley(reg, f"K8.{rel}.55.shelling", rel, True,
+            "se construye un orden de *shelling* explícito" in plano,
+            "para los complejos puros se construye un shelling explicito")
+    _k8_ley(reg, f"K8.{rel}.55.restricciones", rel, True,
+            "los tamaños de las caras de restricción reproducen el "
+            "`h`-vector" in plano,
+            "las restricciones reproducen el h-vector")
+    _k8_ley(reg, f"K8.{rel}.55.c3", rel, True,
+            "C_3 sí, sí, sí [1,1,1] sí [0,1,2]" in plano,
+            "C_3 es CM en los tres cuerpos con h [1,1,1]")
+    _k8_ley(reg, f"K8.{rel}.55.ddelta", rel, True,
+            "∂Δ³ sí, sí, sí [1,1,1,1] sí [0,1,2,3]" in plano,
+            "la frontera del 3-simplejo es CM con h [1,1,1,1]")
+    _k8_ley(reg, f"K8.{rel}.55.join", rel, True,
+            "C_3 * C_3 sí, sí, sí [1,2,3,2,1]" in plano,
+            "el join es CM con h [1,2,3,2,1]")
+    _k8_ley(reg, f"K8.{rel}.55.rp2", rel, True,
+            "RP² sí, no, sí [1,3,6,0] no" in plano,
+            "RP2 solo falla Reisner en F_2")
+    _k8_ley(reg, f"K8.{rel}.55.t2", rel, True,
+            "T² no, no, no [1,4,10,−1] no" in plano,
+            "el toro no es CM y su h-vector tiene -1")
+    _k8_ley(reg, f"K8.{rel}.56.titulo", rel, True,
+            "Dualidad de Eagon–Reiner (`H_UNI_56`)" in plano,
+            "H_UNI_56 abre la dualidad de Eagon-Reiner")
+    _k8_ley(reg, f"K8.{rel}.56.reg", rel, True,
+            "`reg(I_{Δ^dual}) = n − dim Δ − 1`" in plano,
+            "la linealidad de Eagon-Reiner ata la regularidad")
+    _k8_ley(reg, f"K8.{rel}.56.c3", rel, True,
+            "C_3 sí, 1, 1 sí, 1, 1 sí, 1, 1" in plano,
+            "C_3 publica CM, reg y objetivo 1 en los tres cuerpos")
+    _k8_ley(reg, f"K8.{rel}.56.join", rel, True,
+            "C_3 * C_3 sí, 2, 2 sí, 2, 2 sí, 2, 2" in plano,
+            "el join publica reg 2 en los tres cuerpos")
+    _k8_ley(reg, f"K8.{rel}.56.rp2", rel, True,
+            "RP² sí, 3, 3 no, 4, 3 sí, 3, 3" in plano,
+            "RP2 rompe Eagon-Reiner exactamente en F_2")
+    _k8_ley(reg, f"K8.{rel}.56.t2", rel, True,
+            "T² no, 5, 4 no, 5, 4 no, 5, 4" in plano,
+            "el toro no es CM ni lineal en ningun cuerpo")
+    _k8_ley(reg, f"K8.{rel}.56.sincronia", rel, True,
+            "se rompe exactamente en `F_2`, en sincronía con la ruptura de "
+            "Reisner" in plano,
+            "la ruptura Eagon-Reiner sincroniza con Reisner")
+    _k8_ley(reg, f"K8.{rel}.57.bloque", rel, True,
+            "El bloque aditivo `hodge_forman_reisner` no altera ninguna "
+            "clave anterior" in plano,
+            "el bloque es aditivo y no altera claves previas")
+    _k8_ley(reg, f"K8.{rel}.57.cierre", rel, True,
+            "`H_UNI_57` comprueba conjuntos de testigos, ausencia de "
+            "`float` y de rutas absolutas" in plano,
+            "H_UNI_57 comprueba testigos, float y rutas")
+    _k8_ley(reg, f"K8.{rel}.57.leyes", rel, True,
+            "la verdad de las cuatro leyes anteriores" in plano,
+            "H_UNI_57 exige la verdad de las cuatro leyes")
+    _k8_ley(reg, f"K8.{rel}.57.alcance", rel, True,
+            "la dualidad de Eagon–Reiner se apoya en los Betti bigraduados "
+            "de Hochster" in plano,
+            "el texto acota Eagon-Reiner a los Betti de Hochster")
+
+
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
     ("protocol-core", "anillos10_12"): k8_protocol_anillos,
@@ -12725,6 +13113,16 @@ K8_TEXTOS = {
     ("formalizacion-monotile", "readme20"): k8_fm_h20_texto,
     ("formalizacion-monotile", "readme23"): k8_fm_h23_texto,
     ("formalizacion-monotile", "readme24"): k8_fm_readme24,
+    ("formalizacion-monotile-h33", "readme33"): k8_fm_h33_d12,
+    ("formalizacion-monotile-h33", "readme34"): k8_fm_h33_anillo,
+    ("formalizacion-monotile-h33", "readme35"): k8_fm_h33_poincare,
+    ("formalizacion-monotile-h33", "readme36"): k8_fm_h33_poincare,
+    ("puente-unificado-obstruccion-v12", "readme42"): k8_puente_hodge,
+    ("puente-unificado-obstruccion-v12", "teoria42"): k8_puente_hodge,
+    ("puente-unificado-obstruccion-v12", "readme43"): k8_puente_forman,
+    ("puente-unificado-obstruccion-v12", "teoria43"): k8_puente_forman,
+    ("puente-unificado-obstruccion-v12", "readme44"):
+        k8_puente_reisner_eagon,
     ("exact-lattice-quantiles", "readme9"): k8_elq_readme9,
     ("exact-lattice-quantiles", "readme10_11"): k8_elq_readme10_11,
     ("exact-lattice-quantiles", "readme12"): k8_elq_readme12,
@@ -14708,6 +15106,23 @@ _MUTACIONES_EXTERNAS_TEXTO = (
     ("formalizacion-monotile-h32", "readme31", "150·14 + 181·13 = 4453"),
     ("formalizacion-monotile-h32", "readme32",
      "0, 1, −1, 7, −7, 0, 27, −27, 14, −14, 77, −77, 64, −64, 0."),
+    # Acto 42 · H42_3: una aguja por texto nuevo, atada a una ley que la mide.
+    ("formalizacion-monotile-h33", "readme33", "`T⁶ = −1`, `T¹² = 1`"),
+    ("formalizacion-monotile-h33", "readme34", "(`4 + 4 + 4 = 12`)"),
+    ("formalizacion-monotile-h33", "readme35",
+     "(392 líneas, 14 125 bytes"),
+    ("formalizacion-monotile-h33", "readme36",
+     "| total (esfera) | 2365 | 2694 | 331 | 2 | 2 |"),
+    ("puente-unificado-obstruccion-v12", "readme42",
+     "P = B(B^T B)^{-1}B^T"),
+    ("puente-unificado-obstruccion-v12", "teoria42",
+     "`[3, 3/1 | 3/1, 1/3]`"),
+    ("puente-unificado-obstruccion-v12", "readme43",
+     "Ric_F(e) = 4 + 3t(e) − deg(u) − deg(v)"),
+    ("puente-unificado-obstruccion-v12", "teoria43",
+     "Familias de cierre para `3 ≤ n ≤ 8`"),
+    ("puente-unificado-obstruccion-v12", "readme44",
+     "se rompe exactamente\nen `F_2`"),
 )
 
 

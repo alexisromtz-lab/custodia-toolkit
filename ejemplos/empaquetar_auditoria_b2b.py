@@ -1413,6 +1413,66 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             "",
         ]
 
+    nk = ak.get("nucleolo_kohlberg_y_shapley") or {}
+    if nk:
+        def _txt11(x):
+            return x.get("texto") if isinstance(x, dict) else "—"
+
+        dof11 = nk.get("grados_libertad") or {}
+        per11 = nk.get("pertenencia_nucleo") or {}
+        dist11 = nk.get("distancias") or {}
+        e_sh11 = (dist11.get("eta_shapley") or {})
+        e_eg11 = (dist11.get("eta_igualitario") or {})
+        perfil11 = ", ".join(_txt11(v)
+                            for v in nk.get("perfil_lexicografico") or [])
+        eta11 = " · ".join("`%s` %s" % (v.get("clase"), _txt11(v))
+                          for v in nk.get("nucleolo") or [])
+        phi11 = " · ".join("`%s` %s" % (v.get("clase"), _txt11(v))
+                          for v in nk.get("shapley") or [])
+        eg11 = " · ".join("`%s` %s" % (v.get("clase"), _txt11(v))
+                         for v in nk.get("igualitario") or [])
+        etapas11 = []
+        for etapa in nk.get("cascada") or []:
+            pesos = "+".join(
+                "%s:%s" % ("".join(p.get("coalicion") or []),
+                            _txt11(p.get("peso")))
+                for p in etapa.get("pesos") or []) or "∅"
+            etapas11.append(
+                f"`r={etapa.get('etapa')}` nivel "
+                f"`{_txt11(etapa.get('nivel'))}` · "
+                f"balanceada: {'sí' if etapa.get('balanceada') else 'NO'} "
+                f"· pesos `{pesos}`")
+        lineas += [
+            "",
+            "### Núcleo de Schmeidler, cascada de Kohlberg y triangulación "
+            "con Shapley",
+            "",
+            "El nucleolo `η` es el mínimo lexicográfico del vector de",
+            "excesos; la cascada fija en cada etapa el nivel de exceso del",
+            "least core restringido y congela las coaliciones apretadas.",
+            "Kohlberg certifica cada etapa con una colección balanceada de",
+            "pesos `λ_S > 0`. La triangulación mide cuánto se separan `η`,",
+            "`x^Egal` y el valor de Shapley `φ`: cuando `φ` sale del núcleo",
+            "mientras `η` lo preserva, la lectura queda en",
+            "`divergencia_shapley`.",
+            "",
+            f"- `η = {eta11}` · `φ = {phi11}` · `x^Egal = {eg11}` · "
+            f"`ε* = {_txt11(nk.get('epsilon_least_core'))}`",
+            f"- perfil lexicográfico `θ(η) = ({perfil11})` · residuo "
+            f"`{dof11.get('residual')}` · rango fijado "
+            f"`{dof11.get('rango_fijado')}` · único: "
+            f"{'sí' if dof11.get('unico') else 'NO'}",
+            f"- pertenencia a `C₀`: `η` "
+            f"{'sí' if per11.get('nucleolo') else 'no'} · `x^Egal` "
+            f"{'sí' if per11.get('igualitario') else 'no'} · `φ` "
+            f"{'sí' if per11.get('shapley') else 'no'} · divergencia "
+            f"Shapley: {'sí' if per11.get('divergencia_shapley') else 'no'}",
+            f"- distancias: `‖η−x^Egal‖₁ = {_txt11(e_eg11.get('l1'))}` · "
+            f"`‖η−x^Egal‖∞ = {_txt11(e_eg11.get('linf'))}` · "
+            f"`‖η−φ‖₁ = {_txt11(e_sh11.get('l1'))}` · "
+            f"`‖η−φ‖∞ = {_txt11(e_sh11.get('linf'))}`",
+        ] + [f"- {texto}" for texto in etapas11] + [""]
+
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -2979,6 +3039,65 @@ def _self_test() -> int:
                       _resellar(doc_s41, raiz / "cliente-k-estab-ausente")
                       == 3,
                       "paquete de Acto 40 sin estabilidad -> rc 3"))
+
+        # --- H42_2 · nucleolo de Schmeidler, cascada de Kohlberg y
+        # triangulacion con Shapley: el verificador autonomo acepta el bloque
+        # k=2, refuta un peso o un residuo manipulados y un paquete previo sin
+        # el bloque no cierra.
+        nk42 = unificado.nucleolo_kohlberg_y_shapley(
+            juego_rep, ("a", "b"))
+        err_nk42: list[str] = []
+        vk._nk_nucleolo_kohlberg(g_rep, ("a", "b"), nk42, err_nk42)
+        ok_nk42 = (
+            not err_nk42
+            and nk42["verificado"]
+            and nk42["grados_libertad"]["residual"] == 0
+            and nk42["kohlberg"]["verificado"])
+        casos.append(("cliente_k_nucleolo_kohlberg", ok_nk42,
+                      f"residual=0 etapas={len(nk42['cascada'])} "
+                      f"errores={len(err_nk42)}"))
+        _j42div = {("a",): 3, ("b",): 0, ("c",): 0,
+                   ("a", "b"): 1, ("a", "c"): 1, ("b", "c"): 0,
+                   ("a", "b", "c"): 1}
+
+        def _g42div(s, _j=_j42div):
+            s = tuple(sorted(s))
+            return _Fr(0) if not s else _Fr(_j[s])
+
+        nk42div = unificado.nucleolo_kohlberg_y_shapley(
+            _j42div, ("a", "b", "c"))
+        err_nk42div: list[str] = []
+        vk._nk_nucleolo_kohlberg(_g42div, ("a", "b", "c"), nk42div,
+                                 err_nk42div)
+        ok_nk42div = (
+            not err_nk42div
+            and nk42div["pertenencia_nucleo"]["divergencia_shapley"]
+            and not nk42div["pertenencia_nucleo"]["shapley"]
+            and nk42div["grados_libertad"]["residual"] == 0)
+        casos.append(("cliente_k_nucleolo_divergencia", ok_nk42div,
+                      f"div=si phi_en_nucleo=no "
+                      f"errores={len(err_nk42div)}"))
+        nk42p = _copy.deepcopy(nk42)
+        fila42 = nk42p["cascada"][0]["pesos"][0]["peso"]
+        fila42["num"] += 1
+        fila42["texto"] = f"{fila42['num']}/{fila42['den']}"
+        err_nk42p: list[str] = []
+        vk._nk_nucleolo_kohlberg(g_rep, ("a", "b"), nk42p, err_nk42p)
+        casos.append(("cliente_k_nucleolo_peso", bool(err_nk42p),
+                      f"peso de Kohlberg incoherente -> "
+                      f"{len(err_nk42p)} errores"))
+        nk42r = _copy.deepcopy(nk42)
+        nk42r["grados_libertad"]["residual"] += 1
+        err_nk42r: list[str] = []
+        vk._nk_nucleolo_kohlberg(g_rep, ("a", "b"), nk42r, err_nk42r)
+        casos.append(("cliente_k_nucleolo_residual", bool(err_nk42r),
+                      f"residuo incoherente -> {len(err_nk42r)} errores"))
+        doc_nk42 = _copy.deepcopy(res_k["rec"])
+        del doc_nk42["acoplamiento_k"]["nucleolo_kohlberg_y_shapley"]
+        casos.append(("cliente_k_nucleolo_ausente",
+                      _resellar(doc_nk42, raiz / "cliente-k-nk-ausente")
+                      == 3,
+                      "paquete de Acto 41 sin nucleolo-kohlberg -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

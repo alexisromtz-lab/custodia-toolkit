@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `1cdee84285960403` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `b83523e0e11140e6` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `6fd0d3365287fe5c` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `b33804d7b682ca76` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `547a38a6adf2178b` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `8d2fc6440f1275db` |
 
 - materia medida: 14
 - identidad entre aristas: cierra
@@ -485,6 +485,24 @@ la sensibilidad de `ε*` frente a perturbaciones de `c`.
 - grados de libertad: hiperplano `3` · crítico `0` · núcleo `0` · contracción `0` · dim de vértices coincide: sí
 - certificado dual: `21` colecciones · soporte `cli_ejemplos+documentacion+pruebas+cli_ejemplosdocumentacion+cli_ejemplosnucleo+cli_ejemplospruebas+documentacionnucleo+documentacionpruebas+cli_ejemplosdocumentacionnucleo+cli_ejemplosdocumentacionpruebas+cli_ejemplosnucleopruebas+documentacionnucleopruebas` · identidad primal‑dual: sí · obstrucción activa: no
 - cota `|ε*(c+d)−ε*(c)| ≤ 7/4·‖d‖∞` con `μ_max = 3/4` · leyes estructurales: todas
+
+
+### Núcleo de Schmeidler, cascada de Kohlberg y triangulación con Shapley
+
+El nucleolo `η` es el mínimo lexicográfico del vector de
+excesos; la cascada fija en cada etapa el nivel de exceso del
+least core restringido y congela las coaliciones apretadas.
+Kohlberg certifica cada etapa con una colección balanceada de
+pesos `λ_S > 0`. La triangulación mide cuánto se separan `η`,
+`x^Egal` y el valor de Shapley `φ`: cuando `φ` sale del núcleo
+mientras `η` lo preserva, la lectura queda en
+`divergencia_shapley`.
+
+- `η = `cli_ejemplos` None · `documentacion` None · `nucleo` None · `pruebas` None` · `φ = `cli_ejemplos` None · `documentacion` None · `nucleo` None · `pruebas` None` · `x^Egal = `cli_ejemplos` None · `documentacion` None · `nucleo` None · `pruebas` None` · `ε* = 0/1`
+- perfil lexicográfico `θ(η) = (0/1, 0/1, 0/1, 0/1, 0/1, 0/1, 0/1, 0/1, 0/1, 0/1, 0/1, 0/1, -2/1, -2/1)` · residuo `0` · rango fijado `4` · único: sí
+- pertenencia a `C₀`: `η` sí · `x^Egal` sí · `φ` no · divergencia Shapley: sí
+- distancias: `‖η−x^Egal‖₁ = 0/1` · `‖η−x^Egal‖∞ = 0/1` · `‖η−φ‖₁ = 4/3` · `‖η−φ‖∞ = 2/3`
+- `r=1` nivel `0/1` · balanceada: sí · pesos `cli_ejemplos:1/2+documentacionnucleopruebas:1/2`
 
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;

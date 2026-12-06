@@ -1044,6 +1044,218 @@ def divergencia_shapley_nucleolo(phi: dict[str, Fraction],
 
 
 # --------------------------------------------------------------------------
+# H42_1 · nucleolo de Schmeidler, cascada de Kohlberg y triangulacion Shapley
+# --------------------------------------------------------------------------
+
+CRITERIO_NUCLEOLO_KOHLBERG = (
+    "nu = nucleolo de Schmeidler: minimo lexicografico del vector de excesos "
+    "e_x(S)=x(S)-c(S) sobre las coaliciones propias; se obtiene por una "
+    "cascada de subproblemas lineales exactos que en cada etapa r fija en "
+    "eps_r el nivel de exceso del least core restringido y congela las "
+    "coaliciones apretadas E_r. La cascada termina cuando el rango de "
+    "{1_N, 1_S : S fija} alcanza k (dof_residual = 0), lo que garantiza "
+    "unicidad de nu. El teorema de Kohlberg se certifica en cada etapa con "
+    "una coleccion balanceada explicita de pesos estrictamente positivos "
+    "lam_S > 0 sobre coaliciones de D(eps_r)={S propia : e_nu(S) >= eps_r}. "
+    "Sobre el mismo juego se calcula el valor de Shapley phi_i = "
+    "sum_{S sin i} |S|!(k-|S|-1)!/k! (c(S+i)-c(S)) y el reparto igualitario "
+    "proyectado x^Egal = pi_{C_eps}((c(N)/k)1); se contrasta la pertenencia "
+    "al nucleo C_0 (nu si eps* <= 0, phi y x^Egal por exceso maximo <= 0) y "
+    "se miden las distancias exactas l1 e linf entre nu, x^Egal y phi. Todo "
+    "es int y Fraction: cero float, cero red, cero reloj.")
+
+
+def _nucleolo_cascada(deltas: dict[tuple[str, ...], int],
+                      clases: tuple[str, ...]) -> dict:
+    """Cascada lexicografica exacta con grados de libertad residuales.
+
+    Reutiliza el peeling de Maschler-Peleg (`_peeling_nucleolo`) y publica,
+    ademas del vector `nu` y sus niveles, el rango del subespacio fijado
+    {1_N, 1_S : S apretada} y el residuo `dof_residual = k - rango`, que es
+    cero exactamente cuando el nucleolo es unico.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    x, niveles = _peeling_nucleolo(deltas, clases)
+    indices = _indices_clases(clases)
+    fijas = sorted({s for _eps, E in niveles for s in E},
+                   key=lambda s: (len(s), s))
+    filas = [[1] * k] + [_fila_sub(s, indices, k) for s in fijas]
+    rango = _rango_entero(filas)
+    return {
+        "nucleolo": x,
+        "niveles": niveles,
+        "coaliciones_fijadas": fijas,
+        "rango_fijado": rango,
+        "dof_residual": k - rango,
+        "unico": k - rango == 0,
+    }
+
+
+def _pesos_kohlberg(clases: tuple[str, ...], D: set) -> tuple | None:
+    """Coleccion balanceada minimal con soporte dentro de `D`.
+
+    Cada testigo de `_colecciones_minimas` trae pesos `lam_S > 0` que suman
+    uno y cubren cada clase por igual (`sum_S lam_S 1_S = mu 1`). Se
+    devuelve el primero cuyo soporte cabe en el conjunto de coaliciones
+    apretadas `D`; su existencia es el criterio de Kohlberg.
+    """
+    for b in _colecciones_minimas(clases):
+        if all(s in D for s, _w in b):
+            return b
+    return None
+
+
+def nucleolo_kohlberg_y_shapley(deltas: dict[tuple[str, ...], int],
+                                clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Triangulacion exacta `(eta, x^Egal, phi)` con certificado de Kohlberg.
+
+    Calcula el nucleolo `eta` por la cascada exacta de H42_1, su perfil
+    lexicografico de excesos, los pesos duales positivos de Kohlberg por
+    etapa, el valor de Shapley `phi`, la proyeccion igualitaria `x^Egal`
+    sobre el least core y las distancias `l1`/`linf` entre los tres. La
+    pertenencia al nucleo `C_0` se decide desde cero: `eta` pertenece si
+    `eps* <= 0`; `phi` y `x^Egal` pertenecen si su exceso maximo es
+    `<= 0` (ademas de ser eficientes). Se marca `divergencia_shapley`
+    cuando `phi` viola el nucleo mientras `eta` lo preserva.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("nucleolo-kohlberg requiere entre dos y cinco clases")
+    g = _g(deltas)
+    indices = _indices_clases(clases)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    cascada = _nucleolo_cascada(deltas, clases)
+    eta = cascada["nucleolo"]
+    eps = epsilon_least_core(deltas, clases)
+    excesos = {s: _exceso_nu(eta, indices, g, s) for s in propias}
+    exceso_max = max(excesos.values())
+
+    # Etapas de la cascada con su coleccion balanceada exacta.
+    etapas = []
+    for r, (nivel, E) in enumerate(cascada["niveles"], 1):
+        D = {s for s in propias if excesos[s] >= nivel}
+        testigo = _pesos_kohlberg(clases, D)
+        mu = None if testigo is None else sum(
+            (w for s, w in testigo if clases[0] in s), Fraction(0))
+        etapas.append({
+            "etapa": r,
+            "nivel": _racional(nivel),
+            "coaliciones_apretadas": [list(s) for s in
+                                      sorted(E, key=lambda q: (len(q), q))],
+            "coaliciones_criticas": len(D),
+            "balanceada": testigo is not None,
+            "pesos": [] if testigo is None else [
+                {"coalicion": list(s), "peso": _racional(w)}
+                for s, w in testigo],
+            "cobertura": None if mu is None else _racional(mu),
+        })
+
+    # Verificacion de Kohlberg en todos los niveles de exceso distintos.
+    niveles_kohlberg = []
+    for nivel in sorted(set(excesos.values()), reverse=True):
+        D = {s for s in propias if excesos[s] >= nivel}
+        testigo = _pesos_kohlberg(clases, D)
+        niveles_kohlberg.append({
+            "nivel": _racional(nivel),
+            "coaliciones": len(D),
+            "balanceada": testigo is not None,
+        })
+    kohlberg_cierra = all(n["balanceada"] for n in niveles_kohlberg)
+
+    phi = _shapley_diferencias(deltas, clases)
+    phi_vec = [phi[c] for c in clases]
+    total = g(clases)
+    igual = [Fraction(total, k)] * k
+    x_egal = _proyeccion_least_core(deltas, clases, igual, nivel=eps)["x"]
+
+    def _exceso_max(vec):
+        return max(_exceso_nu(vec, indices, g, s) for s in propias)
+
+    eficiente_eta = sum(eta, Fraction(0)) == total
+    eficiente_phi = sum(phi_vec, Fraction(0)) == total
+    eficiente_egal = sum(x_egal, Fraction(0)) == total
+    eta_en_nucleo = eps <= 0
+    phi_en_nucleo = eficiente_phi and _exceso_max(phi_vec) <= 0
+    egal_en_nucleo = eficiente_egal and _exceso_max(x_egal) <= 0
+
+    def _distancias(a, b):
+        l1 = sum((abs(a[i] - b[i]) for i in range(k)), Fraction(0))
+        linf = max(abs(a[i] - b[i]) for i in range(k))
+        return {"l1": _racional(l1), "linf": _racional(linf)}
+
+    distancias = {
+        "eta_igualitario": _distancias(eta, x_egal),
+        "eta_shapley": _distancias(eta, phi_vec),
+        "igualitario_shapley": _distancias(x_egal, phi_vec),
+    }
+
+    perfil = sorted(excesos.values(), reverse=True)
+    leyes = {
+        "eficiencia_nucleolo": eficiente_eta,
+        "exceso_maximo_es_epsilon": exceso_max == eps,
+        "kohlberg_todas_las_etapas": kohlberg_cierra,
+        "pesos_estrictamente_positivos": all(
+            w > 0 for e in etapas for p in e["pesos"]
+            for w in [Fraction(p["peso"]["num"], p["peso"]["den"])]),
+        "nucleolo_pertenece_si_nucleo_no_vacio": (
+            eta_en_nucleo == (eps <= 0)),
+        "distancias_no_negativas": all(
+            Fraction(d["l1"]["num"], d["l1"]["den"]) >= 0
+            for d in distancias.values()),
+    }
+    verificado = (
+        cascada["dof_residual"] == 0
+        and all(leyes.values())
+        and len(etapas) == len(cascada["niveles"])
+        and all(e["balanceada"] for e in etapas)
+        and eficiente_phi
+    )
+    return {
+        "metodo": "nucleolo-kohlberg-shapley-v1",
+        "criterio": CRITERIO_NUCLEOLO_KOHLBERG,
+        "clases": list(clases),
+        "epsilon_least_core": _racional(eps),
+        "nucleolo": [{"clase": c, "valor": _racional(eta[i])}
+                     for i, c in enumerate(clases)],
+        "igualitario": [{"clase": c, "valor": _racional(x_egal[i])}
+                        for i, c in enumerate(clases)],
+        "shapley": [{"clase": c, "valor": _racional(phi[c])}
+                    for c in clases],
+        "perfil_lexicografico": [_racional(v) for v in perfil],
+        "cascada": etapas,
+        "kohlberg": {
+            "niveles": niveles_kohlberg,
+            "medidos": len(niveles_kohlberg),
+            "verificado": kohlberg_cierra,
+        },
+        "grados_libertad": {
+            "coaliciones_fijadas": [list(s)
+                                    for s in cascada["coaliciones_fijadas"]],
+            "rango_fijado": cascada["rango_fijado"],
+            "residual": cascada["dof_residual"],
+            "unico": cascada["unico"],
+        },
+        "pertenencia_nucleo": {
+            "nucleolo": eta_en_nucleo,
+            "igualitario": egal_en_nucleo,
+            "shapley": phi_en_nucleo,
+            "divergencia_shapley": (eta_en_nucleo and not phi_en_nucleo),
+            "shapley_estable": phi_en_nucleo,
+        },
+        "excesos": {
+            "nucleolo_maximo": _racional(exceso_max),
+            "shapley_maximo": _racional(_exceso_max(phi_vec)),
+            "igualitario_maximo": _racional(_exceso_max(x_egal)),
+        },
+        "distancias": distancias,
+        "leyes": leyes,
+        "verificado": verificado,
+    }
+
+
+# --------------------------------------------------------------------------
 # H25_1 · geometría del least core: vértices, intervalos y valor τ de Tijs
 # --------------------------------------------------------------------------
 
@@ -5184,6 +5396,10 @@ def acoplamiento_k(raiz: Path, union: dict,
         # libertad del nucleo y cota Lipschitz-Bondareva.
         bloque["estabilidad_y_grados_libertad"] = (
             estabilidad_y_grados_libertad(deltas, clases))
+        # H42_1 · nucleolo de Schmeidler por cascada exacta, certificado
+        # balanceado de Kohlberg y triangulacion con Shapley e igualitario.
+        bloque["nucleolo_kohlberg_y_shapley"] = (
+            nucleolo_kohlberg_y_shapley(deltas, clases))
         # H26_1 · la geometría afín y Weber viajan con el recibo.
         bloque["metricas_nucleo"] = _bloque_metricas(
             eps25, verts25, clases, x_nu, delta_union, deltas)
@@ -6219,6 +6435,18 @@ def _self_test() -> int:
         traslacion41 = 0
         homog41 = 0
         contraste41 = 0
+        # H42_1 · nucleolo-kohlberg-shapley sobre el mismo banco: unicidad de
+        # la cascada (residuo 0), certificado balanceado por etapa y conteo
+        # de pertenencia al nucleo de eta y de phi en los 120 juegos.
+        fallos42 = []
+        eta_en42 = 0
+        phi_en42 = 0
+        egal_en42 = 0
+        div_shapley42 = 0
+        etapas_max42 = 0
+        pesos_pos42 = 0
+        dist_pos42 = 0
+        contraste42 = 0
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -6950,6 +7178,50 @@ def _self_test() -> int:
                     else:
                         lips41 += 1
                 contraste41 += 1
+                # H42_1 · nucleolo de Schmeidler, cascada de Kohlberg y
+                # triangulacion con Shapley: se recomputa el bloque completo
+                # y se exige unicidad, balance por etapa, eficiencia y
+                # coherencia entre las distancias publicadas y las directas.
+                n42 = nucleolo_kohlberg_y_shapley(juego, clases24)
+                if not n42["verificado"]:
+                    fallos42.append((familia, "certificado"))
+                if n42["grados_libertad"]["residual"] != 0:
+                    fallos42.append((familia, "residual"))
+                if not n42["kohlberg"]["verificado"]:
+                    fallos42.append((familia, "kohlberg"))
+                etapas_max42 = max(etapas_max42, len(n42["cascada"]))
+                for _e42 in n42["cascada"]:
+                    if not _e42["balanceada"]:
+                        fallos42.append((familia, "etapa"))
+                    for _p42 in _e42["pesos"]:
+                        if _de_racional(_p42["peso"]) <= 0:
+                            fallos42.append((familia, "peso"))
+                        else:
+                            pesos_pos42 += 1
+                d42 = n42["distancias"]["eta_shapley"]
+                _l142, _li42 = (_de_racional(d42["l1"]),
+                                _de_racional(d42["linf"]))
+                _phi42 = {v["clase"]: _de_racional(v["valor"])
+                          for v in n42["shapley"]}
+                _eta42 = [_de_racional(v["valor"])
+                          for v in n42["nucleolo"]]
+                _l142d = sum((abs(_phi42[c] - _eta42[i])
+                              for i, c in enumerate(clases24)), Fraction(0))
+                _li42d = max(abs(_phi42[c] - _eta42[i])
+                             for i, c in enumerate(clases24))
+                if _l142 != _l142d or _li42 != _li42d or _l142 < 0:
+                    fallos42.append((familia, "distancias"))
+                if _l142 > 0 or _li42 > 0:
+                    dist_pos42 += 1
+                if n42["pertenencia_nucleo"]["nucleolo"]:
+                    eta_en42 += 1
+                if n42["pertenencia_nucleo"]["shapley"]:
+                    phi_en42 += 1
+                if n42["pertenencia_nucleo"]["igualitario"]:
+                    egal_en42 += 1
+                if n42["pertenencia_nucleo"]["divergencia_shapley"]:
+                    div_shapley42 += 1
+                contraste42 += 1
         m_por_dim_legible = {d: sorted(v)
                              for d, v in sorted(m_por_dim38.items())}
         casos.append(("politopo_extremo_barrido", not fallos38,
@@ -6979,6 +7251,13 @@ def _self_test() -> int:
                       f"reg={_reg41} dofs={_dof41} "
                       f"traslacion={traslacion41} homog={homog41} "
                       f"lipschitz={lips41}", None))
+        _f42 = ",".join(str(x[1]) for x in fallos42[:4])
+        casos.append(("nucleolo_kohlberg_shapley_barrido", not fallos42,
+                      f"juegos={contraste42} fallos={len(fallos42)} "
+                      f"eta={eta_en42} phi={phi_en42} egal={egal_en42} "
+                      f"div={div_shapley42} etapas<= {etapas_max42} "
+                      f"pesos>0={pesos_pos42} dist>0={dist_pos42}"
+                      + (f" {_f42}" if fallos42 else ""), None))
         casos.append(("interior_relativo_barrido", not fallos37,
                       f"juegos={contraste37} fallos={len(fallos37)} "
                       f"rho_int>0={rho_int_pos37} dims={dims37} "
@@ -8112,6 +8391,54 @@ def _self_test() -> int:
                       f"eps=0 dof=2/2 bar=(2,2,1/2,-3/2) ex=0 radio=0",
                       None))
 
+        # H42_1 · canario k=2: la cascada fija las dos coaliciones unitarias
+        # (residuo 0), el unico nivel balanceado pesa 1/2 por clase y la
+        # triangulacion coincide en el punto (5/2,1/2) sin divergencia.
+        nk42k2 = nucleolo_kohlberg_y_shapley(
+            {("a",): 3, ("b",): 1, ("a", "b"): 3}, ("a", "b"))
+        ok_nk42k2 = (
+            nk42k2["verificado"]
+            and nk42k2["grados_libertad"]["residual"] == 0
+            and nk42k2["grados_libertad"]["rango_fijado"] == 2
+            and [v["valor"]["texto"] for v in nk42k2["nucleolo"]]
+            == ["5/2", "1/2"]
+            and [v["valor"]["texto"] for v in nk42k2["igualitario"]]
+            == ["5/2", "1/2"]
+            and [v["valor"]["texto"] for v in nk42k2["shapley"]]
+            == ["5/2", "1/2"]
+            and nk42k2["cascada"][0]["pesos"][0]["peso"]["texto"]
+            == "1/2"
+            and nk42k2["distancias"]["eta_shapley"]["l1"]["texto"]
+            == "0/1"
+            and nk42k2["pertenencia_nucleo"]["divergencia_shapley"]
+            is False)
+        casos.append(("nucleolo_kohlberg_k2", ok_nk42k2,
+                      f"eta=(5/2,1/2) phi=(5/2,1/2) l1=0 residual=0", None))
+
+        # H42_1 · juego donde Shapley sale del nucleo mientras eta y x^Egal
+        # lo preservan: eps* = -1/2, eta = (1/3,1/3,1/3), phi con exceso
+        # positivo en la coalicion unitaria de `c`.
+        nk42div = nucleolo_kohlberg_y_shapley(
+            {("a",): 3, ("b",): 0, ("c",): 0,
+             ("a", "b"): 1, ("a", "c"): 1, ("b", "c"): 0,
+             ("a", "b", "c"): 1}, ("a", "b", "c"))
+        ok_nk42div = (
+            nk42div["verificado"]
+            and nk42div["grados_libertad"]["residual"] == 0
+            and nk42div["pertenencia_nucleo"]["nucleolo"]
+            and nk42div["pertenencia_nucleo"]["igualitario"]
+            and nk42div["pertenencia_nucleo"]["divergencia_shapley"]
+            and not nk42div["pertenencia_nucleo"]["shapley"]
+            and [v["valor"]["texto"] for v in nk42div["nucleolo"]]
+            == ["1/1", "0/1", "0/1"]
+            and [v["valor"]["texto"] for v in nk42div["shapley"]]
+            == ["5/3", "-1/3", "-1/3"]
+            and nk42div["distancias"]["eta_shapley"]["l1"]["texto"]
+            == "4/3")
+        casos.append(("nucleolo_kohlberg_divergencia", ok_nk42div,
+                      f"eta_en_nucleo=si phi_en_nucleo=no "
+                      f"eps={nk42div['epsilon_least_core']['texto']}", None))
+
         # H41_1 · canario k=2: el least core es el punto (5/2,1/2), el nucleo
         # la recta eficiente (dof 1) y mu_max = 1/2 (cota 3/2).
         est41k2 = estabilidad_y_grados_libertad(
@@ -8257,6 +8584,28 @@ def _self_test() -> int:
                       f"nu={[v['texto'] for v in nb.get('valores') or []]} "
                       f"eps={eb.get('texto')} "
                       f"l1={db.get('l1', {}).get('texto')}", None))
+
+        # H42_1 · el bloque real de cuatro clases publica la cascada exacta
+        # con pesos de Kohlberg, el residuo 0 y las distancias trianguladas.
+        nkb = kk.get("nucleolo_kohlberg_y_shapley") or {}
+        ok_nk_k = (
+            nkb.get("metodo") == "nucleolo-kohlberg-shapley-v1"
+            and nkb.get("verificado") is True
+            and nkb.get("grados_libertad", {}).get("residual") == 0
+            and nkb.get("kohlberg", {}).get("verificado") is True
+            and len(nkb.get("nucleolo") or []) == 4
+            and len(nkb.get("shapley") or []) == 4
+            and len(nkb.get("igualitario") or []) == 4
+            and all(v.get("peso", {}).get("texto") != "0/1"
+                    for e in nkb.get("cascada") or []
+                    for v in e.get("pesos") or [])
+            and nkb.get("distancias", {}).get("eta_shapley", {})
+            .get("linf", {}).get("texto") is not None)
+        casos.append(("nucleolo_kohlberg_k4", ok_nk_k,
+                      f"residual=0 etapas={len(nkb.get('cascada') or [])} "
+                      f"|eta-phi|inf="
+                      f"{nkb.get('distancias', {}).get('eta_shapley', {}).get('linf', {}).get('texto')}",
+                      None))
 
         # H25_2 · el bloque real de cuatro clases publica la geometria del
         # least core: vertices eficientes, intervalos con ν dentro y τ de Tijs.

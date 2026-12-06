@@ -3273,6 +3273,209 @@ def _nk_estabilidad(g, clases, bloque, e):
     chk(e, bloque.get("verificado") is True, "estabilidad: verificado")
 
 
+CRITERIO_NUCLEOLO_KOHLBERG = (
+    "nu = nucleolo de Schmeidler: minimo lexicografico del vector de excesos "
+    "e_x(S)=x(S)-c(S) sobre las coaliciones propias; se obtiene por una "
+    "cascada de subproblemas lineales exactos que en cada etapa r fija en "
+    "eps_r el nivel de exceso del least core restringido y congela las "
+    "coaliciones apretadas E_r. La cascada termina cuando el rango de "
+    "{1_N, 1_S : S fija} alcanza k (dof_residual = 0), lo que garantiza "
+    "unicidad de nu. El teorema de Kohlberg se certifica en cada etapa con "
+    "una coleccion balanceada explicita de pesos estrictamente positivos "
+    "lam_S > 0 sobre coaliciones de D(eps_r)={S propia : e_nu(S) >= eps_r}. "
+    "Sobre el mismo juego se calcula el valor de Shapley phi_i = "
+    "sum_{S sin i} |S|!(k-|S|-1)!/k! (c(S+i)-c(S)) y el reparto igualitario "
+    "proyectado x^Egal = pi_{C_eps}((c(N)/k)1); se contrasta la pertenencia "
+    "al nucleo C_0 (nu si eps* <= 0, phi y x^Egal por exceso maximo <= 0) y "
+    "se miden las distancias exactas l1 e linf entre nu, x^Egal y phi. Todo "
+    "es int y Fraction: cero float, cero red, cero reloj.")
+
+
+def _nk_pesos_kohlberg(clases, D):
+    """Coleccion balanceada minimal con soporte dentro de `D`, o `None`."""
+    for b in _nk_minimas(clases):
+        if all(s in D for s, _w in b):
+            return b
+    return None
+
+
+def _nk_shapley_exacto(g, clases):
+    """Valor de Shapley por diferencias marginales, exacto en `Fraction`."""
+    from math import factorial
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    phi = {}
+    for i in clases:
+        resto = [c for c in clases if c != i]
+        total = Fraction(0)
+        for n in range(k):
+            w = Fraction(factorial(n) * factorial(k - n - 1), factorial(k))
+            for sub in combinations(resto, n):
+                total += w * (g(set(sub) | {i}) - g(sub))
+        phi[i] = total
+    return phi
+
+
+def _nk_nucleolo_kohlberg_calcula(g, clases):
+    """Rehace la cascada, el certificado de Kohlberg y la triangulacion."""
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    x, niveles = _nk_peeling(g, clases)
+    indices = _nk_indices(clases)
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    fijas = sorted({s for _eps, E in niveles for s in E},
+                   key=lambda s: (len(s), s))
+    rango = _nk_rango([[1] * k] + [_nk_fila(s, indices, k) for s in fijas])
+    residual = k - rango
+    eps = _nk_eps(g, clases)
+    excesos = {s: _nk_exceso(x, indices, g, s) for s in propias}
+    exceso_max = max(excesos.values())
+
+    etapas = []
+    for r, (nivel, E) in enumerate(niveles, 1):
+        D = {s for s in propias if excesos[s] >= nivel}
+        testigo = _nk_pesos_kohlberg(clases, D)
+        mu = None if testigo is None else sum(
+            (w for s, w in testigo if clases[0] in s), Fraction(0))
+        etapas.append({
+            "etapa": r,
+            "nivel": _nk_rat(nivel),
+            "coaliciones_apretadas": [list(s) for s in
+                                      sorted(E, key=lambda q: (len(q), q))],
+            "coaliciones_criticas": len(D),
+            "balanceada": testigo is not None,
+            "pesos": [] if testigo is None else [
+                {"coalicion": list(s), "peso": _nk_rat(w)}
+                for s, w in testigo],
+            "cobertura": None if mu is None else _nk_rat(mu),
+        })
+
+    niveles_kohlberg = []
+    for nivel in sorted(set(excesos.values()), reverse=True):
+        D = {s for s in propias if excesos[s] >= nivel}
+        testigo = _nk_pesos_kohlberg(clases, D)
+        niveles_kohlberg.append({
+            "nivel": _nk_rat(nivel),
+            "coaliciones": len(D),
+            "balanceada": testigo is not None,
+        })
+    kohlberg_cierra = all(n["balanceada"] for n in niveles_kohlberg)
+
+    phi = _nk_shapley_exacto(g, clases)
+    phi_vec = [phi[c] for c in clases]
+    total = g(clases)
+    igual = [Fraction(total, k)] * k
+    x_egal = _nk_proyeccion_least_core(g, clases, igual, nivel=eps)["x"]
+
+    def _exceso_max(vec):
+        return max(_nk_exceso(vec, indices, g, s) for s in propias)
+
+    eficiente_eta = sum(x, Fraction(0)) == total
+    eficiente_phi = sum(phi_vec, Fraction(0)) == total
+    eficiente_egal = sum(x_egal, Fraction(0)) == total
+    eta_en_nucleo = eps <= 0
+    phi_en_nucleo = eficiente_phi and _exceso_max(phi_vec) <= 0
+    egal_en_nucleo = eficiente_egal and _exceso_max(x_egal) <= 0
+
+    def _distancias(a, b):
+        l1 = sum((abs(a[i] - b[i]) for i in range(k)), Fraction(0))
+        linf = max(abs(a[i] - b[i]) for i in range(k))
+        return {"l1": _nk_rat(l1), "linf": _nk_rat(linf)}
+
+    distancias = {
+        "eta_igualitario": _distancias(x, x_egal),
+        "eta_shapley": _distancias(x, phi_vec),
+        "igualitario_shapley": _distancias(x_egal, phi_vec),
+    }
+    perfil = sorted(excesos.values(), reverse=True)
+    leyes = {
+        "eficiencia_nucleolo": eficiente_eta,
+        "exceso_maximo_es_epsilon": exceso_max == eps,
+        "kohlberg_todas_las_etapas": kohlberg_cierra,
+        "pesos_estrictamente_positivos": all(
+            w > 0 for e in etapas for p in e["pesos"]
+            for w in [Fraction(p["peso"]["num"], p["peso"]["den"])]),
+        "nucleolo_pertenece_si_nucleo_no_vacio": (
+            eta_en_nucleo == (eps <= 0)),
+        "distancias_no_negativas": all(
+            Fraction(d["l1"]["num"], d["l1"]["den"]) >= 0
+            for d in distancias.values()),
+    }
+    verificado = (
+        residual == 0
+        and all(leyes.values())
+        and len(etapas) == len(niveles)
+        and all(e["balanceada"] for e in etapas)
+        and eficiente_phi
+    )
+    return {
+        "metodo": "nucleolo-kohlberg-shapley-v1",
+        "criterio": CRITERIO_NUCLEOLO_KOHLBERG,
+        "clases": list(clases),
+        "epsilon_least_core": _nk_rat(eps),
+        "nucleolo": [{"clase": c, "valor": _nk_rat(x[i])}
+                     for i, c in enumerate(clases)],
+        "igualitario": [{"clase": c, "valor": _nk_rat(x_egal[i])}
+                        for i, c in enumerate(clases)],
+        "shapley": [{"clase": c, "valor": _nk_rat(phi[c])}
+                    for c in clases],
+        "perfil_lexicografico": [_nk_rat(v) for v in perfil],
+        "cascada": etapas,
+        "kohlberg": {
+            "niveles": niveles_kohlberg,
+            "medidos": len(niveles_kohlberg),
+            "verificado": kohlberg_cierra,
+        },
+        "grados_libertad": {
+            "coaliciones_fijadas": [list(s) for s in fijas],
+            "rango_fijado": rango,
+            "residual": residual,
+            "unico": residual == 0,
+        },
+        "pertenencia_nucleo": {
+            "nucleolo": eta_en_nucleo,
+            "igualitario": egal_en_nucleo,
+            "shapley": phi_en_nucleo,
+            "divergencia_shapley": (eta_en_nucleo and not phi_en_nucleo),
+            "shapley_estable": phi_en_nucleo,
+        },
+        "excesos": {
+            "nucleolo_maximo": _nk_rat(exceso_max),
+            "shapley_maximo": _nk_rat(_exceso_max(phi_vec)),
+            "igualitario_maximo": _nk_rat(_exceso_max(x_egal)),
+        },
+        "distancias": distancias,
+        "leyes": leyes,
+        "verificado": verificado,
+    }
+
+
+def _nk_nucleolo_kohlberg(g, clases, bloque, e):
+    """Verifica el bloque recomputandolo desde `g` sin confiar en el sello."""
+    claves = {"metodo", "criterio", "clases", "epsilon_least_core",
+              "nucleolo", "igualitario", "shapley", "perfil_lexicografico",
+              "cascada", "kohlberg", "grados_libertad",
+              "pertenencia_nucleo", "excesos", "distancias", "leyes",
+              "verificado"}
+    if not isinstance(bloque, dict) or set(bloque) != claves:
+        e.append("nucleolo_kohlberg: claves")
+        return
+    if bloque.get("metodo") != "nucleolo-kohlberg-shapley-v1":
+        e.append("nucleolo_kohlberg: metodo")
+    if bloque.get("criterio") != CRITERIO_NUCLEOLO_KOHLBERG:
+        e.append("nucleolo_kohlberg: criterio")
+    if bloque.get("clases") != list(clases):
+        e.append("nucleolo_kohlberg: clases")
+    try:
+        esperado = _nk_nucleolo_kohlberg_calcula(g, clases)
+    except ValueError:
+        e.append("nucleolo_kohlberg: recalculo imposible")
+        return
+    if bloque != esperado:
+        e.append("nucleolo_kohlberg: no coincide")
+    chk(e, bloque.get("verificado") is True, "nucleolo_kohlberg: verificado")
+
+
 def _nk_bloque_intervalos(vertices, clases, x_nu):
     filas = []
     for i, c in enumerate(clases):
@@ -4193,7 +4396,8 @@ def nucleolo_k(ak, g, clases, phi, e):
                "nucleo_restaurado_canonico", "margen_chebyshev",
                "interior_relativo_nucleo", "politopo_extremo_nucleo",
                "regateo_y_centros_nucleo", "equidad_y_holgura_nucleo",
-               "estabilidad_y_grados_libertad")
+               "estabilidad_y_grados_libertad",
+               "nucleolo_kohlberg_y_shapley")
     if n > 5:
         chk(e, all(ak.get(k) is None
                    for k in nombres + ("proyeccion_nucleo",)),
@@ -4251,6 +4455,8 @@ def nucleolo_k(ak, g, clases, phi, e):
     _nk_equidad_holgura(g, clases, ak.get("equidad_y_holgura_nucleo"),
                         ak.get("reparacion_canonica_l2"), e)
     _nk_estabilidad(g, clases, ak.get("estabilidad_y_grados_libertad"), e)
+    _nk_nucleolo_kohlberg(g, clases,
+                          ak.get("nucleolo_kohlberg_y_shapley"), e)
     if n <= 4:
         beta_ef = {f["clase"]: Fraction(f["valor"]["num"],
                                        f["valor"]["den"])
@@ -4292,7 +4498,8 @@ def acop_k(c, e):
              "nucleo_restaurado_canonico", "margen_chebyshev",
              "interior_relativo_nucleo", "politopo_extremo_nucleo",
              "regateo_y_centros_nucleo", "equidad_y_holgura_nucleo",
-             "estabilidad_y_grados_libertad"}
+             "estabilidad_y_grados_libertad",
+             "nucleolo_kohlberg_y_shapley"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),
