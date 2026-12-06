@@ -3445,6 +3445,8 @@ def _nk_nucleolo_kohlberg_calcula(g, clases):
             "igualitario_maximo": _nk_rat(_exceso_max(x_egal)),
         },
         "distancias": distancias,
+        "shapley_en_nucleo": phi_en_nucleo,
+        "exceso_max_shapley": _nk_rat(_exceso_max(phi_vec)),
         "leyes": leyes,
         "verificado": verificado,
     }
@@ -3455,7 +3457,8 @@ def _nk_nucleolo_kohlberg(g, clases, bloque, e):
     claves = {"metodo", "criterio", "clases", "epsilon_least_core",
               "nucleolo", "igualitario", "shapley", "perfil_lexicografico",
               "cascada", "kohlberg", "grados_libertad",
-              "pertenencia_nucleo", "excesos", "distancias", "leyes",
+              "pertenencia_nucleo", "excesos", "distancias",
+              "shapley_en_nucleo", "exceso_max_shapley", "leyes",
               "verificado"}
     if not isinstance(bloque, dict) or set(bloque) != claves:
         e.append("nucleolo_kohlberg: claves")

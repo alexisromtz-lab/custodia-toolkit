@@ -1250,8 +1250,97 @@ def nucleolo_kohlberg_y_shapley(deltas: dict[tuple[str, ...], int],
             "igualitario_maximo": _racional(_exceso_max(x_egal)),
         },
         "distancias": distancias,
+        "shapley_en_nucleo": phi_en_nucleo,
+        "exceso_max_shapley": _racional(_exceso_max(phi_vec)),
         "leyes": leyes,
         "verificado": verificado,
+    }
+
+
+CRITERIO_DIVERGENCIA_SHAPLEY = (
+    "phi queda fuera del nucleo C_0 cuando su exceso maximo sobre las "
+    "coaliciones propias es positivo; se publica la coalicion violada "
+    "S* = argmax_S e(S,phi), su exceso exacto, un testigo de la no "
+    "submodularidad del juego (par con defecto positivo) y el vector de "
+    "reparacion Delta = eta - phi con sus normas l1 e linf. Todo es int y "
+    "Fraction: cero float, cero red, cero reloj.")
+
+
+def anatomia_divergencia_shapley(deltas: dict[tuple[str, ...], int],
+                                 clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Anatomia exacta de `phi not in C_0` con `eta in C_0`.
+
+    Reutiliza el bloque de H42_1 y aisla, para una divergencia, la coalicion
+    de maximo exceso de Shapley, el par que rompe la submodularidad y el
+    desplazamiento exacto `eta - phi`. `verificado` exige que la lectura sea
+    coherente: `shapley_en_nucleo == (exceso_maximo <= 0)`, `eta` eficiente
+    y en el nucleo, y las normas iguales a la suma/maximo de las
+    coordenadas de la reparacion.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("anatomia requiere entre dos y cinco clases")
+    bloque = nucleolo_kohlberg_y_shapley(deltas, clases)
+    g = _g(deltas)
+    indices = _indices_clases(clases)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    eta = [_de_racional(v["valor"]) for v in bloque["nucleolo"]]
+    phi = {v["clase"]: _de_racional(v["valor"])
+           for v in bloque["shapley"]}
+    phi_vec = [phi[c] for c in clases]
+    excesos = {s: _exceso_nu(phi_vec, indices, g, s) for s in propias}
+    exceso_max = max(excesos.values())
+    violada = min((s for s in propias if excesos[s] == exceso_max),
+                  key=lambda q: (len(q), q))
+    delta = [eta[i] - phi_vec[i] for i in range(k)]
+    l1 = sum((abs(v) for v in delta), Fraction(0))
+    linf = max(abs(v) for v in delta)
+    sub = defecto_submodularidad(deltas, clases)
+    eta_en_nucleo = bloque["pertenencia_nucleo"]["nucleolo"]
+    phi_en_nucleo = exceso_max <= 0
+    eficiente_eta = sum(eta, Fraction(0)) == g(clases)
+    eficiente_phi = sum(phi_vec, Fraction(0)) == g(clases)
+    leyes = {
+        "eta_en_nucleo": eta_en_nucleo,
+        "shapley_fuera": not phi_en_nucleo,
+        "divergencia": eta_en_nucleo and not phi_en_nucleo,
+        "eficiencia_eta": eficiente_eta,
+        "eficiencia_shapley": eficiente_phi,
+        "exceso_coincide": exceso_max
+        == _de_racional(bloque["excesos"]["shapley_maximo"]),
+        "normas_cierran": (
+            l1 == _de_racional(bloque["distancias"]["eta_shapley"]["l1"])
+            and linf == _de_racional(
+                bloque["distancias"]["eta_shapley"]["linf"])),
+        "submodular_falla": sub["defecto"] > 0,
+    }
+    return {
+        "metodo": "divergencia-shapley-v1",
+        "criterio": CRITERIO_DIVERGENCIA_SHAPLEY,
+        "clases": list(clases),
+        "shapley_en_nucleo": phi_en_nucleo,
+        "epsilon_least_core": bloque["epsilon_least_core"],
+        "coalicion_violada": list(violada),
+        "exceso_max_shapley": _racional(exceso_max),
+        "shapley": bloque["shapley"],
+        "nucleolo": bloque["nucleolo"],
+        "testigo_submodularidad": {
+            "defecto": sub["defecto"],
+            "testigo_a": sub["testigo_a"],
+            "testigo_b": sub["testigo_b"],
+            "submodular": sub["submodular"],
+        },
+        "reparacion_eta_menos_phi": [
+            {"clase": c, "valor": _racional(delta[i])}
+            for i, c in enumerate(clases)],
+        "normas_reparacion": {
+            "l1": _racional(l1),
+            "linf": _racional(linf),
+        },
+        "pertenencia_nucleo": bloque["pertenencia_nucleo"],
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
     }
 
 
@@ -6443,6 +6532,7 @@ def _self_test() -> int:
         phi_en42 = 0
         egal_en42 = 0
         div_shapley42 = 0
+        div_det42 = []
         etapas_max42 = 0
         pesos_pos42 = 0
         dist_pos42 = 0
@@ -7221,6 +7311,10 @@ def _self_test() -> int:
                     egal_en42 += 1
                 if n42["pertenencia_nucleo"]["divergencia_shapley"]:
                     div_shapley42 += 1
+                    ana42 = anatomia_divergencia_shapley(juego, clases24)
+                    if not ana42["verificado"]:
+                        fallos42.append((familia, "anatomia"))
+                    div_det42.append((familia, ana42))
                 contraste42 += 1
         m_por_dim_legible = {d: sorted(v)
                              for d, v in sorted(m_por_dim38.items())}
@@ -7252,6 +7346,19 @@ def _self_test() -> int:
                       f"traslacion={traslacion41} homog={homog41} "
                       f"lipschitz={lips41}", None))
         _f42 = ",".join(str(x[1]) for x in fallos42[:4])
+        _coal42 = ",".join("".join(a["coalicion_violada"]) + ":"
+                          + a["exceso_max_shapley"]["texto"]
+                          for _f, a in div_det42)
+        _norm42 = ",".join(a["normas_reparacion"]["linf"]["texto"]
+                          for _f, a in div_det42)
+        casos.append(("shapley_divergencias_anatomia",
+                      len(div_det42) == 6
+                      and all(a["leyes"]["divergencia"]
+                              and a["exceso_max_shapley"]["num"] > 0
+                              and a["leyes"]["submodular_falla"]
+                              for _f, a in div_det42),
+                      f"divergencias={len(div_det42)} "
+                      f"violadas=[{_coal42}] linf=[{_norm42}]", None))
         casos.append(("nucleolo_kohlberg_shapley_barrido", not fallos42,
                       f"juegos={contraste42} fallos={len(fallos42)} "
                       f"eta={eta_en42} phi={phi_en42} egal={egal_en42} "
@@ -8438,6 +8545,30 @@ def _self_test() -> int:
         casos.append(("nucleolo_kohlberg_divergencia", ok_nk42div,
                       f"eta_en_nucleo=si phi_en_nucleo=no "
                       f"eps={nk42div['epsilon_least_core']['texto']}", None))
+
+        # H43_1 · anatomia exacta de la divergencia: coalicion violada
+        # {a,b} con exceso 1/3, reparacion eta - phi = (-2/3,1/3,1/3),
+        # norma linf 2/3 y testigo de no submodularidad.
+        ana43 = anatomia_divergencia_shapley(
+            {("a",): 3, ("b",): 0, ("c",): 0,
+             ("a", "b"): 1, ("a", "c"): 1, ("b", "c"): 0,
+             ("a", "b", "c"): 1}, ("a", "b", "c"))
+        ok_ana43 = (
+            ana43["verificado"]
+            and not ana43["shapley_en_nucleo"]
+            and ana43["coalicion_violada"] == ["a", "b"]
+            and ana43["exceso_max_shapley"]["texto"] == "1/3"
+            and [v["valor"]["texto"]
+                 for v in ana43["reparacion_eta_menos_phi"]]
+            == ["-2/3", "1/3", "1/3"]
+            and ana43["normas_reparacion"]["l1"]["texto"] == "4/3"
+            and ana43["normas_reparacion"]["linf"]["texto"] == "2/3"
+            and ana43["testigo_submodularidad"]["defecto"] > 0
+            and not ana43["testigo_submodularidad"]["submodular"])
+        casos.append(("shapley_divergencia_anatomia_k3", ok_ana43,
+                      f"S*={{a,b}} ex=1/3 l1=4/3 linf=2/3 "
+                      f"defecto={ana43['testigo_submodularidad']['defecto']}",
+                      None))
 
         # H41_1 · canario k=2: el least core es el punto (5/2,1/2), el nucleo
         # la recta eficiente (dof 1) y mu_max = 1/2 (cota 3/2).

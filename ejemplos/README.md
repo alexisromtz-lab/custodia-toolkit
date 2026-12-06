@@ -3191,3 +3191,39 @@ Límites medidos:
   `formalizacion-monotile` sigue avanzando y no se repina desde aquí.
 - Las leyes de los pines nuevos contrastan aritmética entera y textos de
   commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
+
+## Acto 43 · anatomía de las divergencias de Shapley y `shapley_en_nucleo`
+
+El Acto 43 aísla las seis divergencias que el barrido de H42_1 dejó abiertas y
+propaga el indicador exacto `shapley_en_nucleo` a plantilla, empaquetador y
+paquetes. Kernel: `105/105`; empaquetador: `160/160`.
+
+**H43_1 · anatomía exacta.** `anatomia_divergencia_shapley` publica, por
+juego divergente, la coalición de máximo exceso de `φ` (mínima en orden
+canónico entre empates), su exceso exacto `> 0`, el testigo del par que rompe
+la submodularidad (`c(A)+c(B)−c(A∪B)−c(A∩B) > 0`) y la reparación
+`Δ = η − φ` con `‖Δ‖₁` y `‖Δ‖∞`. Sobre los `120` juegos se certifican
+exactamente `6` divergencias:
+`abd:1/2`, `abc:1/4`, `bd:2/3`, `bc:5/3`, `ad:1/3`, `bd:5/6`, con
+`‖Δ‖∞ = 3/2, 3/4, 5/4, 7/6, 7/6, 5/4`. Canario `k_3`: `S* = {a,b}`, exceso
+`1/3`, `Δ = (−2/3,1/3,1/3)`, `‖Δ‖₁ = 4/3`, `‖Δ‖∞ = 2/3`, defecto `2`.
+
+**H43_3 · propagación.** El bloque de H42 publica ahora `shapley_en_nucleo`
+(`bool`) y `exceso_max_shapley` (`Fraction`), recomputados por
+`_nk_nucleolo_kohlberg` y cubiertos por dos canarios nuevos
+(`cliente_k_shapley_en_nucleo`, `cliente_k_exceso_max_shapley`). Los tres
+paquetes se regeneran desde los mismos commits fijados:
+
+| paquete | digesto | veredicto | RC | `φ ∈ C₀` | exceso | `‖η−φ‖∞` |
+|---|---|---|---|---:|---|---:|---:|
+| `agent-browser` | `2f79b8dd19fcc3be` | `APTO` | 0 | `false` | `1/3` | `2/3` |
+| `formalizacion-monotile` | `a77408f978151f8f` | `APTO_CON_FRONTERA` | 0 | `true` | `0/1` | `0/1` |
+| `ace-step-ui` | `90f14de8fc17e194` | `NO_APTO` | 1 | `true` | `0/1` | `0/1` |
+
+**H43_2 · `k = 6` (bloqueo declarado).** La cascada exacta no se extiende a
+`k = 6` dentro de esta ventana: el peeling resolvería `C(62,5) = 6 471 002`
+sistemas por etapa y el dual de colecciones balanceadas enumeraría
+`C(62,6) = 61 474 519` soportes antes de filtrar. No se publica una versión
+parcial que pudiera sobreestimar `ε*`; queda como frente abierto con la
+condición de cierre: enumerador de colecciones balanceadas minimales
+(`n = 6`) y búsqueda de bases exactas del LP primal, ambos sin `float`.

@@ -512,6 +512,7 @@ mientras `η` lo preserva, la lectura queda en
 - `η = `cli_ejemplos` None · `documentacion` None · `nucleo` None · `pruebas` None` · `φ = `cli_ejemplos` None · `documentacion` None · `nucleo` None · `pruebas` None` · `x^Egal = `cli_ejemplos` None · `documentacion` None · `nucleo` None · `pruebas` None` · `ε* = 0/1`
 - perfil lexicográfico `θ(η) = (0/1, 0/1, -11/2, -11/2, -11/2, -11/2, -12/1, -12/1, -12/1, -12/1, -35/2, -35/2, -35/2, -35/2)` · residuo `0` · rango fijado `4` · único: sí
 - pertenencia a `C₀`: `η` sí · `x^Egal` sí · `φ` sí · divergencia Shapley: no
+- `shapley_en_nucleo = true` · `exceso_max_shapley = 0/1`
 - distancias: `‖η−x^Egal‖₁ = 35/1` · `‖η−x^Egal‖∞ = 35/2` · `‖η−φ‖₁ = 0/1` · `‖η−φ‖∞ = 0/1`
 - `r=1` nivel `0/1` · balanceada: sí · pesos `pruebas:1/2+cli_ejemplosdocumentacionnucleo:1/2`
 - `r=2` nivel `-11/2` · balanceada: sí · pesos `documentacion:1/2+cli_ejemplosnucleopruebas:1/2`

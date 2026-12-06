@@ -1467,6 +1467,10 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             f"{'sí' if per11.get('igualitario') else 'no'} · `φ` "
             f"{'sí' if per11.get('shapley') else 'no'} · divergencia "
             f"Shapley: {'sí' if per11.get('divergencia_shapley') else 'no'}",
+            f"- `shapley_en_nucleo = "
+            f"{'true' if nk.get('shapley_en_nucleo') else 'false'}` · "
+            f"`exceso_max_shapley = "
+            f"{_txt11(nk.get('exceso_max_shapley'))}`",
             f"- distancias: `‖η−x^Egal‖₁ = {_txt11(e_eg11.get('l1'))}` · "
             f"`‖η−x^Egal‖∞ = {_txt11(e_eg11.get('linf'))}` · "
             f"`‖η−φ‖₁ = {_txt11(e_sh11.get('l1'))}` · "
@@ -3052,10 +3056,30 @@ def _self_test() -> int:
             not err_nk42
             and nk42["verificado"]
             and nk42["grados_libertad"]["residual"] == 0
-            and nk42["kohlberg"]["verificado"])
+            and nk42["kohlberg"]["verificado"]
+            and nk42["shapley_en_nucleo"]
+            is (nk42["exceso_max_shapley"]["num"] <= 0))
         casos.append(("cliente_k_nucleolo_kohlberg", ok_nk42,
                       f"residual=0 etapas={len(nk42['cascada'])} "
+                      f"phi_en_nucleo={nk42['shapley_en_nucleo']} "
+                      f"exceso_phi={nk42['exceso_max_shapley']['texto']} "
                       f"errores={len(err_nk42)}"))
+        nk42s = _copy.deepcopy(nk42)
+        nk42s["shapley_en_nucleo"] = not nk42s["shapley_en_nucleo"]
+        err_nk42s: list[str] = []
+        vk._nk_nucleolo_kohlberg(g_rep, ("a", "b"), nk42s, err_nk42s)
+        casos.append(("cliente_k_shapley_en_nucleo", bool(err_nk42s),
+                      f"bandera shapley_en_nucleo movida -> "
+                      f"{len(err_nk42s)} errores"))
+        nk42e = _copy.deepcopy(nk42)
+        fila42e = nk42e["exceso_max_shapley"]
+        fila42e["num"] += 1
+        fila42e["texto"] = f"{fila42e['num']}/{fila42e['den']}"
+        err_nk42e: list[str] = []
+        vk._nk_nucleolo_kohlberg(g_rep, ("a", "b"), nk42e, err_nk42e)
+        casos.append(("cliente_k_exceso_max_shapley", bool(err_nk42e),
+                      f"exceso_max_shapley movido -> "
+                      f"{len(err_nk42e)} errores"))
         _j42div = {("a",): 3, ("b",): 0, ("c",): 0,
                    ("a", "b"): 1, ("a", "c"): 1, ("b", "c"): 0,
                    ("a", "b", "c"): 1}
