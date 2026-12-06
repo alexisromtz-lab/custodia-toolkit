@@ -2908,3 +2908,90 @@ Límites medidos:
 - Las leyes de los pines nuevos contrastan aritmética entera y textos de
   commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
 
+## Acto 40 · núcleo igualitario, corte de caja y `K8` 1942
+
+**H40_1 · reparto igualitario y holgura coalicional.** El kernel publica
+`bloque["equidad_y_holgura_nucleo"]` sobre el núcleo reparado de H33. Proyecta
+`(T/k)·1` sobre `C₀` con `_proyeccion_least_core(..., nivel=0)` y certifica
+`x^Egal` por KKT primal/dual; mide la varianza
+`(1/k)Σ_i (x_i − T/k)²`, la holgura coalicional
+`min_{S⊊N} (x(S) − v(S))` de los cinco centros (baricentro, proyección
+canónica, Chebyshev intrínseco, Kalai–Smorodinsky y el igualitario) y el
+centro de máxima holgura. La igualitaria es Lorenz-maximal en la clase
+eficiente (afirmación medida, no exigida). Teorema de corte de caja: para
+`k ≤ 3`, `C₀ = [d,u] ∩ H_N`; para `k = 4` puede fallar. Hexágono `k = 3`:
+`x^Egal = (1,1,1)`, varianza `0`, caja de `6` vértices exacta, holgura `1` en
+los cinco centros. Núcleo rígido: `(8/3,−4/3,11/3)`, varianza `14/3`, caja de
+`1` vértice. Testigo `k = 4` (banco libre, índice `1`): `10` vértices de caja
+fuera del núcleo (primero `{c,d}`, exceso `9/2`), `x^Egal = (0,0,0,0)`,
+`x^KS ∈ C₀`, máxima holgura `1/2` (`chebyshev_intrinseco`). Barrido de `120`
+juegos: `fallos = 0`, `caja_exacta = 42`, `caja_no = 78`,
+`egal_en_nucleo = 120`, `var > 0 = 72`, `kkt = 120`, `max_egal = 0`,
+`lorenz_max = 120`. Kernel `92/92`.
+
+**H40_2 · propagación al paquete autónomo.** La plantilla fija
+`CRITERIO_EQUIDAD_HOLGURA` y las funciones `_nk_equidad_calcula` y
+`_nk_equidad_holgura`, que recalculan el bloque desde el `g` reparado y lo
+contrastan por diccionario y criterio. El empaquetador añade la sección
+`DICTAMEN` y seis canarios: `cliente_k_equidad_positivo`,
+`cliente_k_equidad_hexagono`, `cliente_k_equidad_varianza`,
+`cliente_k_equidad_caja_bandera`, `cliente_k_equidad_k4_testigo` y
+`cliente_k_equidad_ausente`; self-test `147/147`.
+
+Paquetes regenerados con cuatro ficheros cada uno, `shasum -c` en `RC 0`,
+verificador byte a byte igual a la plantilla y sin rutas del hogar:
+
+| paquete | digesto | veredicto | RC |
+|---|---|---|---:|
+| `agent-browser` | `85500bd3e6fc9a1e` | `APTO` | 0 |
+| `formalizacion-monotile` | `45f6a8686d5ee5be` | `APTO_CON_FRONTERA` | 0 |
+| `ace-step-ui` | `f13283ee9780cbf1` | `NO_APTO` | 1 |
+
+**H40_3 · `K8` al corpus externo ampliado.** El corpus pasa de `1703` a
+`1942/1942` leyes (`+239`), con `0` divergentes, `0` no medidas y `0` no
+aplica; el canario externo sube de `98/98` a `108/108`, con el limpio en
+`RC 0` y los `108` mutantes de un dígito en `RC 1`. Los seis pines son
+sufijados (`artefactos: {}`, solo textos), de modo que ninguna ley anterior
+se mueve.
+
+- **PC `2e36ba7` · Anillo 30.** Sensibilidad Rayleigh `N-1`
+  (`ΔE_útil(e) = P_e / (1 − R_eff(e))`, `Σ P_e = E_útil`, `K4` suma `5` y la
+  arista `(0,3)` cuesta `9/2`; `K3` cuesta `16/3`; todo puente cuesta `0`),
+  centralidad de Stephenson–Zelen (`R_tot(u) = m L⁺_uu + Kf/m`,
+  `Kf = m Tr(L⁺)`, `I(u) = m / R_tot(u)`; `8/3`, `9/4`, `8/5`, `P4`
+  `1`/`2/3`) y partición de Gauss (`Φ_Gauss(S*) = Σ_{v∈S*} b_v`,
+  `α(S*) ≤ α(C\S*)`; `K4` `1/3` con flujo `−4`, `K3` `0`/`1/2`).
+- **ELQ `43f0910` · `H_ELQ_25`.** `cover = packing` sobre `229` grupos
+  (`154` no triviales, peor cover `18`, `0` fallos), cadena
+  `126 > 100 > 84 > 68 > 66 > 48`, conflicto cero en las cuatro primeras
+  etapas, `20` órbitas de `S3`, atlas de supervivencia `211 × 64` y defecto de
+  valor `12 → 0 → 2293`; silla mixta con valor `1/k` y brecha `0`.
+- **ACFP `8501322` · `v1.6.0`, `H_ZK_31` y `H_ZK_32`.** Red trifásica de tres
+  nudos, identidad de Tellegen–Joule (`Σ_v V_vJ_v = Σ_e R_eI_e²`),
+  `V = (1,−1/3,−2/3)`, `I = (4/3,1/3,−5/3)`, `P = 14/3`; simetría `Z/3Z` y
+  colapso de tensión `V² − V_src V + RP` (normal `Δ = 1`, crítico
+  `Δ = 0` con Samuel `2`); micro-red R1CS de `8` cables, `6`/`5`
+  restricciones y RC `0`/`2`/`1`.
+- **ACFP `479bcdc` · `v1.7.0`, `H_ZK_33` y `H_ZK_34`.** Malla de Thomson de
+  `4` nudos y `5` aristas, KKT `Bᵀμ = 2RI`, `I = (3,1,1,−2,1)`,
+  `V = (0,−3,−5,−8)`, `P = 35`; corrientes circulantes `35 + 10` y
+  `35 + 12`; silla-nodo con discriminantes `225`, `−491`, `0` y `0`; R1CS de
+  `12`/`10` restricciones, forja `[1,45,…]` y multiplicidad `4` frente a `2`.
+- **PUO `3ba8ec3` · `v0.10.0`, `H_UNI_37`–`40`.** Fórmula de Hochster
+  `β_{i,j}(S/I_K)` con el sumando vacío `β_{0,0} = 1`, `pdim` `1/1/2/3-4/5`,
+  vector crítico del toro `[1,2,1,0,0,0,0]`, Morse `d₁ = [[0]]`,
+  `d₂ = [[2]]`, copa `RP²` `0/2/0` y cota de Lusternik–Schnirelmann.
+- **PUO `34933ea` · `v0.11.0`, `H_UNI_41`–`44`.** Auslander–Buchsbaum
+  `depth + pdim = n`, deficiencia `δ_CM`, dualidad de Terai y
+  Eagon–Reiner, tabla `15 → 1` con `7` colapsos para `Δ³`, UCT con
+  `T₁ = [2]` y `β_*(F₂) = [1,1,1,0,0,0]`.
+
+Límites medidos:
+
+- El teorema de corte de caja solo se exige para `k ≤ 3`; en `k = 4` se
+  certifica el testigo, no una equivalencia general.
+- La dominancia de Lorenz de `x^Egal` se mide en la clase eficiente del
+  banco; no se enuncia para juegos arbitrarios.
+- Las leyes de los pines nuevos contrastan aritmética entera y textos de
+  commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
+

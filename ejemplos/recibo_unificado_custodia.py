@@ -1936,6 +1936,29 @@ CRITERIO_REGATEO_CENTROS = (
     "x_Cheb,int (centro de Chebyshev intrinseco) y x_KS. Todo es int y "
     "Fraction: cero float, cero red, cero reloj."
 )
+CRITERIO_EQUIDAD_HOLGURA = (
+    "equidad y holgura coalicional del nucleo restaurado. Sobre c~ = c + dc+ "
+    "y sus vertices V(c~) = Ext(C_0(c~)) se define la caja B = [d, u] con "
+    "d_i = min_V v_i y u_i = max_V v_i. La asignacion igualitaria es la "
+    "proyeccion euclidea exacta x_Egal = pi_{C_0}((c~(N)/k)·1) del reparto "
+    "igualitario sobre el nucleo, resuelta por conjunto activo y KKT con "
+    "multiplicadores propios mu_S >= 0; se publica la distancia cuadratica "
+    "al reparto igualitario y la varianza igualitaria "
+    "Var(x_Egal) = (1/k) sum_i (x_Egal_i - c~(N)/k)^2. Para cada uno de los "
+    "cinco centros canonicos (proyeccion de Shapley x_daga, Chebyshev "
+    "intrinseco x_Cheb,int, baricentro extremo x_Bar, Kalai-Smorodinsky "
+    "x_KS e igualitario x_Egal) se mide la holgura coalicional "
+    "s(x) = min_{S propia} (c~(S) - x(S)), el exceso maximo e(x) = -s(x) y "
+    "la coalicion mas tensa; el centro de maxima holgura maximiza s(x) con "
+    "desempate canonico. El corte de caja certifica si "
+    "B ∩ {x(N)=c~(N)} = C_0 comprobando que todo vertice de la caja cumple "
+    "las cotas propias: para k <= 3 el corte es exacto (los cortes de pares "
+    "son consecuencia de las cotas individuales y de la eficiencia), para "
+    "k = 4 puede fallar y se publica el testigo (vertice de caja, coalicion "
+    "violada y exceso). Se publican ademas los perfiles de Lorenz ordenados "
+    "de los centros y la dominancia de Lorenz del igualitario. Todo es int "
+    "y Fraction: cero float, cero red, cero reloj."
+)
 CRITERIO_INTERIOR_RELATIVO = (
     "interior relativo del nucleo restaurado. Sobre c~ = c + dc+ se enumeran "
     "los vertices exactos del nucleo C_0(c~) y se aislan las coaliciones "
@@ -3385,6 +3408,280 @@ def regateo_y_centros_nucleo(deltas: dict[tuple[str, ...], int],
     }
 
 
+def _vertices_caja_nucleo(desacuerdo: list, utopico: list,
+                          total: Fraction) -> list[tuple]:
+    """Vertices exactos de `B ∩ {x(N)=total}` para `B = [desacuerdo, utopico]`.
+
+    Un vertice de la seccion de la caja por el hiperplano de eficiencia fija
+    `k−1` coordenadas en sus cotas y despeja la restante; se conserva si cae
+    dentro de su intervalo. A lo sumo hay `k·2^{k−1}` candidatos y se
+    deduplican. Todo es `int` y `Fraction`.
+    """
+    from itertools import product
+
+    k = len(desacuerdo)
+    vistos = set()
+    for i in range(k):
+        otros = [j for j in range(k) if j != i]
+        for combo in product(*[(desacuerdo[j], utopico[j]) for j in otros]):
+            x = list(combo)
+            x.insert(i, total - sum(combo, Fraction(0)))
+            if desacuerdo[i] <= x[i] <= utopico[i]:
+                vistos.add(tuple(x))
+    return sorted(vistos)
+
+
+def _holgura_coalicional(x: list, c_rep: dict, propias: list,
+                         indices: dict) -> dict:
+    """Holgura minima, exceso maximo y coalicion mas tensa de `x`.
+
+    `s(x) = min_{S propia} (c~(S) − x(S))`; el exceso es `e(x) = −s(x)` y la
+    coalicion mas tensa la de menor holgura (desempate por mayor tamano y
+    orden canonico). `en_nucleo` equivale a `s(x) >= 0`.
+    """
+    holguras = {s: c_rep[s] - sum((x[i] for i in indices[s]), Fraction(0))
+                for s in propias}
+    tensa = min(holguras,
+                key=lambda s: (holguras[s], -len(s), s))
+    holgura_minima = holguras[tensa]
+    return {
+        "en_nucleo": holgura_minima >= 0,
+        "holgura_minima": holgura_minima,
+        "coalicion_mas_tensa": tensa,
+        "exceso_maximo": max(Fraction(0), -holgura_minima),
+        "coaliciones_tensas": sum(1 for v in holguras.values() if v == 0),
+    }
+
+
+def _lorenz_domina(a: list, b: list) -> bool:
+    """Dominancia de Lorenz estricta de `a` sobre `b` (mismo total).
+
+    Con las coordenadas ordenadas de menor a mayor, `a` domina a `b` si toda
+    suma acumulada de `a` es mayor o igual y alguna es estrictamente mayor.
+    """
+    sa = sorted(a)
+    sb = sorted(b)
+    acumulada_a = Fraction(0)
+    acumulada_b = Fraction(0)
+    estricta = False
+    for i in range(len(sa)):
+        acumulada_a += sa[i]
+        acumulada_b += sb[i]
+        if acumulada_a < acumulada_b:
+            return False
+        if acumulada_a > acumulada_b:
+            estricta = True
+    return estricta
+
+
+def equidad_y_holgura_nucleo(deltas: dict[tuple[str, ...], int],
+                             clases: tuple[str, ...] = CLASES_K,
+                             reparacion: dict | None = None,
+                             canonica: dict | None = None,
+                             margen: dict | None = None,
+                             interior: dict | None = None,
+                             politopo: dict | None = None,
+                             regateo: dict | None = None) -> dict:
+    """Asignacion igualitaria, holgura coalicional y corte de caja exacto.
+
+    Sobre `c̃ = c + δc†` y los vértices extremos `V(c̃)` de H38_1 define la
+    caja `B = [d, u]`. La asignacion igualitaria `x^Egal = π_{C₀}((c̃(N)/k)·1)`
+    es la proyeccion euclidea exacta del reparto igualitario sobre el núcleo
+    (conjunto activo y KKT con `μ_S ≥ 0`); se publican la distancia cuadratica
+    al reparto igualitario y la varianza `Var(x^Egal)`. Para los cinco centros
+    canónicos `x†`, `x^Cheb,int`, `x^Bar`, `x^KS`, `x^Egal` mide la holgura
+    coalicional `s(x) = min_S (c̃(S) − x(S))`, el exceso máximo `−s(x)` y la
+    coalición más tensa, y elige el centro de máxima holgura. El corte de caja
+    compara `B ∩ {x(N)=c̃(N)}` con `C₀`: enumera los vértices de la sección y
+    publica el testigo (vértice, coalición violada, exceso) cuando el corte no
+    es exacto. Para `k ≤ 3` el corte es exacto (teorema de la caja de H40_1);
+    para `k = 4` puede fallar. Todo es `int` y `Fraction`: cero `float`, cero
+    red, cero reloj.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("equidad requiere entre dos y cinco clases")
+    if reparacion is None:
+        reparacion = reparacion_minima_nucleo(deltas, clases)
+    if canonica is None:
+        canonica = reparacion_canonica_l2(deltas, clases,
+                                          reparacion=reparacion)
+    if margen is None:
+        margen = margen_chebyshev_nucleo(deltas, clases,
+                                         reparacion=reparacion,
+                                         canonica=canonica)
+    if interior is None:
+        interior = interior_relativo_nucleo(deltas, clases,
+                                            reparacion=reparacion,
+                                            canonica=canonica, margen=margen)
+    if politopo is None:
+        politopo = politopo_extremo_nucleo(deltas, clases,
+                                           reparacion=reparacion,
+                                           canonica=canonica, margen=margen,
+                                           interior=interior)
+    if regateo is None:
+        regateo = regateo_y_centros_nucleo(deltas, clases,
+                                           reparacion=reparacion,
+                                           canonica=canonica, margen=margen,
+                                           interior=interior, politopo=politopo)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    delta = {tuple(v["coalicion"]): _de_racional(v["valor"])
+             for v in canonica["delta_canonico"]}
+    if set(delta) != set(propias):
+        raise ValueError("equidad: delta canonico incompleto")
+    g = _g(deltas)
+    c_rep = {s: Fraction(g(s)) + delta[s] for s in propias}
+    c_rep[clases] = Fraction(g(clases))
+    indices = _indices_clases(clases)
+    verts = [[_de_racional(v) for v in fila]
+             for fila in politopo["vertices_extremos"]]
+    if not verts:
+        raise ValueError("equidad: politopo sin vertices")
+    total = c_rep[clases]
+    desacuerdo = [min(v[i] for v in verts) for i in range(k)]
+    utopico = [max(v[i] for v in verts) for i in range(k)]
+
+    # Asignacion igualitaria: proyeccion exacta del reparto igualitario.
+    media = total / k
+    reparto_igual = [media] * k
+    proyeccion = _proyeccion_least_core(c_rep, clases, reparto_igual,
+                                        nivel=Fraction(0))
+    x_egal = list(proyeccion["x"])
+    distancia_igual = _d2(x_egal, reparto_igual)
+    varianza = sum(((x_egal[i] - media) ** 2 for i in range(k)),
+                   Fraction(0)) / k
+
+    # Los cinco centros canonicos y su holgura coalicional exacta.
+    phi = _shapley_diferencias(c_rep, clases)
+    x_daga = _proyeccion_least_core(c_rep, clases,
+                                    [phi[c] for c in clases],
+                                    nivel=Fraction(0))["x"]
+    x_cheb = [_de_racional(v)
+              for v in interior["centro_chebyshev_intrinseco"]]
+    x_bar = [_de_racional(v) for v in politopo["baricentro_extremo"]]
+    x_ks = [_de_racional(v)
+            for v in regateo["solucion_kalai_smorodinsky"]]
+    centros = [
+        ("proyeccion", x_daga),
+        ("chebyshev_intrinseco", x_cheb),
+        ("baricentro", x_bar),
+        ("kalai_smorodinsky", x_ks),
+        ("igualitario", x_egal),
+    ]
+    tabla = []
+    for nombre, x in centros:
+        h = _holgura_coalicional(x, c_rep, propias, indices)
+        tabla.append({
+            "centro": nombre,
+            "asignacion": [{"clase": c, **_racional(x[i])}
+                           for i, c in enumerate(clases)],
+            "en_nucleo": h["en_nucleo"],
+            "holgura_minima": _racional(h["holgura_minima"]),
+            "coalicion_mas_tensa": list(h["coalicion_mas_tensa"]),
+            "exceso_maximo": _racional(h["exceso_maximo"]),
+            "coaliciones_tensas": h["coaliciones_tensas"],
+        })
+    mejor = tabla[0]
+    for fila in tabla[1:]:
+        if (_de_racional(fila["holgura_minima"])
+                > _de_racional(mejor["holgura_minima"])):
+            mejor = fila
+
+    # Perfiles de Lorenz y dominancia estricta del igualitario.
+    perfiles = []
+    for nombre, x in centros:
+        ordenada = sorted(x)
+        acumulada = []
+        acc = Fraction(0)
+        for valor in ordenada:
+            acc += valor
+            acumulada.append(_racional(acc))
+        perfiles.append({
+            "centro": nombre,
+            "ordenada": [_racional(v) for v in ordenada],
+            "acumulada": acumulada,
+        })
+    dominadores = [nombre for nombre, x in centros
+                   if nombre != "igualitario" and _lorenz_domina(x, x_egal)]
+    igualitaria_lorenz_maxima = not dominadores
+
+    # Corte de caja: vertices de B ∩ {x(N)=total} y testigos fuera del nucleo.
+    vertices_caja = _vertices_caja_nucleo(desacuerdo, utopico, total)
+    fuera = []
+    for punto in vertices_caja:
+        h = _holgura_coalicional(list(punto), c_rep, propias, indices)
+        if not h["en_nucleo"]:
+            fuera.append({
+                "punto": [_racional(v) for v in punto],
+                "coalicion": list(h["coalicion_mas_tensa"]),
+                "exceso": _racional(h["exceso_maximo"]),
+            })
+    exacto = not fuera
+    coincide_cota = (k <= 3 and exacto) or (k > 3)
+    if k <= 3 and not exacto:
+        raise ValueError("equidad: corte de caja inexacto con k <= 3")
+
+    tabla_ok = all(
+        _de_racional(f["exceso_maximo"])
+        == max(Fraction(0), -_de_racional(f["holgura_minima"]))
+        and f["en_nucleo"] == (_de_racional(f["holgura_minima"]) >= 0)
+        for f in tabla)
+    verificado = (
+        proyeccion["primal_factible"] and proyeccion["dual_factible"]
+        and sum(x_egal, Fraction(0)) == total
+        and _holgura_coalicional(x_egal, c_rep, propias,
+                                 indices)["en_nucleo"]
+        and varianza >= 0
+        and distancia_igual >= 0
+        and exacto == (len(fuera) == 0)
+        and coincide_cota
+        and tabla_ok
+        and _de_racional(mejor["holgura_minima"])
+        == max(_de_racional(f["holgura_minima"]) for f in tabla)
+        and politopo.get("verificado", False)
+        and regateo.get("verificado", False)
+    )
+    return {
+        "metodo": "equidad-holgura-nucleo-v1",
+        "criterio": CRITERIO_EQUIDAD_HOLGURA,
+        "clases": list(clases),
+        "reparto_igualitario": [_racional(v) for v in reparto_igual],
+        "asignacion_igualitaria_nucleo": [
+            {"clase": c, **_racional(x_egal[i])}
+            for i, c in enumerate(clases)],
+        "proyeccion_kkt": {
+            "soporte": proyeccion["soporte"],
+            "multiplicadores": proyeccion["multiplicadores"],
+            "multiplicador_eficiencia": proyeccion["multiplicador_eficiencia"],
+            "primal_factible": proyeccion["primal_factible"],
+            "dual_factible": proyeccion["dual_factible"],
+        },
+        "distancia_cuadratica_reparto_igualitario": _racional(
+            distancia_igual),
+        "varianza_igualitaria_nucleo": _racional(varianza),
+        "holgura_coalicional_centros": tabla,
+        "centro_maxima_holgura": {
+            "centro": mejor["centro"],
+            "holgura_minima": mejor["holgura_minima"],
+        },
+        "centros_en_nucleo": sum(1 for f in tabla if f["en_nucleo"]),
+        "perfiles_lorenz": perfiles,
+        "dominadores_lorenz_igualitaria": dominadores,
+        "igualitaria_lorenz_maxima": igualitaria_lorenz_maxima,
+        "corte_caja": {
+            "desacuerdo": [_racional(v) for v in desacuerdo],
+            "utopico": [_racional(v) for v in utopico],
+            "num_vertices_caja": len(vertices_caja),
+            "vertices_fuera_nucleo": fuera,
+            "es_corte_caja_exacto": exacto,
+            "cota_teorica_k_menor_igual_3": True,
+            "coincide_cota_teorica": coincide_cota,
+        },
+        "verificado": verificado,
+    }
+
+
 def sensibilidad_dual(deltas: dict[tuple[str, ...], int],
                       clases: tuple[str, ...] = CLASES_K) -> dict:
     """Politopo dual `Lambda*(c)`, derivada de Danskin y camara parametrica.
@@ -4665,6 +4962,15 @@ def acoplamiento_k(raiz: Path, union: dict,
             margen=bloque["margen_chebyshev"],
             interior=bloque["interior_relativo_nucleo"],
             politopo=bloque["politopo_extremo_nucleo"])
+        # H40_1 · equidad y holgura: asignacion igualitaria proyectada,
+        # tabla de holguras de los cinco centros y corte de caja exacto.
+        bloque["equidad_y_holgura_nucleo"] = equidad_y_holgura_nucleo(
+            deltas, clases, reparacion=bloque["reparacion_nucleo"],
+            canonica=bloque["reparacion_canonica_l2"],
+            margen=bloque["margen_chebyshev"],
+            interior=bloque["interior_relativo_nucleo"],
+            politopo=bloque["politopo_extremo_nucleo"],
+            regateo=bloque["regateo_y_centros_nucleo"])
         # H26_1 · la geometría afín y Weber viajan con el recibo.
         bloque["metricas_nucleo"] = _bloque_metricas(
             eps25, verts25, clases, x_nu, delta_union, deltas)
@@ -5680,6 +5986,17 @@ def _self_test() -> int:
         banda39 = 0
         caja39 = 0
         tau_extremos39 = 0
+        # H40_1 · equidad y holgura: reparto igualitario proyectado, tabla de
+        # holguras de los cinco centros y corte de caja (teorema k<=3).
+        fallos40 = []
+        caja_exacta40 = 0
+        caja_no40 = 0
+        egal_en_nucleo40 = 0
+        var_pos40 = 0
+        kkt40 = 0
+        max_egal40 = 0
+        lorenz_max40 = 0
+        contraste40 = 0
         for familia in ("libre", "submodular"):
             for _ in range(60):
                 juego = {sub: 0 for n in range(1, 5)
@@ -6315,6 +6632,38 @@ def _self_test() -> int:
                     if _de_racional(dist39[clave39]) < 0:
                         fallos39.append((familia, "distancia"))
                 contraste39 += 1
+                # H40_1 · asignacion igualitaria, holguras de los cinco
+                # centros y corte de caja exacto.
+                e40 = equidad_y_holgura_nucleo(
+                    juego, clases24, reparacion=r33, canonica=l34,
+                    margen=m36, interior=i37, politopo=p38, regateo=r39)
+                if not e40["verificado"]:
+                    fallos40.append((familia, "certificado"))
+                if e40["corte_caja"]["es_corte_caja_exacto"]:
+                    caja_exacta40 += 1
+                else:
+                    caja_no40 += 1
+                    if not e40["corte_caja"]["vertices_fuera_nucleo"]:
+                        fallos40.append((familia, "testigo"))
+                if e40["holgura_coalicional_centros"][4]["en_nucleo"]:
+                    egal_en_nucleo40 += 1
+                else:
+                    fallos40.append((familia, "egal_fuera"))
+                var40 = _de_racional(e40["varianza_igualitaria_nucleo"])
+                if var40 > 0:
+                    var_pos40 += 1
+                if (var40 == 0) != (
+                        e40["distancia_cuadratica_reparto_igualitario"][
+                            "texto"] == "0/1"):
+                    fallos40.append((familia, "varianza"))
+                if (e40["proyeccion_kkt"]["primal_factible"]
+                        and e40["proyeccion_kkt"]["dual_factible"]):
+                    kkt40 += 1
+                if e40["centro_maxima_holgura"]["centro"] == "igualitario":
+                    max_egal40 += 1
+                if e40["igualitaria_lorenz_maxima"]:
+                    lorenz_max40 += 1
+                contraste40 += 1
         m_por_dim_legible = {d: sorted(v)
                              for d, v in sorted(m_por_dim38.items())}
         casos.append(("politopo_extremo_barrido", not fallos38,
@@ -6330,6 +6679,13 @@ def _self_test() -> int:
                       f"perm={perm39} perm_ks={perm_ks39} "
                       f"banda={banda39} caja={caja39} "
                       f"tau_extremos={tau_extremos39}", None))
+        casos.append(("equidad_holgura_barrido", not fallos40,
+                      f"juegos={contraste40} fallos={len(fallos40)} "
+                      f"caja_exacta={caja_exacta40} caja_no={caja_no40} "
+                      f"egal_en_nucleo={egal_en_nucleo40} "
+                      f"var>0={var_pos40} kkt={kkt40} "
+                      f"max_egal={max_egal40} lorenz_max={lorenz_max40}",
+                      None))
         casos.append(("interior_relativo_barrido", not fallos37,
                       f"juegos={contraste37} fallos={len(fallos37)} "
                       f"rho_int>0={rho_int_pos37} dims={dims37} "
@@ -7236,6 +7592,115 @@ def _self_test() -> int:
             and _dentro39["exceso_maximo"] == 0)
         casos.append(("regateo_membresia_canario", ok_mem39,
                       f"fuera=(2,2,0) testigo=ab exceso=1 dentro=(1,1,1)",
+                      None))
+
+        # H40_1 · hexagono k=3: el reparto igualitario (1,1,1) ya vive en el
+        # nucleo (proyeccion identidad, soporte vacio), varianza 0, caja
+        # exacta por el teorema k<=3 con 6 vertices de caja, holgura minima 1
+        # en los cinco centros y Lorenz maximal.
+        e40hex = equidad_y_holgura_nucleo(_j38p3, ("a", "b", "c"))
+        ok_e40hex = (
+            e40hex["verificado"]
+            and [v["texto"] for v in e40hex["reparto_igualitario"]]
+            == ["1/1", "1/1", "1/1"]
+            and [v["texto"] for v in e40hex["asignacion_igualitaria_nucleo"]]
+            == ["1/1", "1/1", "1/1"]
+            and e40hex["distancia_cuadratica_reparto_igualitario"]["texto"]
+            == "0/1"
+            and e40hex["varianza_igualitaria_nucleo"]["texto"] == "0/1"
+            and e40hex["proyeccion_kkt"]["soporte"] == []
+            and e40hex["proyeccion_kkt"]["primal_factible"]
+            and e40hex["proyeccion_kkt"]["dual_factible"]
+            and e40hex["centros_en_nucleo"] == 5
+            and all(f["holgura_minima"]["texto"] == "1/1"
+                    for f in e40hex["holgura_coalicional_centros"])
+            and e40hex["corte_caja"]["es_corte_caja_exacto"]
+            and e40hex["corte_caja"]["num_vertices_caja"] == 6
+            and e40hex["corte_caja"]["vertices_fuera_nucleo"] == []
+            and e40hex["corte_caja"]["coincide_cota_teorica"]
+            and e40hex["igualitaria_lorenz_maxima"])
+        casos.append(("equidad_hexagono_k3", ok_e40hex,
+                      f"egal=(1,1,1) var=0 caja=6 exacta holgura=1 lorenz",
+                      None))
+
+        # H40_1 · nucleo rigido (dim 0): la asignacion igualitaria coincide
+        # con el unico punto x = (8/3,-4/3,11/3), varianza 14/3 y caja de un
+        # solo vertice exacta.
+        e40d0 = equidad_y_holgura_nucleo(_j35d0, ("a", "b", "c"))
+        ok_e40d0 = (
+            e40d0["verificado"]
+            and [v["texto"] for v in e40d0["asignacion_igualitaria_nucleo"]]
+            == ["8/3", "-4/3", "11/3"]
+            and e40d0["varianza_igualitaria_nucleo"]["texto"] == "14/3"
+            and e40d0["corte_caja"]["es_corte_caja_exacto"]
+            and e40d0["corte_caja"]["num_vertices_caja"] == 1
+            and e40d0["centro_maxima_holgura"]["holgura_minima"]["texto"]
+            == "0/1")
+        casos.append(("equidad_dim0_k3", ok_e40d0,
+                      f"egal=(8/3,-4/3,11/3) var=14/3 caja=1 exacta",
+                      None))
+
+        # H40_1 · testigo natural k=4 (banco deterministico, familia libre,
+        # indice 1): la caja [d,u] no es exacta -- sus 10 vertices seccionados
+        # violan el nucleo, el primero en {c,d} con exceso 9/2 -- pero los
+        # cinco centros, y en particular x_Egal = (0,0,0,0) y x_KS, siguen
+        # dentro. El teorema de la caja solo se exige para k <= 3.
+        _j40 = {("a",): 0, ("b",): 8, ("c",): 7, ("d",): 4,
+                ("a", "b"): 1, ("a", "c"): 0, ("a", "d"): 3,
+                ("b", "c"): 5, ("b", "d"): 1, ("c", "d"): 4,
+                ("a", "b", "c"): 8, ("a", "b", "d"): 7,
+                ("a", "c", "d"): 6, ("b", "c", "d"): 5,
+                ("a", "b", "c", "d"): 0}
+        e40k4 = equidad_y_holgura_nucleo(_j40, ("a", "b", "c", "d"))
+        ok_e40k4 = (
+            e40k4["verificado"]
+            and not e40k4["corte_caja"]["es_corte_caja_exacto"]
+            and len(e40k4["corte_caja"]["vertices_fuera_nucleo"]) == 10
+            and e40k4["corte_caja"]["vertices_fuera_nucleo"][0]["coalicion"]
+            == ["c", "d"]
+            and e40k4["corte_caja"]["vertices_fuera_nucleo"][0]["exceso"][
+                "texto"] == "9/2"
+            and e40k4["corte_caja"]["coincide_cota_teorica"]
+            and [v["texto"] for v in e40k4["asignacion_igualitaria_nucleo"]]
+            == ["0/1", "0/1", "0/1", "0/1"]
+            and e40k4["varianza_igualitaria_nucleo"]["texto"] == "0/1"
+            and e40k4["centros_en_nucleo"] == 5
+            and e40k4["centro_maxima_holgura"]["centro"]
+            == "chebyshev_intrinseco"
+            and e40k4["centro_maxima_holgura"]["holgura_minima"]["texto"]
+            == "1/2")
+        casos.append(("equidad_caja_k4_testigo", ok_e40k4,
+                      f"10/10 vertices fuera testigo=cd exceso=9/2 "
+                      f"egal=(0,0,0,0) centros=5", None))
+
+        # H40_1 · canarios de las piezas auxiliares: vertices de la caja
+        # k=2, holgura sintetica y dominancia de Lorenz estricta.
+        _v40 = _vertices_caja_nucleo([Fraction(0), Fraction(0)],
+                                     [Fraction(2), Fraction(2)],
+                                     Fraction(3))
+        _cl40 = ("a", "b", "c")
+        _pro40 = [s for s in _subconjuntos(_cl40) if s != _cl40]
+        _ind40 = _indices_clases(_cl40)
+        _hfuera = _holgura_coalicional([Fraction(2), Fraction(2), Fraction(0)],
+                                       _j38p3, _pro40, _ind40)
+        _hdentro = _holgura_coalicional([Fraction(1), Fraction(1), Fraction(1)],
+                                        _j38p3, _pro40, _ind40)
+        ok_aux40 = (
+            _v40 == [(Fraction(1), Fraction(2)),
+                     (Fraction(2), Fraction(1))]
+            and not _hfuera["en_nucleo"]
+            and _hfuera["exceso_maximo"] == 1
+            and _hfuera["coalicion_mas_tensa"] == ("a", "b")
+            and _hdentro["en_nucleo"]
+            and _hdentro["holgura_minima"] == 1
+            and _lorenz_domina([Fraction(2), Fraction(2)],
+                               [Fraction(1), Fraction(3)])
+            and not _lorenz_domina([Fraction(1), Fraction(3)],
+                                   [Fraction(2), Fraction(2)])
+            and not _lorenz_domina([Fraction(1), Fraction(2)],
+                                   [Fraction(1), Fraction(2)]))
+        casos.append(("equidad_auxiliares_canario", ok_aux40,
+                      f"caja2=(1,2),(2,1) fuera=ab/1 dentro=holm1 lorenz",
                       None))
 
         # H32_1 · canario real de `agent-browser`: dos camaras, muro en 3/5

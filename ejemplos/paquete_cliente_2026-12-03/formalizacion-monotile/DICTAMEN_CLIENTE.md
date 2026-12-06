@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `5f35f24fcc222620` |
-| `A` | atestación Lean | sí | 0 | 0 | 0 | `039d93c6ef4aea25` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `5480f9e8d098cb53` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `713f5ebc3e4bfbc6` |
+| `A` | atestación Lean | sí | 0 | 0 | 0 | `e2397b849eadccab` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `6d4a7365429c625d` |
 
 - materia medida: 59
 - identidad entre aristas: cierra
@@ -458,6 +458,24 @@ baricentro frente al diámetro.
 - `τ* = 1/2` · `x^KS = `cli_ejemplos` -35/2 · `documentacion` 11/2 · `nucleo` 12/1 · `pruebas` 0/1` · eficiente: sí · en caja: sí · en núcleo: sí
 - `E₂²(x^Bar) = 961/2` en la banda `D₂²/4 ≤ E₂² ≤ D₂²` (`[961/2, 1922/1]`): sí · cota de caja `ΣΔ_i² = 1922/1 ≥ D₂²`: sí
 - distancias cuadráticas: `‖x^Bar−x†‖² = 0/1` · `‖x^Bar−x^Cheb,int‖² = 0/1` · `‖x^KS−x†‖² = 0/1` · `m = k!`: no
+
+
+### Equidad, holgura coalicional y corte de caja
+
+La asignación igualitaria `x^Egal = π_{C₀}((c̃(N)/k)·1)` es la
+proyección euclídea exacta del reparto igualitario sobre el
+núcleo, resuelta por conjunto activo y KKT (`μ_S ≥ 0`). Se mide
+la holgura coalicional `s(x) = min_S (c̃(S) − x(S))` de los cinco
+centros canónicos y se certifica si la caja `B = [d,u]` cortada
+por la eficiencia agota el núcleo: para `k ≤ 3` el corte es
+exacto por el teorema de la caja; para `k = 4` se publica el
+testigo cuando falla.
+
+- `x^Egal = `cli_ejemplos` 0/1 · `documentacion` 0/1 · `nucleo` 0/1 · `pruebas` 0/1` · reparto igualitario `c̃(N)/k`: 5 centros en núcleo · `Var(x^Egal) = 0/1` · `‖x^Egal−(c̃(N)/k)·1‖² = 0/1`
+- KKT de la proyección: soporte `∅` · primal factible: sí · dual factible: sí
+- holgura mínima por centro: `proyeccion` 0/1 · `chebyshev_intrinseco` 0/1 · `baricentro` 0/1 · `kalai_smorodinsky` 0/1 · `igualitario` 0/1 · centro de máxima holgura `proyeccion` con `0/1`
+- Lorenz: `x^Egal` maximal: sí · dominadores estrictos: ∅
+- caja `[d,u]`: `d = -35/1 · 0/1 · 0/1 · 0/1` · `u = 0/1 · 11/1 · 24/1 · 0/1` · vértices de caja: `4` · fuera del núcleo: `0` · testigo: ∅ · corte exacto: sí · cota teórica `k ≤ 3`: sí
 
 
 κ negativo en un par cuenta obligaciones que cruzan esa frontera;

@@ -1287,6 +1287,69 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             "",
         ]
 
+    eq = ak.get("equidad_y_holgura_nucleo") or {}
+    if eq:
+        def _txt9(x):
+            return x.get("texto") if isinstance(x, dict) else "—"
+
+        egal9 = " · ".join("`%s` %s" % (v.get("clase"), _txt9(v))
+                          for v in eq.get("asignacion_igualitaria_nucleo") or [])
+        kkt9 = eq.get("proyeccion_kkt") or {}
+        soporte9 = ("+".join("".join(s) for s in kkt9.get("soporte") or [])
+                    or "∅")
+        tabla9 = eq.get("holgura_coalicional_centros") or []
+        filas9 = " · ".join(
+            "`%s` %s%s" % (f.get("centro"),
+                           _txt9(f.get("holgura_minima")),
+                           "" if f.get("en_nucleo") else " (fuera)")
+            for f in tabla9)
+        caja9 = eq.get("corte_caja") or {}
+        d9 = " · ".join(_txt9(v) for v in caja9.get("desacuerdo") or [])
+        u9 = " · ".join(_txt9(v) for v in caja9.get("utopico") or [])
+        fuera9 = caja9.get("vertices_fuera_nucleo") or []
+        testigo9 = ("∅" if not fuera9 else
+                    "`%s` exceso `%s`" % ("+".join(fuera9[0].get("coalicion")
+                                                  or []),
+                                          _txt9(fuera9[0].get("exceso"))))
+        mejor9 = eq.get("centro_maxima_holgura") or {}
+        domin9 = ("+".join(eq.get("dominadores_lorenz_igualitaria") or [])
+                  or "∅")
+        lineas += [
+            "",
+            "### Equidad, holgura coalicional y corte de caja",
+            "",
+            "La asignación igualitaria `x^Egal = π_{C₀}((c̃(N)/k)·1)` es la",
+            "proyección euclídea exacta del reparto igualitario sobre el",
+            "núcleo, resuelta por conjunto activo y KKT (`μ_S ≥ 0`). Se mide",
+            "la holgura coalicional `s(x) = min_S (c̃(S) − x(S))` de los cinco",
+            "centros canónicos y se certifica si la caja `B = [d,u]` cortada",
+            "por la eficiencia agota el núcleo: para `k ≤ 3` el corte es",
+            "exacto por el teorema de la caja; para `k = 4` se publica el",
+            "testigo cuando falla.",
+            "",
+            f"- `x^Egal = {egal9}` · reparto igualitario "
+            f"`c̃(N)/k`: {eq.get('centros_en_nucleo')} centros en núcleo · "
+            f"`Var(x^Egal) = {_txt9(eq.get('varianza_igualitaria_nucleo'))}` · "
+            f"`‖x^Egal−(c̃(N)/k)·1‖² = "
+            f"{_txt9(eq.get('distancia_cuadratica_reparto_igualitario'))}`",
+            f"- KKT de la proyección: soporte `{soporte9}` · primal "
+            f"factible: {'sí' if kkt9.get('primal_factible') else 'NO'} · "
+            f"dual factible: {'sí' if kkt9.get('dual_factible') else 'NO'}",
+            f"- holgura mínima por centro: {filas9} · centro de máxima "
+            f"holgura `{mejor9.get('centro')}` con "
+            f"`{_txt9(mejor9.get('holgura_minima'))}`",
+            f"- Lorenz: `x^Egal` maximal: "
+            f"{'sí' if eq.get('igualitaria_lorenz_maxima') else 'no'} · "
+            f"dominadores estrictos: {domin9}",
+            f"- caja `[d,u]`: `d = {d9}` · `u = {u9}` · vértices de caja: "
+            f"`{caja9.get('num_vertices_caja')}` · fuera del núcleo: "
+            f"`{len(fuera9)}` · testigo: {testigo9} · corte exacto: "
+            f"{'sí' if caja9.get('es_corte_caja_exacto') else 'no'} · cota "
+            f"teórica `k ≤ 3`: "
+            f"{'sí' if caja9.get('coincide_cota_teorica') else 'NO'}",
+            "",
+        ]
+
     lineas += [
         "",
         "κ negativo en un par cuenta obligaciones que cruzan esa frontera;",
@@ -2690,6 +2753,90 @@ def _self_test() -> int:
                       _resellar(doc_g39f, raiz / "cliente-k-regateo-ausente")
                       == 3,
                       "paquete de Acto 38 sin regateo -> rc 3"))
+
+        # --- H40_2 · equidad y holgura: el verificador autonomo acepta la
+        # asignacion igualitaria k=2 y el hexagono k=3 (caja exacta, 6
+        # vertices) y refuta la varianza y la bandera de corte manipuladas;
+        # un paquete de Acto 39 sin el bloque no cierra. El testigo k=4 del
+        # banco deterministico ejercita la rama de corte inexacto.
+        eq40k2 = unificado.equidad_y_holgura_nucleo(
+            juego_rep, ("a", "b"), reparacion=bl_rep, canonica=bl_l2)
+        err_e40: list[str] = []
+        vk._nk_equidad_holgura(g_rep, ("a", "b"), eq40k2, bl_l2, err_e40)
+        casos.append(("cliente_k_equidad_positivo", not err_e40,
+                      f"egal={[v['texto'] for v in eq40k2['asignacion_igualitaria_nucleo']]} "
+                      f"var={eq40k2['varianza_igualitaria_nucleo']['texto']} "
+                      f"caja={eq40k2['corte_caja']['es_corte_caja_exacto']} "
+                      f"errores={len(err_e40)}"))
+        _rep40h = unificado.reparacion_minima_nucleo(
+            juego_hex39, ("a", "b", "c"))
+        _l240h = unificado.reparacion_canonica_l2(
+            juego_hex39, ("a", "b", "c"), reparacion=_rep40h)
+        eq40hex = unificado.equidad_y_holgura_nucleo(
+            juego_hex39, ("a", "b", "c"), reparacion=_rep40h,
+            canonica=_l240h)
+        err_e40h: list[str] = []
+        vk._nk_equidad_holgura(_g39h, ("a", "b", "c"), eq40hex, _l240h,
+                               err_e40h)
+        ok_e40hex = (
+            not err_e40h
+            and [v["texto"] for v in eq40hex["asignacion_igualitaria_nucleo"]]
+            == ["1/1", "1/1", "1/1"]
+            and eq40hex["corte_caja"]["es_corte_caja_exacto"]
+            and eq40hex["corte_caja"]["num_vertices_caja"] == 6
+            and eq40hex["centros_en_nucleo"] == 5)
+        casos.append(("cliente_k_equidad_hexagono", ok_e40hex,
+                      f"egal=(1,1,1) caja=6 exacta "
+                      f"errores={len(err_e40h)}"))
+        eq40r = _copy.deepcopy(eq40k2)
+        fila = eq40r["varianza_igualitaria_nucleo"]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        err_e40r: list[str] = []
+        vk._nk_equidad_holgura(g_rep, ("a", "b"), eq40r, bl_l2, err_e40r)
+        casos.append(("cliente_k_equidad_varianza", bool(err_e40r),
+                      f"varianza incoherente -> {len(err_e40r)} errores"))
+        eq40f = _copy.deepcopy(eq40hex)
+        eq40f["corte_caja"]["es_corte_caja_exacto"] = False
+        err_e40f: list[str] = []
+        vk._nk_equidad_holgura(_g39h, ("a", "b", "c"), eq40f, _l240h,
+                               err_e40f)
+        casos.append(("cliente_k_equidad_caja_bandera", bool(err_e40f),
+                      f"bandera de corte incoherente -> "
+                      f"{len(err_e40f)} errores"))
+        _j40 = {("a",): 0, ("b",): 8, ("c",): 7, ("d",): 4,
+                ("a", "b"): 1, ("a", "c"): 0, ("a", "d"): 3,
+                ("b", "c"): 5, ("b", "d"): 1, ("c", "d"): 4,
+                ("a", "b", "c"): 8, ("a", "b", "d"): 7,
+                ("a", "c", "d"): 6, ("b", "c", "d"): 5,
+                ("a", "b", "c", "d"): 0}
+        _cl40 = ("a", "b", "c", "d")
+        _rep40 = unificado.reparacion_minima_nucleo(_j40, _cl40)
+        _l240 = unificado.reparacion_canonica_l2(_j40, _cl40,
+                                                 reparacion=_rep40)
+        eq40k4 = unificado.equidad_y_holgura_nucleo(
+            _j40, _cl40, reparacion=_rep40, canonica=_l240)
+
+        def _g40(s, _j=_j40):
+            s = tuple(sorted(s))
+            return _Fr(0) if not s else _Fr(_j[s])
+
+        err_e40k4: list[str] = []
+        vk._nk_equidad_holgura(_g40, _cl40, eq40k4, _l240, err_e40k4)
+        ok_e40k4 = (
+            not err_e40k4
+            and not eq40k4["corte_caja"]["es_corte_caja_exacto"]
+            and len(eq40k4["corte_caja"]["vertices_fuera_nucleo"]) == 10
+            and eq40k4["corte_caja"]["coincide_cota_teorica"])
+        casos.append(("cliente_k_equidad_k4_testigo", ok_e40k4,
+                      f"fuera=10 exacto=False "
+                      f"errores={len(err_e40k4)}"))
+        doc_e40f = _copy.deepcopy(res_k["rec"])
+        del doc_e40f["acoplamiento_k"]["equidad_y_holgura_nucleo"]
+        casos.append(("cliente_k_equidad_ausente",
+                      _resellar(doc_e40f, raiz / "cliente-k-equidad-ausente")
+                      == 3,
+                      "paquete de Acto 39 sin equidad -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

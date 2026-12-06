@@ -2182,6 +2182,29 @@ CRITERIO_REGATEO_CENTROS = (
     "x_Cheb,int (centro de Chebyshev intrinseco) y x_KS. Todo es int y "
     "Fraction: cero float, cero red, cero reloj."
 )
+CRITERIO_EQUIDAD_HOLGURA = (
+    "equidad y holgura coalicional del nucleo restaurado. Sobre c~ = c + "
+    "dc+ y sus vertices V(c~) = Ext(C_0(c~)) se define la caja B = [d, u] "
+    "con d_i = min_V v_i y u_i = max_V v_i. La asignacion igualitaria es "
+    "la proyeccion euclidea exacta x_Egal = pi_{C_0}((c~(N)/k)·1) del "
+    "reparto igualitario sobre el nucleo, resuelta por conjunto activo y "
+    "KKT con multiplicadores propios mu_S >= 0; se publica la distancia "
+    "cuadratica al reparto igualitario y la varianza igualitaria "
+    "Var(x_Egal) = (1/k) sum_i (x_Egal_i - c~(N)/k)^2. Para cada uno de "
+    "los cinco centros canonicos (proyeccion de Shapley x_daga, Chebyshev "
+    "intrinseco x_Cheb,int, baricentro extremo x_Bar, Kalai-Smorodinsky "
+    "x_KS e igualitario x_Egal) se mide la holgura coalicional s(x) = "
+    "min_{S propia} (c~(S) - x(S)), el exceso maximo e(x) = -s(x) y la "
+    "coalicion mas tensa; el centro de maxima holgura maximiza s(x) con "
+    "desempate canonico. El corte de caja certifica si B ∩ {x(N)=c~(N)} = "
+    "C_0 comprobando que todo vertice de la caja cumple las cotas "
+    "propias: para k <= 3 el corte es exacto (los cortes de pares son "
+    "consecuencia de las cotas individuales y de la eficiencia), para k = "
+    "4 puede fallar y se publica el testigo (vertice de caja, coalicion "
+    "violada y exceso). Se publican ademas los perfiles de Lorenz "
+    "ordenados de los centros y la dominancia de Lorenz del igualitario. "
+    "Todo es int y Fraction: cero float, cero red, cero reloj."
+)
 
 
 def _nk_simplex_max(A, b, c):
@@ -2809,6 +2832,239 @@ def _nk_regateo_centros(g, clases, bloque, rep_l2, e):
     if bloque != esperado:
         e.append("regateo: no coincide")
     chk(e, bloque.get("verificado") is True, "regateo: verificado")
+
+
+def _nk_vertices_caja(desacuerdo, utopico, total):
+    """Vertices exactos de B ∩ {x(N)=total} (k-1 coordenadas en la cota)."""
+    from itertools import product
+    k = len(desacuerdo)
+    vistos = set()
+    for i in range(k):
+        otros = [j for j in range(k) if j != i]
+        for combo in product(*[(desacuerdo[j], utopico[j]) for j in otros]):
+            x = list(combo)
+            x.insert(i, total - sum(combo, Fraction(0)))
+            if desacuerdo[i] <= x[i] <= utopico[i]:
+                vistos.add(tuple(x))
+    return sorted(vistos)
+
+
+def _nk_holgura(x, g, propias, indices):
+    holguras = {s: g(s) - sum((x[i] for i in indices[s]), Fraction(0))
+                for s in propias}
+    tensa = min(holguras, key=lambda s: (holguras[s], -len(s), s))
+    minima = holguras[tensa]
+    return {
+        "en_nucleo": minima >= 0,
+        "holgura_minima": minima,
+        "coalicion_mas_tensa": tensa,
+        "exceso_maximo": max(Fraction(0), -minima),
+        "coaliciones_tensas": sum(1 for v in holguras.values() if v == 0),
+    }
+
+
+def _nk_lorenz_domina(a, b):
+    sa, sb = sorted(a), sorted(b)
+    ca = cb = Fraction(0)
+    estricta = False
+    for i in range(len(sa)):
+        ca += sa[i]
+        cb += sb[i]
+        if ca < cb:
+            return False
+        if ca > cb:
+            estricta = True
+    return estricta
+
+
+def _nk_equidad_calcula(g, clases):
+    """Rehace la asignacion igualitaria y la tabla de holguras desde `c~`."""
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    indices = _nk_indices(clases)
+    politopo = _nk_politopo_calcula(g, clases)
+    verts = [[Fraction(v["num"], v["den"]) for v in fila]
+             for fila in politopo["vertices_extremos"]]
+    if not verts:
+        raise ValueError("equidad: nucleo sin vertices")
+    total = Fraction(g(clases))
+    desacuerdo = [min(v[i] for v in verts) for i in range(k)]
+    utopico = [max(v[i] for v in verts) for i in range(k)]
+    media = total / k
+    reparto_igual = [media] * k
+    proyeccion = _nk_proyeccion_least_core(g, clases, reparto_igual,
+                                           nivel=Fraction(0))
+    x_egal = list(proyeccion["x"])
+    distancia = _nk_d2(x_egal, reparto_igual)
+    varianza = sum((x_egal[i] - media) ** 2 for i in range(k)) / k
+
+    marginales = _nk_marginales(g, clases)
+    y = [sum((v[i] for v in marginales), Fraction(0)) / len(marginales)
+         for i in range(k)]
+    x_daga = _nk_proyeccion_least_core(g, clases, y,
+                                       nivel=Fraction(0))["x"]
+    interior = _nk_interior_calcula(g, clases)
+    x_cheb = [Fraction(v["num"], v["den"])
+              for v in interior["centro_chebyshev_intrinseco"]]
+    x_bar = [Fraction(v["num"], v["den"])
+             for v in politopo["baricentro_extremo"]]
+    regateo = _nk_regateo_calcula(g, clases)
+    x_ks = [Fraction(v["num"], v["den"])
+            for v in regateo["solucion_kalai_smorodinsky"]]
+    centros = [
+        ("proyeccion", x_daga),
+        ("chebyshev_intrinseco", x_cheb),
+        ("baricentro", x_bar),
+        ("kalai_smorodinsky", x_ks),
+        ("igualitario", x_egal),
+    ]
+    tabla = []
+    for nombre, x in centros:
+        h = _nk_holgura(x, g, propias, indices)
+        tabla.append({
+            "centro": nombre,
+            "asignacion": [{"clase": c, **_nk_rat(x[i])}
+                           for i, c in enumerate(clases)],
+            "en_nucleo": h["en_nucleo"],
+            "holgura_minima": _nk_rat(h["holgura_minima"]),
+            "coalicion_mas_tensa": list(h["coalicion_mas_tensa"]),
+            "exceso_maximo": _nk_rat(h["exceso_maximo"]),
+            "coaliciones_tensas": h["coaliciones_tensas"],
+        })
+    mejor = tabla[0]
+    for fila in tabla[1:]:
+        if (Fraction(fila["holgura_minima"]["num"],
+                     fila["holgura_minima"]["den"])
+                > Fraction(mejor["holgura_minima"]["num"],
+                           mejor["holgura_minima"]["den"])):
+            mejor = fila
+
+    perfiles = []
+    for nombre, x in centros:
+        ordenada = sorted(x)
+        acumulada = []
+        acc = Fraction(0)
+        for valor in ordenada:
+            acc += valor
+            acumulada.append(_nk_rat(acc))
+        perfiles.append({
+            "centro": nombre,
+            "ordenada": [_nk_rat(v) for v in ordenada],
+            "acumulada": acumulada,
+        })
+    dominadores = [nombre for nombre, x in centros
+                   if nombre != "igualitario" and _nk_lorenz_domina(x, x_egal)]
+
+    vertices_caja = _nk_vertices_caja(desacuerdo, utopico, total)
+    fuera = []
+    for punto in vertices_caja:
+        h = _nk_holgura(list(punto), g, propias, indices)
+        if not h["en_nucleo"]:
+            fuera.append({
+                "punto": [_nk_rat(v) for v in punto],
+                "coalicion": list(h["coalicion_mas_tensa"]),
+                "exceso": _nk_rat(h["exceso_maximo"]),
+            })
+    exacto = not fuera
+    coincide_cota = (k <= 3 and exacto) or (k > 3)
+    if k <= 3 and not exacto:
+        raise ValueError("equidad: corte de caja inexacto con k <= 3")
+    tabla_ok = all(
+        Fraction(f["exceso_maximo"]["num"], f["exceso_maximo"]["den"])
+        == max(Fraction(0), -Fraction(f["holgura_minima"]["num"],
+                                      f["holgura_minima"]["den"]))
+        and f["en_nucleo"] == (Fraction(f["holgura_minima"]["num"],
+                                        f["holgura_minima"]["den"]) >= 0)
+        for f in tabla)
+    h_egal = _nk_holgura(x_egal, g, propias, indices)
+    verificado = (
+        proyeccion["primal_factible"] and proyeccion["dual_factible"]
+        and sum(x_egal, Fraction(0)) == total
+        and h_egal["en_nucleo"]
+        and varianza >= 0 and distancia >= 0
+        and exacto == (len(fuera) == 0)
+        and coincide_cota and tabla_ok
+        and politopo.get("verificado", False)
+        and regateo.get("verificado", False)
+    )
+    return {
+        "metodo": "equidad-holgura-nucleo-v1",
+        "criterio": CRITERIO_EQUIDAD_HOLGURA,
+        "clases": list(clases),
+        "reparto_igualitario": [_nk_rat(v) for v in reparto_igual],
+        "asignacion_igualitaria_nucleo": [
+            {"clase": c, **_nk_rat(x_egal[i])}
+            for i, c in enumerate(clases)],
+        "proyeccion_kkt": {
+            "soporte": proyeccion["soporte"],
+            "multiplicadores": proyeccion["multiplicadores"],
+            "multiplicador_eficiencia": proyeccion["multiplicador_eficiencia"],
+            "primal_factible": proyeccion["primal_factible"],
+            "dual_factible": proyeccion["dual_factible"],
+        },
+        "distancia_cuadratica_reparto_igualitario": _nk_rat(distancia),
+        "varianza_igualitaria_nucleo": _nk_rat(varianza),
+        "holgura_coalicional_centros": tabla,
+        "centro_maxima_holgura": {
+            "centro": mejor["centro"],
+            "holgura_minima": mejor["holgura_minima"],
+        },
+        "centros_en_nucleo": sum(1 for f in tabla if f["en_nucleo"]),
+        "perfiles_lorenz": perfiles,
+        "dominadores_lorenz_igualitaria": dominadores,
+        "igualitaria_lorenz_maxima": not dominadores,
+        "corte_caja": {
+            "desacuerdo": [_nk_rat(v) for v in desacuerdo],
+            "utopico": [_nk_rat(v) for v in utopico],
+            "num_vertices_caja": len(vertices_caja),
+            "vertices_fuera_nucleo": fuera,
+            "es_corte_caja_exacto": exacto,
+            "cota_teorica_k_menor_igual_3": True,
+            "coincide_cota_teorica": coincide_cota,
+        },
+        "verificado": verificado,
+    }
+
+
+def _nk_equidad_holgura(g, clases, bloque, rep_l2, e):
+    """Verifica la equidad y la holgura recomputando `c~` desde L2."""
+    clases = tuple(sorted(clases))
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    claves = {"metodo", "criterio", "clases", "reparto_igualitario",
+              "asignacion_igualitaria_nucleo", "proyeccion_kkt",
+              "distancia_cuadratica_reparto_igualitario",
+              "varianza_igualitaria_nucleo", "holgura_coalicional_centros",
+              "centro_maxima_holgura", "centros_en_nucleo",
+              "perfiles_lorenz", "dominadores_lorenz_igualitaria",
+              "igualitaria_lorenz_maxima", "corte_caja", "verificado"}
+    if not isinstance(bloque, dict) or set(bloque) != claves:
+        e.append("equidad: claves")
+        return
+    chk(e, bloque.get("metodo") == "equidad-holgura-nucleo-v1",
+        "equidad: metodo")
+    chk(e, bloque.get("criterio") == CRITERIO_EQUIDAD_HOLGURA,
+        "equidad: criterio")
+    chk(e, bloque.get("clases") == list(clases), "equidad: clases")
+    if not isinstance(rep_l2, dict):
+        e.append("equidad: reparacion L2 ausente")
+        return
+    delta = _nk_mapa_coal(rep_l2.get("delta_canonico"), "valor",
+                          "equidad: delta L2", e)
+    if delta is None or set(delta) != set(propias):
+        e.append("equidad: cobertura delta")
+        return
+    reparado = {s: g(s) + delta[s] for s in propias}
+    reparado[clases] = g(clases)
+
+    def _g_rep(s, _r=reparado):
+        t = tuple(sorted(s))
+        return Fraction(0) if not t else _r[t]
+
+    esperado = _nk_equidad_calcula(_g_rep, clases)
+    if bloque != esperado:
+        e.append("equidad: no coincide")
+    chk(e, bloque.get("verificado") is True, "equidad: verificado")
 
 
 def _nk_bloque_intervalos(vertices, clases, x_nu):
@@ -3730,7 +3986,7 @@ def nucleolo_k(ak, g, clases, phi, e):
                "reparacion_nucleo", "reparacion_canonica_l2",
                "nucleo_restaurado_canonico", "margen_chebyshev",
                "interior_relativo_nucleo", "politopo_extremo_nucleo",
-               "regateo_y_centros_nucleo")
+               "regateo_y_centros_nucleo", "equidad_y_holgura_nucleo")
     if n > 5:
         chk(e, all(ak.get(k) is None
                    for k in nombres + ("proyeccion_nucleo",)),
@@ -3785,6 +4041,8 @@ def nucleolo_k(ak, g, clases, phi, e):
                          ak.get("reparacion_canonica_l2"), e)
     _nk_regateo_centros(g, clases, ak.get("regateo_y_centros_nucleo"),
                         ak.get("reparacion_canonica_l2"), e)
+    _nk_equidad_holgura(g, clases, ak.get("equidad_y_holgura_nucleo"),
+                        ak.get("reparacion_canonica_l2"), e)
     if n <= 4:
         beta_ef = {f["clase"]: Fraction(f["valor"]["num"],
                                        f["valor"]["den"])
@@ -3825,7 +4083,7 @@ def acop_k(c, e):
              "reparacion_nucleo", "reparacion_canonica_l2",
              "nucleo_restaurado_canonico", "margen_chebyshev",
              "interior_relativo_nucleo", "politopo_extremo_nucleo",
-             "regateo_y_centros_nucleo"}
+             "regateo_y_centros_nucleo", "equidad_y_holgura_nucleo"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),
