@@ -2332,6 +2332,11 @@ RAICES_K8_EXTERNAS = {
     "sintesis-corpus-b2b-v314": "~/sintesis-corpus-b2b",
     "puente-unificado-obstruccion-v18": "~/puente-unificado-obstruccion",
     "protocol-core-a37": "~/protocol-core",
+    "protocol-core-a39": "~/protocol-core",
+    "formalizacion-monotile-h44": "~/formalizacion-monotile",
+    "sintesis-corpus-b2b-v315": "~/sintesis-corpus-b2b",
+    "exact-lattice-quantiles-v59": "~/exact-lattice-quantiles",
+    "auditoria-circuitos-fp-v26": "~/auditoria-circuitos-fp",
 }
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
@@ -2736,6 +2741,36 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "commit": "b53f0b7",
         "artefactos": {},
         "textos": {"anillos37": "COMPOSICION.md"},
+    },
+    # Acto 49 · H49_3: anillo 39 (Shapley resistivo, sandwich de Sturm y
+    # flujo de Thomson), H44 (deflacion entera y bezout de Pell-3), v3.15.0
+    # (custodia sellada), v0.59.0 (semiprimos y nervio cordal) y v2.6.0
+    # (derivada cromatica, calibre y perfil estructural), en pines sufijados.
+    "protocol-core-a39": {
+        "commit": "06608bf",
+        "artefactos": {},
+        "textos": {"anillos39": "COMPOSICION.md"},
+    },
+    "formalizacion-monotile-h44": {
+        "commit": "193f12b",
+        "artefactos": {},
+        "textos": {"readme44": "README.md"},
+    },
+    "sintesis-corpus-b2b-v315": {
+        "commit": "0c79444",
+        "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
+        "textos": {"scb315": "SINTESIS_TEORICA_CORPUS.md"},
+    },
+    "exact-lattice-quantiles-v59": {
+        "commit": "9f37a22",
+        "artefactos": {},
+        "textos": {"readme59": "README.md"},
+    },
+    "auditoria-circuitos-fp-v26": {
+        "commit": "657777e",
+        "artefactos": {"recibo26": "RECIBO_CIRCUITO_FP.json"},
+        "textos": {"readme49": "README.md",
+                   "teoria49": "TEORIA_CIRCUITOS_FP.md"},
     },
 }
 
@@ -16040,6 +16075,231 @@ def k8_protocol_anillos37(reg: Registro, rel: str, texto: str) -> None:
             "la cota de isotropia separa 548 de 361")
 
 
+def k8_protocol_anillos39(reg: Registro, rel: str, texto: str) -> None:
+    """Anillo 39: Shapley resistivo, sandwich de Sturm y flujo de Thomson."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.39.titulo", rel, True,
+            "El anillo 39 apila tres lecturas nuevas sobre el 38:" in plano,
+            "el anillo 39 apila tres lecturas sobre el 38")
+    _k8_ley(reg, f"K8.{rel}.39.cascada", rel, True,
+            all(f in plano for f in (
+                "`wiener_kirchhoff_platonicos` → "
+                "`shapley_resistivo_foster` (39a) → "
+                "`sandwich_sturm_conectividad` (39b) → "
+                "`flujo_thomson_platonicos` (39c)"))
+            and "P-391a" in plano and "P-391e" in plano,
+            "la cascada opt-in encadena 39a, 39b y 39c")
+    _k8_ley(reg, f"K8.{rel}.39.shapley", rel, True,
+            "**39a — el valor de Shapley del rango gráfico.**" in plano,
+            "39a publica el Shapley del rango grafico")
+    _k8_ley(reg, f"K8.{rel}.39.sturm", rel, True,
+            "**39b — el sandwich racional de conectividad.**" in plano,
+            "39b cierra el sandwich de Sturm")
+    _k8_ley(reg, f"K8.{rel}.39.thomson", rel, True,
+            "**39c — el flujo de Thomson.**" in plano,
+            "39c publica el flujo de Thomson")
+    _k8_ley(reg, f"K8.{rel}.39.tabla", rel, True,
+            "| `K₄` (TET) | 6 | `1/2` | `1/2` | `3` |" in plano,
+            "la tabla del 39 publica el tetraedro exacto")
+
+
+def k8_fm_h44_readme(reg: Registro, rel: str, texto: str) -> None:
+    """README H44: deflacion entera, escalado y Bezout de Pell-3."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.44r.titulo", rel, True,
+            "## 56. `H44`: deflación entera del Spectre, escalado "
+            "cuadrático, homotopía de conos y Bézout de Pell-3" in texto,
+            "el README abre la seccion H44")
+    _k8_ley(reg, f"K8.{rel}.44r.deflacion", rel, True,
+            "**Deflación entera.**" in plano,
+            "la deflacion entera se enuncia")
+    _k8_ley(reg, f"K8.{rel}.44r.inversa", rel, True,
+            "D·specM = specM·D = I, det(D) = 1," in plano,
+            "D es inversa bilateral de specM con determinante uno")
+    _k8_ley(reg, f"K8.{rel}.44r.escalado", rel, True,
+            "`13` potencias" in plano and "`20` igualdades matriciales"
+            in plano,
+            "el verificador recorre 13 potencias y 20 igualdades")
+    _k8_ley(reg, f"K8.{rel}.44r.bezout", rel, True,
+            "bezout_pell3: aₙb_{n+1} − a_{n+1}bₙ = 1," in plano,
+            "la identidad de Bezout lleva el signo correcto")
+    _k8_ley(reg, f"K8.{rel}.44r.lean", rel, True,
+            "`DeflacionSpectreHomotopiaConoBezoutPellH44.lean`" in plano,
+            "el certificado Lean de H44 se nombra")
+
+
+def k8_scb_v315(reg: Registro, rel: str, doc: dict) -> None:
+    """`RECIBO_MAESTRO_CORPUS` v3.15.0: custodia sellada."""
+    _k8_ley(reg, f"K8.{rel}.315.version", rel, "3.15.0",
+            doc.get("version"), "el pin mide la version 3.15.0")
+    _k8_ley(reg, f"K8.{rel}.315.esquema", rel, "recibo-maestro-corpus-v2",
+            doc.get("esquema"), "el maestro usa el esquema v2")
+    _k8_ley(reg, f"K8.{rel}.315.sha", rel,
+            "a2cc12daa1c655113d0eac5d2e91b6bb1f3eeb61bbc3ba3499d3af73cae38f77",
+            doc.get("sha256"), "el maestro v3.15.0 conserva su sello")
+    res = (doc.get("resumen") if isinstance(doc.get("resumen"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.315.resumen", rel,
+            {"dominios": 5, "medidas": 37, "origenes": 17,
+             "origenes_verificados": 17, "sellados": 5, "en_curso": 0},
+            {k: res.get(k) for k in ("dominios", "medidas", "origenes",
+                                     "origenes_verificados", "sellados",
+                                     "en_curso")},
+            "el resumen de v3.15.0 cierra sus seis conteos")
+    _k8_ley(reg, f"K8.{rel}.315.leyes", rel, [4, 5],
+            [len(doc.get("leyes") or []), len(doc.get("dominios") or [])],
+            "el corpus declara cuatro leyes y cinco dominios")
+    doms = (doc.get("dominios") if isinstance(doc.get("dominios"), list)
+            else [])
+    cust = next((d for d in doms if isinstance(d, dict)
+                 and d.get("dominio") == "custodia-toolkit"), {})
+    med = (cust.get("medidas") if isinstance(cust.get("medidas"), dict)
+           else {})
+    _k8_ley(reg, f"K8.{rel}.315.custodia", rel,
+            {"aptos": 5, "brecha_delta_g": 45, "dictamen": "NO_APTO",
+             "no_aptos": 2, "sujetos": 8, "superficie_declarada": 503,
+             "superficie_sostenida": 458},
+            {k: med.get(k) for k in ("aptos", "brecha_delta_g", "dictamen",
+                                     "no_aptos", "sujetos",
+                                     "superficie_declarada",
+                                     "superficie_sostenida")},
+            "custodia declara ocho sujetos, 503 sostenidas y 45 de frontera")
+
+
+def k8_scb_v315_teoria(reg: Registro, rel: str, texto: str) -> None:
+    """SINTESIS v3.15.0: la sintesis conserva su tesis y su autoria."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.315t.autor", rel, True,
+            "**Alexis Roman** · ORCID" in texto,
+            "la sintesis declara autoria y ORCID")
+    _k8_ley(reg, f"K8.{rel}.315t.tesis", rel, True,
+            "una proyección aislada no certifica la cantidad conjunta" in plano,
+            "la sintesis sostiene la tesis del acoplamiento")
+    _k8_ley(reg, f"K8.{rel}.315t.cinco", rel, True,
+            "Cinco motores independientes" in plano,
+            "la sintesis enumera los cinco motores")
+    _k8_ley(reg, f"K8.{rel}.315t.sello", rel, True,
+            "canónico `a2cc12daa1c655113d0eac5d2e91b6bb1f3eeb61bbc3ba3499d3af7"
+            "3cae38f77`" in plano,
+            "la sintesis publica el sello del recibo maestro")
+    _k8_ley(reg, f"K8.{rel}.315t.cohomologia", rel, True,
+            "declara `rango` 4" in plano and "$\\dim H^0=1$" in plano,
+            "la sintesis publica rango 4 y H0 = 1")
+
+
+def k8_elq_v59(reg: Registro, rel: str, texto: str) -> None:
+    """README v0.59.0: semiprimos, poset de divisores y nervio cordal."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.59.titulo", rel, True,
+            "## Semiprimes, the divisor poset and the chordal nerve" in texto,
+            "el README abre semiprimos y nervio cordal")
+    _k8_ley(reg, f"K8.{rel}.59.optin", rel, True,
+            "H_ELQ_36-38 extend the same object a second time and stay "
+            "opt-in:" in texto,
+            "las tres capas siguen siendo opt-in")
+    _k8_ley(reg, f"K8.{rel}.59.totient", rel, True,
+            "**36a, the totient law on a semiprime.**" in plano,
+            "36a enuncia la ley de Euler en un semiprimo")
+    _k8_ley(reg, f"K8.{rel}.59.tabla", rel, True,
+            "| `221` | `13, 17` | `6 + 8 = 14` | `110` | `96` | `96` | "
+            "`7/55` |" in texto,
+            "la tabla publica el semiprimo 221 exacto")
+    _k8_ley(reg, f"K8.{rel}.59.cobertura", rel, True,
+            "**37a, coverage is decided by the maximal divisors.**" in plano,
+            "37a decide la cobertura por divisores maximales")
+
+
+def k8_acfp_v26_recibo(reg: Registro, rel: str, doc: dict) -> None:
+    """`RECIBO_CIRCUITO_FP` v2.6.0: cromatica, calibre y perfil."""
+    _k8_ley(reg, f"K8.{rel}.26.version", rel, "2.6.0",
+            doc.get("version"), "el pin mide la version 2.6.0")
+    _k8_ley(reg, f"K8.{rel}.26.esquema", rel,
+            "auditoria-circuitos-fp/recibo-v26", doc.get("esquema"),
+            "el recibo usa el esquema v26")
+    _k8_ley(reg, f"K8.{rel}.26.sha", rel,
+            "4c1adbe1f9cd377eff20b4fa94181b8585c44baed63e04c041235c0682380f2f",
+            doc.get("sha256"), "el recibo v2.6.0 conserva su sello")
+    _k8_ley(reg, f"K8.{rel}.26.p", rel, 101, doc.get("p"),
+            "el campo de auditoria es p = 101")
+    _k8_ley(reg, f"K8.{rel}.26.lotes", rel, [3, 4],
+            [len(doc.get("casos") or []),
+             len(doc.get("circuitos_binarios") or [])],
+            "el recibo publica tres casos y cuatro circuitos binarios")
+    gz = (doc.get("tutte_greene_zaslavsky")
+          if isinstance(doc.get("tutte_greene_zaslavsky"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.26.greene", rel, True, gz.get("verificado"),
+            "Greene-Zaslavsky se declara verificado")
+    grafos = (gz.get("grafos") if isinstance(gz.get("grafos"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.26.beta", rel,
+            {"C3": 1, "C4": 1, "K13": 0, "K4": 2, "Pata": 0, "W": 1},
+            {g: (grafos.get(g) or {}).get("beta_derivada") for g in
+             ("C3", "C4", "K13", "K4", "Pata", "W")},
+            "la derivada cromatica vale 1, 1, 0, 2, 0 y 1")
+    _k8_ley(reg, f"K8.{rel}.26.cota", rel,
+            {"C3": 3, "C4": 4, "K13": 0, "K4": 8, "Pata": 0, "W": 4},
+            {g: (grafos.get(g) or {}).get("cota") for g in
+             ("C3", "C4", "K13", "K4", "Pata", "W")},
+            "la cota T(2,0) >= |V| beta vale 3, 4, 0, 8, 0 y 4")
+    cal = (doc.get("tutte_calibre_maleabilidad_r1cs")
+           if isinstance(doc.get("tutte_calibre_maleabilidad_r1cs"), list)
+           else [])
+    res = [it.get("resultado") if isinstance(it.get("resultado"), dict)
+           else {} for it in cal if isinstance(it, dict)]
+    _k8_ley(reg, f"K8.{rel}.26.calibre", rel,
+            ["calibre_certificado", "vulnerable_calibre_maleable"],
+            [r.get("clasificacion") for r in res],
+            "el calibre sellado certifica y el maleable se declara vulnerable")
+    _k8_ley(reg, f"K8.{rel}.26.modelos", rel, [1, 2],
+            [r.get("n_modelos") for r in res],
+            "el calibre rigido admite un modelo y el maleable dos")
+
+
+def k8_acfp_v26_readme(reg: Registro, rel: str, texto: str) -> None:
+    """README v2.6.0: cromatica, calibre y perfil estructural."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.26r.cromatica", rel, True,
+            "## Derivada cromática del invariante β `v2.6.0`: H_ZK_56"
+            in texto,
+            "el README abre la derivada cromatica")
+    _k8_ley(reg, f"K8.{rel}.26r.calibre", rel, True,
+            "## Fijación de calibre y maleabilidad Z₂ `v2.6.0`: H_ZK_57"
+            in texto,
+            "el README abre la fijacion de calibre")
+    _k8_ley(reg, f"K8.{rel}.26r.perfil", rel, True,
+            "## Perfil estructural del kit B2B `v2.6.0`: H_ZK_58" in texto,
+            "el README abre el perfil estructural")
+    _k8_ley(reg, f"K8.{rel}.26r.tabla", rel, True,
+            "| `tutte_calibre_sellada_bn254` | calibre | 33 | 45 | 63 | "
+            "`ninguna` | 0 |" in texto,
+            "la tabla publica el perfil del calibre sellado")
+    _k8_ley(reg, f"K8.{rel}.26r.determinismo", rel, True,
+            "La exportación es doblemente determinista" in plano,
+            "la exportacion se declara doblemente determinista")
+
+
+def k8_acfp_v26_teoria(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA v2.6.0: secciones 58, 59 y 60 del esquema v26."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.26t.cromatica", rel, True,
+            "## 58. Derivada cromática del invariante β (H_ZK_56)"
+            in texto,
+            "la teoria abre la seccion 58")
+    _k8_ley(reg, f"K8.{rel}.26t.calibre", rel, True,
+            "## 59. Fijación de calibre y maleabilidad Z₂ (H_ZK_57)"
+            in texto,
+            "la teoria abre la seccion 59")
+    _k8_ley(reg, f"K8.{rel}.26t.perfil", rel, True,
+            "## 60. Perfil estructural y guardia documental del kit "
+            "(H_ZK_58)" in texto,
+            "la teoria abre la seccion 60")
+    _k8_ley(reg, f"K8.{rel}.26t.betti", rel, True,
+            r"\(\beta_1=|E|-|V|+c\)" in plano,
+            "el perfil calcula beta1 como |E|-|V|+c")
+    _k8_ley(reg, f"K8.{rel}.26t.tabla", rel, True,
+            "| `tutte_calibre_maleable_bn254` | calibre | 33 | 42 | 57 | "
+            "`maleabilidad_calibre_z2` | 2 |" in texto,
+            "la tabla publica la familia de falla del calibre maleable")
+
+
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
     ("protocol-core", "anillos10_12"): k8_protocol_anillos,
@@ -16189,6 +16449,13 @@ K8_TEXTOS = {
     ("puente-unificado-obstruccion-v18", "readme18"): k8_puente_v18_readme,
     ("puente-unificado-obstruccion-v18", "teoria18"): k8_puente_v18_teoria,
     ("protocol-core-a37", "anillos37"): k8_protocol_anillos37,
+    # Acto 49 · H49_3
+    ("protocol-core-a39", "anillos39"): k8_protocol_anillos39,
+    ("formalizacion-monotile-h44", "readme44"): k8_fm_h44_readme,
+    ("sintesis-corpus-b2b-v315", "scb315"): k8_scb_v315_teoria,
+    ("exact-lattice-quantiles-v59", "readme59"): k8_elq_v59,
+    ("auditoria-circuitos-fp-v26", "readme49"): k8_acfp_v26_readme,
+    ("auditoria-circuitos-fp-v26", "teoria49"): k8_acfp_v26_teoria,
 }
 
 
@@ -16270,6 +16537,10 @@ def auditar_externos(raices: dict[str, Path],
             k8_acfp_v25_recibo(reg, rel, doc)
         elif nombre == "sintesis-corpus-b2b-v314" and clave == "maestro":
             k8_scb_v314(reg, rel, doc)
+        elif nombre == "sintesis-corpus-b2b-v315" and clave == "maestro":
+            k8_scb_v315(reg, rel, doc)
+        elif nombre == "auditoria-circuitos-fp-v26" and clave == "recibo26":
+            k8_acfp_v26_recibo(reg, rel, doc)
         elif nombre == "protocol-core" and clave == "recibo":
             k8_protocol_nodal(reg, rel, doc)
         elif nombre == "auditoria-circuitos-fp" and clave == "recibo":
@@ -17991,6 +18262,14 @@ _MUTACIONES_EXTERNAS = (
      ("reticulo", "distributividad", "ternas")),
     ("sintesis-corpus-b2b-v314", "maestro",
      ("cohomologia", "dim_H1")),
+    # Acto 49 · H49_3: custodia v3.15.0 y cromatica / calibre v2.6.0.
+    ("sintesis-corpus-b2b-v315", "maestro",
+     ("dominios", 0, "medidas", "superficie_sostenida")),
+    ("sintesis-corpus-b2b-v315", "maestro", ("resumen", "sellados")),
+    ("auditoria-circuitos-fp-v26", "recibo26",
+     ("tutte_greene_zaslavsky", "grafos", "K4", "beta_derivada")),
+    ("auditoria-circuitos-fp-v26", "recibo26",
+     ("tutte_calibre_maleabilidad_r1cs", 1, "resultado", "n_modelos")),
 )
 
 
@@ -18223,6 +18502,19 @@ _MUTACIONES_EXTERNAS_TEXTO = (
      "Ortogonal, dual y curvatura (v0.18.0), beta = dim ker L_k, tr L_k:"),
     ("protocol-core-a37", "anillos37",
      "| dodecaedro | 20 | 30 | 12 | `137/15` | `548/3` |"),
+    # Acto 49 · H49_3: una aguja por texto nuevo, atada a una ley que la mide.
+    ("protocol-core-a39", "anillos39",
+     "| `K₄` (TET) | 6 | `1/2` | `1/2` | `3` |"),
+    ("formalizacion-monotile-h44", "readme44",
+     "D·specM = specM·D = I,      det(D) = 1,"),
+    ("sintesis-corpus-b2b-v315", "scb315",
+     "canónico `a2cc12daa1c655113d0eac5d2e91b6bb1f3eeb61bbc3ba3499d3af73cae38f77`"),
+    ("exact-lattice-quantiles-v59", "readme59",
+     "| `221` | `13, 17` | `6 + 8 = 14` | `110` | `96` | `96` | `7/55` |"),
+    ("auditoria-circuitos-fp-v26", "readme49",
+     "## Fijación de calibre y maleabilidad Z₂ `v2.6.0`: H_ZK_57"),
+    ("auditoria-circuitos-fp-v26", "teoria49",
+     "## 60. Perfil estructural y guardia documental del kit (H_ZK_58)"),
 )
 
 

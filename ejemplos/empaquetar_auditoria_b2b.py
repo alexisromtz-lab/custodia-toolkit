@@ -3428,6 +3428,42 @@ def _self_test() -> int:
                       _resellar(doc_i48, raiz / "cliente-k-h48-ich") == 3,
                       "criterio de Shapley-Ichiishi incoherente -> rc 3"))
 
+        # --- H49_1/H49_2 · Stanley-Birkhoff y zonotopo de raices: los dos
+        # bloques nuevos viajan y cuatro mutaciones independientes —cadenas
+        # maximales, ideales de Birkhoff, sumas del zonotopo y filas de
+        # soporte— deben romper el sello con rc 3.
+        _b49 = res_k["rec"]["acoplamiento_k"]
+        casos.append(("cliente_k_h49_presente",
+                      _b49.get("stanley_birkhoff", {}).get("verificado")
+                      is True
+                      and _b49.get("zonotopo_soporte", {}).get(
+                          "verificado") is True,
+                      "bloques H49 publicados y verificados"))
+        doc_c49 = _copy.deepcopy(res_k["rec"])
+        fila = doc_c49["acoplamiento_k"]["stanley_birkhoff"]["stanley"]
+        fila["cadenas_maximales"] += 1
+        casos.append(("cliente_k_stanley_cadenas",
+                      _resellar(doc_c49, raiz / "cliente-k-h49-cad") == 3,
+                      "cadenas maximales de Stanley incoherentes -> rc 3"))
+        doc_b49 = _copy.deepcopy(res_k["rec"])
+        fila = doc_b49["acoplamiento_k"]["stanley_birkhoff"]["birkhoff"]
+        fila["ideales"] += 1
+        casos.append(("cliente_k_stanley_ideales",
+                      _resellar(doc_b49, raiz / "cliente-k-h49-ide") == 3,
+                      "ideales de Birkhoff incoherentes -> rc 3"))
+        doc_z49 = _copy.deepcopy(res_k["rec"])
+        fila = doc_z49["acoplamiento_k"]["zonotopo_soporte"]["zonotopo"]
+        fila["sumas_distintas"] += 1
+        casos.append(("cliente_k_zonotopo_sumas",
+                      _resellar(doc_z49, raiz / "cliente-k-h49-zon") == 3,
+                      "sumas distintas del zonotopo incoherentes -> rc 3"))
+        doc_s49 = _copy.deepcopy(res_k["rec"])
+        fila = doc_s49["acoplamiento_k"]["zonotopo_soporte"]["soporte"]
+        fila["igualdades"] += 1
+        casos.append(("cliente_k_zonotopo_soporte",
+                      _resellar(doc_s49, raiz / "cliente-k-h49-sop") == 3,
+                      "igualdades de soporte incoherentes -> rc 3"))
+
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,
                                       "2026-12-03")

@@ -3500,6 +3500,119 @@ Límites medidos:
   commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
 - `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.
 
+## Acto 49 · teorema de Stanley, zonotopo de raíces y `K8` 3184
+
+Acto 49 cierra el retículo de Bruhat débil con el teorema de Stanley: las
+cadenas maximales se cuentan por DFS y se contrastan con la fórmula de
+ganchos `(C(n,2))!/∏_{i<j}(2(j−i)−1)`, la involución `w₀` revierte el orden
+y el defecto de Birkhoff `|J(P_n)|−n!` se publica medido en vez de
+silenciarse. El mismo objeto se mira desde la geometría: el zonotopo de
+raíces de `A_{n−1}` genera el permutoedro y sus soportes `h_W` frente a
+`h_Core` deciden la convexidad de un juego `k=4` coalición a coalición.
+Propaga ambos bloques a plantilla, empaquetador y paquetes, y suma cinco
+pines externos con `48` leyes nuevas. Aritmética `int` y `Fraction`; cero
+`float`, cero red, cero reloj.
+
+**H49_1 · Stanley, involución `w₀` y defecto de Birkhoff.**
+`stanley_birkhoff(clases)` enumera las `n!` permutaciones y la Hasse del
+orden débil, cuenta las cadenas maximales de la identidad a la cima por DFS
+y las contrasta con la fórmula de ganchos de Stanley: `1, 2, 16` y `768`
+para `n=2..5`, con gancho `45` y forma `[6,45]` en `n=4`. La involución
+`ι(σ) = σ·w₀` se aplica como reversión de la one-line y se verifican sus
+tres propiedades exactas: orden dos, `inv(ι(σ)) = C(n,2) − inv(σ)` y
+reversión del orden (`σ ≤ τ ⟺ ι(τ) ≤ ι(σ)`); con las tablas de join y meet
+se comprueban las dos leyes de De Morgan, `ι(σ∨τ) = ι(σ)∧ι(τ)` e
+`ι(σ∧τ) = ι(σ)∨ι(τ)`. Los join-irreducibles del orden débil son `2ⁿ−n−1`
+(`1,4,11,26`), no `n−1`; sus ideales de orden, enumerados por máscaras solo
+hasta `n=4` (11 elementos, `2 048` subconjuntos), miden `2, 9` y `150`
+frente a las `n!` cadenas, y el defecto vale `0, 3` y `126`: la débil no es
+distributiva y el defecto se publica. En `n=5` el bloque marca
+`birkhoff.aplica = false` en vez de enumerar `2^26` subconjuntos. Nueve
+leyes exactas y contrato de `10` claves.
+
+**H49_2 · zonotopo de raíces y soportes `h_W` frente a `h_Core`.**
+`zonotopo_soporte(deltas, clases)` enumera las `2^{C(n,2)}` elecciones de
+un extremo por par y mide cuántas sumas distintas produce
+`Σ_{i<j}[e_j,e_i]+1`: `7, 38` y `291` para `n=3..5`, todas dentro del
+permutoedro, con las `n!` permutaciones presentes y facetas
+`Σ_{i∈S} x_i ≥ C(|S|+1,2)` sobre el hiperplano `Σx_k = C(n+1,2)`
+(`14` facetas y `10` en `n=4`). Sobre `k=4` compara las funciones de
+soporte `h_W(1_S)` —máximo sobre los `k!` marginales de Weber— y
+`h_Core(1_S)` —máximo sobre los vértices de `_vertices_nivel` en el
+núcleo— en las `14` coaliciones propias: la igualdad `14/14` equivale a
+convexidad, y el hueco máximo se publica con su testigo. Cinco juegos
+`k=4` cierran `0` fallos: `aditivo`, `cubierta` y `solape` dan `14/14` y
+`convexo = true`; `cuadratico`, no convexo con núcleo vacío, cae en el caso
+vacuo (`aplica = false`); `noConvCore`, no convexo con núcleo no vacío, da
+`6/14` con testigos de un elemento. Siete leyes y contrato de `8` claves.
+
+**H49_3 · leyes externas: Anillo 39, H44, corpus v3.15.0, v0.59.0 y
+circuitos v2.6.0.** Cinco pines sufijados nuevos, sin tocar el puente
+v0.18.0 ya pinneado:
+
+- `protocol-core-a39` (`06608bf`, `COMPOSICION.md`): el anillo 39 apila
+  tres lecturas sobre el 38 con la cascada
+  `wiener_kirchhoff_platonicos → shapley_resistivo_foster (39a) →
+  sandwich_sturm_conectividad (39b) → flujo_thomson_platonicos (39c)`;
+  `39a` publica el Shapley del rango gráfico, `39b` cierra el sandwich
+  racional `n/K_f = 1/T₁ < λ₂ ≤ n(n−1)/K_f` y la tabla resistiva del
+  tetraedro (`6` aristas, `1/2`, `1/2`, suma `3`). `6` leyes.
+- `formalizacion-monotile-h44` (`193f12b`, `README.md`): deflación entera
+  del Spectre con `D·specM = specM·D = I` y `det(D) = 1`, escalado
+  cuadrático con `13` potencias y `20` igualdades matriciales, homotopía
+  de conos y Bézout de Pell-3 con el signo correcto
+  `aₙb_{n+1} − a_{n+1}bₙ = 1`; el certificado
+  `DeflacionSpectreHomotopiaConoBezoutPellH44.lean` se nombra. `6` leyes.
+- `sintesis-corpus-b2b-v315` (`0c79444`, `RECIBO_MAESTRO_CORPUS.json` y
+  `SINTESIS_TEORICA_CORPUS.md`): corpus v3.15.0 con `5` dominios, `37`
+  medidas, `17` orígenes, `17` verificados, `5` sellos, `0` en curso, `4`
+  leyes y sello `a2cc12da…`; custodia declara `8` sujetos, `503`
+  sostenidas, `458` con `45` de frontera y dictamen `NO_APTO`; la síntesis
+  mantiene autoría y ORCID, la tesis de que una proyección aislada no
+  certifica la cantidad conjunta, los cinco motores, el sello canónico, el
+  rango `4` y `dim H⁰ = 1`. `11` leyes.
+- `exact-lattice-quantiles-v59` (`9f37a22`, `README.md`): semiprimos, poset
+  de divisores y nervio cordal, con `H_ELQ_36-38` opt-in, la ley de Euler
+  en un semiprimo (`Δ*(pq) = saving = (s−c) = φ(pq)/2`), `72` semiprimos
+  (`43` impares y `29` pares) y saving total `2 893 = 5 786/2`; la tabla
+  publica el semiprimo `221 = 13·17` con `7/55`, y la cobertura se decide
+  por divisores maximales. `5` leyes.
+- `auditoria-circuitos-fp-v26` (`657777e`, `RECIBO_CIRCUITO_FP.json`,
+  `README.md` y `TEORIA_CIRCUITOS_FP.md`): esquema `recibo-v26`,
+  `p = 101`, `3` casos y `4` circuitos binarios, sello `4c1adbe1…`;
+  H_ZK_56 deriva cromáticamente `β = dim ker L_k` en seis grafos
+  (`1,1,0,2,0,1` para `C₃, C₄, K₁,₃, K₄, Pata, W`) con cota
+  `T_G(2,0) ≥ |V|β` (`3,4,0,8,0,4`) y `T_G(2,0) = 24,6,14,8,18,72`;
+  H_ZK_57 fija el calibre `u₂−u₁ = 1+δ₀+2δ₁` sobre `K₄`: la versión
+  sellada certifica `1` modelo y la maleable se declara vulnerable con `2`
+  modelos (`33` cables, `45` y `42` restricciones, `β₁ = 63` y `57`);
+  H_ZK_58 publica el perfil estructural con `β₁ = |E|−|V|+c`. `20` leyes.
+
+Se miden `48` leyes nuevas: el corpus externo pasa de `3136` a `3184`, con
+`0` divergencias, `0` `NO_MEDIDO` y `0` `NO_APLICA`. Cada texto nuevo lleva
+una aguja única y su mutante de un dígito; el limpio cierra `RC 0` y el
+canario externo exige `179/179` (`6` textos y `4` artefactos mutados).
+
+En los tres paquetes (`k=4`) los bloques nuevos viajan verificados:
+`stanley_birkhoff` publica `16` cadenas, `150` ideales y defecto `126`, y
+`zonotopo_soporte` publica las `38` sumas del zonotopo y las `14` filas de
+soporte. La plantilla reimplementa `_nk_stanley` y `_nk_zonotopo` con
+comparación exacta; kernel y plantilla coinciden byte a byte. Las claves
+nuevas se aceptan de forma condicional para no invalidar recibos anteriores.
+
+Límites medidos:
+
+- La enumeración de ideales por máscaras se corta en `n=4`; en `n=5` el
+  bloque declara `aplica = false` y publica solo join-irreducibles.
+- `zonotopo_soporte` mide soportes solo en `k=4`; en `k=3` y `k=5` publica
+  el zonotopo y deja `soporte.aplica = false`. En `k=5` no se enumeran
+  vértices del núcleo por coste (`_vertices_nivel` sobre `120` vértices).
+- Los soportes usan `_vertices_nivel(deltas, clases, 0)`: miden el núcleo
+  declarado, no vuelven a resolver el LP.
+- Los cinco pines contrastan aritmética entera y textos de commits fijados;
+  no ejecutan Lean, Sage, Rust, Julia ni verificadores externos.
+- `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.
+
 ## Acto 47 · permutoedro de Shapley, conjunto de Weber y `K8` 3059
 
 Acto 47 formaliza el permutoedro de Shapley: los `k!` órdenes de las clases

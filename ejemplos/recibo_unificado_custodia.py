@@ -6465,6 +6465,339 @@ def weber_nucleo_exacto(deltas: dict[tuple[str, ...], int],
     }
 
 
+CRITERIO_STANLEY = (
+    "Teorema de Stanley y defecto de Birkhoff sobre el retículo de Bruhat "
+    "debil de S_n: las cadenas maximales de la identidad a w_0 se cuentan por "
+    "DFS sobre la Hasse y se contrastan con la formula de ganchos "
+    "(C(n,2))!/prod_{i<j}(2(j-i)-1), que da 1, 2, 16 y 768 para n = 2..5. La "
+    "involucion antiautomorfa iota(sigma) = sigma·w_0 revierte la one-line, "
+    "lleva inv a C(n,2)-inv, invierte el orden y cumple De Morgan en las dos "
+    "formas. Los join-irreducibles son 2^n-n-1; sus ideales de orden, "
+    "enumerados por mascaras solo hasta n=4, miden 2, 9 y 150 frente a las "
+    "n! cadenas, y el defecto de Birkhoff |J(P_n)|-n! vale 0, 3 y 126: la "
+    "debil no es distributiva, y el defecto se publica en vez de silenciarse")
+
+
+def stanley_birkhoff(clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Cadenas maximales por ganchos, involución `w₀` y defecto de Birkhoff.
+
+    Enumera las `n!` permutaciones y la Hasse del orden débil, cuenta las
+    cadenas maximales de la identidad a la cima por DFS y las contrasta con la
+    fórmula de ganchos de Stanley. La involución `ι(σ) = σ·w₀` se aplica como
+    reversión de la one-line y se verifican sus tres propiedades exactas:
+    orden dos, `inv(ι(σ)) = C(n,2) − inv(σ)` y reversión del orden; con las
+    tablas de join y meet se comprueban las dos leyes de De Morgan. Los
+    join-irreducibles del orden débil son `2ⁿ−n−1`; sus ideales se enumeran
+    por máscaras solo hasta `n = 4` (11 elementos, 2048 subconjuntos) y el
+    defecto `|J(P_n)| − n!` se publica medido. Todo entero: cero `float`.
+    """
+    from collections import deque
+    from itertools import permutations
+
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (2 <= n <= 5):
+        raise ValueError("Stanley-Birkhoff requiere entre dos y cinco clases")
+    permutaciones = list(permutations(range(n)))
+    indice = {p: i for i, p in enumerate(permutaciones)}
+    total = len(permutaciones)
+    maximo = n*(n - 1)//2
+
+    inversiones = [sum(1 for i in range(n) for j in range(i + 1, n)
+                       if p[i] > p[j]) for p in permutaciones]
+
+    aristas = [[] for _ in range(total)]
+    for p in permutaciones:
+        u = indice[p]
+        for i in range(n - 1):
+            if p[i] < p[i + 1]:
+                q = list(p)
+                q[i], q[i + 1] = q[i + 1], q[i]
+                aristas[u].append(indice[tuple(q)])
+
+    fondo = indice[tuple(range(n))]
+    cima = indice[tuple(range(n - 1, -1, -1))]
+
+    cadenas = 0
+    pila = [(fondo, 0)]
+    while pila:
+        u, d = pila.pop()
+        if u == cima:
+            if d == maximo:
+                cadenas += 1
+            continue
+        for v in aristas[u]:
+            pila.append((v, d + 1))
+
+    gancho = 1
+    for i in range(n):
+        for j in range(i + 1, n):
+            gancho *= 2*(j - i) - 1
+    stanley = factorial(maximo)//gancho
+    esperados = {2: 1, 3: 2, 4: 16, 5: 768}
+
+    # Clausura transitiva por bitsets: `R[i]` son los sucesores de i y
+    # `P[i]` sus predecesores, ambos incluyendo a i.
+    R = [0]*total
+    for i in range(total):
+        visto = 1 << i
+        cola = deque([i])
+        while cola:
+            u = cola.popleft()
+            for v in aristas[u]:
+                if not (visto >> v) & 1:
+                    visto |= 1 << v
+                    cola.append(v)
+        R[i] = visto
+    P = [0]*total
+    for i in range(total):
+        m = R[i]
+        while m:
+            bajo = m & -m
+            P[bajo.bit_length() - 1] |= 1 << i
+            m ^= bajo
+
+    join = [[0]*total for _ in range(total)]
+    meet = [[0]*total for _ in range(total)]
+    reticulo = True
+    for i in range(total):
+        for j in range(total):
+            arriba = R[i] & R[j]
+            minimos = [u for u in range(total) if (arriba >> u) & 1
+                       and (P[u] & arriba) == (1 << u)]
+            abajo = P[i] & P[j]
+            maximos = [v for v in range(total) if (abajo >> v) & 1
+                       and (R[v] & abajo) == (1 << v)]
+            if len(minimos) != 1 or len(maximos) != 1:
+                reticulo = False
+                break
+            join[i][j] = minimos[0]
+            meet[i][j] = maximos[0]
+        if not reticulo:
+            break
+
+    iota = [indice[tuple(reversed(p))] for p in permutaciones]
+    involucion = all(iota[iota[i]] == i for i in range(total))
+    inversiones_iota = all(inversiones[iota[i]] == maximo - inversiones[i]
+                           for i in range(total))
+    orden_revertido = all(
+        ((R[i] >> j) & 1) == ((R[iota[j]] >> iota[i]) & 1)
+        for i in range(total) for j in range(total))
+    de_morgan_join = all(iota[join[i][j]] == meet[iota[i]][iota[j]]
+                         for i in range(total) for j in range(total))
+    de_morgan_meet = all(iota[meet[i][j]] == join[iota[i]][iota[j]]
+                         for i in range(total) for j in range(total))
+
+    join_irreducibles = [i for i in range(total)
+                         if sum(1 for j in range(total) if i in aristas[j])
+                         == 1]
+    esperados_ji = 2**n - n - 1
+    aplica_birkhoff = n <= 4
+    ideales = None
+    defecto = None
+    ideales_esperados = {2: 2, 3: 9, 4: 150}
+    defectos_esperados = {2: 0, 3: 3, 4: 126}
+    if aplica_birkhoff:
+        pos = {x: k for k, x in enumerate(join_irreducibles)}
+        abajo_ji = []
+        for x in join_irreducibles:
+            mascara = 0
+            for y in join_irreducibles:
+                if y == x or ((P[x] >> y) & 1):
+                    mascara |= 1 << pos[y]
+            abajo_ji.append((pos[x], mascara))
+        ideales = 0
+        for mascara in range(1 << len(join_irreducibles)):
+            if all((not ((mascara >> p) & 1)) or ((mascara & bajo) == bajo)
+                   for p, bajo in abajo_ji):
+                ideales += 1
+        defecto = ideales - total
+
+    leyes = {
+        "stanley_ganchos": cadenas == stanley,
+        "stanley_valores": (n not in esperados) or stanley == esperados[n],
+        "involucion_orden2": involucion,
+        "involucion_inversiones": inversiones_iota,
+        "involucion_antiautomorfa": orden_revertido,
+        "de_morgan_join": de_morgan_join,
+        "de_morgan_meet": de_morgan_meet,
+        "join_irreducibles": len(join_irreducibles) == esperados_ji,
+        "birkhoff_defecto": ((not aplica_birkhoff)
+                             or (ideales == ideales_esperados[n]
+                                 and defecto == defectos_esperados[n])),
+    }
+
+    return {
+        "metodo": "stanley-birkhoff-v1",
+        "criterio": CRITERIO_STANLEY,
+        "n": n,
+        "clases": list(clases),
+        "ordenes": total,
+        "stanley": {
+            "cadenas_maximales": cadenas,
+            "gancho": gancho,
+            "cadenas_ganchos": stanley,
+            "forma": [maximo, gancho],
+            "valores": {str(k): v for k, v in sorted(esperados.items())},
+            "coincide": cadenas == stanley,
+        },
+        "involucion": {
+            "w0": list(range(n - 1, -1, -1)),
+            "orden2": involucion,
+            "inversiones": inversiones_iota,
+            "antiautomorfismo": orden_revertido,
+            "de_morgan_join": de_morgan_join,
+            "de_morgan_meet": de_morgan_meet,
+            "reticulo": reticulo,
+        },
+        "birkhoff": {
+            "aplica": aplica_birkhoff,
+            "join_irreducibles": len(join_irreducibles),
+            "join_irreducibles_esperados": esperados_ji,
+            "elementos": total,
+            "ideales": ideales,
+            "defecto": defecto,
+            "ideales_esperados": (ideales_esperados.get(n)
+                                  if aplica_birkhoff else None),
+            "defecto_esperado": (defectos_esperados.get(n)
+                                 if aplica_birkhoff else None),
+        },
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+CRITERIO_ZONOTOPO = (
+    "Zonotopo de raices de A_{n-1} y soportes de Weber y del nucleo: las "
+    "2^C(n,2) elecciones de un extremo por par generan el zonotopo "
+    "sum_{i<j}[e_j,e_i]+1, cuyas sumas distintas se enumeran exactas; se "
+    "certifica que contiene las n! permutaciones del permutoedro y que toda "
+    "suma cae en el, con facetas 2^n-2 sobre el hiperplano sum x = C(n+1,2). "
+    "Sobre k=4 se comparan las funciones de soporte h_W(1_S) = max sobre los "
+    "k! marginales y h_Core(1_S) = max sobre los vertices del nucleo en las "
+    "14 coaliciones propias: la igualdad 14/14 equivale a convexidad cuando "
+    "el nucleo no es vacio; con nucleo vacio el caso es vacuo, nunca fallo")
+
+
+def zonotopo_soporte(deltas: dict[tuple[str, ...], int],
+                     clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Zonotopo de raíces, permutoedro y soportes `h_W` frente a `h_Core`.
+
+    Enumera las `2^{C(n,2)}` elecciones de extremo por par y mide cuántas
+    sumas distintas produce el zonotopo `Σ_{i<j}[e_j,e_i]+1`; comprueba que
+    las `n!` permutaciones están presentes y que toda suma satisface las
+    facetas del permutoedro (`Σ_{i∈S} x_i ≥ C(|S|+1,2)` con `Σx_k =
+    C(n+1,2)`). Sobre `k = 4` calcula `h_W(1_S)` en los marginales exactos y
+    `h_Core(1_S)` en los vértices del núcleo; publica las 14 filas, el hueco
+    máximo y su testigo, y contrasta la igualdad total con la convexidad. Con
+    núcleo vacío el bloque de soporte es vacuo. Cero `float`.
+    """
+    from itertools import combinations, permutations
+
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (3 <= n <= 5):
+        raise ValueError("zonotopo requiere entre tres y cinco clases")
+    pares = [(i, j) for i in range(n) for j in range(i + 1, n)]
+    sumas = set()
+    for mascara in range(1 << len(pares)):
+        cuenta = [0]*n
+        for b, (i, j) in enumerate(pares):
+            cuenta[j if (mascara >> b) & 1 else i] += 1
+        sumas.add(tuple(x + 1 for x in cuenta))
+    total = n*(n + 1)//2
+
+    def factible(x) -> bool:
+        if sum(x) != total:
+            return False
+        for r in range(1, n):
+            for S in combinations(range(n), r):
+                if sum(x[i] for i in S) < r*(r + 1)//2:
+                    return False
+        return True
+
+    dentro = all(factible(x) for x in sumas)
+    permutaciones = set(permutations(range(1, n + 1)))
+    presentes = len(permutaciones & sumas)
+    todas = permutaciones <= sumas
+
+    aplica = n == 4
+    filas = []
+    igualdades = 0
+    hueco = None
+    testigo = None
+    convexo = None
+    if aplica:
+        g = _g(deltas)
+        indices = _indices_clases(clases)
+        propias = [s for s in _subconjuntos(clases) if s != clases]
+        marginales = _marginales_weber(g, clases)
+        v0 = _vertices_nivel(deltas, clases, Fraction(0))
+        aplica = bool(v0)
+        if aplica:
+            for S in propias:
+                idx = indices[S]
+                hw = max(sum((m[i] for i in idx), Fraction(0))
+                         for m in marginales)
+                hc = max(sum((v[i] for i in idx), Fraction(0)) for v in v0)
+                brecha = hw - hc
+                filas.append({"coalicion": list(S),
+                              "h_weber": _racional(hw),
+                              "h_nucleo": _racional(hc),
+                              "igual": hw == hc})
+                if hw == hc:
+                    igualdades += 1
+                if hueco is None or brecha > hueco:
+                    hueco, testigo = brecha, S
+        convexo = _defecto_signo(deltas, clases)["submodular_por_defecto"]
+    coaliciones = (2**n - 2) if aplica else 0
+
+    leyes = {
+        "zonotopo_permutaciones": todas and presentes == factorial(n),
+        "zonotopo_dentro": dentro,
+        "zonotopo_conteo": (len(sumas) <= (1 << len(pares))
+                            and len(sumas) >= factorial(n)),
+        "soporte_completo": (not aplica) or len(filas) == coaliciones,
+        "soporte_convexidad": ((not aplica)
+                               or ((igualdades == coaliciones) == convexo)),
+        "soporte_hueco": ((not aplica)
+                          or ((hueco == 0) == (igualdades == coaliciones))),
+        "soporte_testigo": ((not aplica)
+                            or (testigo is not None and hueco >= 0)),
+    }
+
+    return {
+        "metodo": "zonotopo-soporte-v1",
+        "criterio": CRITERIO_ZONOTOPO,
+        "n": n,
+        "clases": list(clases),
+        "zonotopo": {
+            "pares": len(pares),
+            "sumas_distintas": len(sumas),
+            "sumas_totales": 1 << len(pares),
+            "colisiones": (1 << len(pares)) - len(sumas),
+            "vertices_permutaedro": factorial(n),
+            "permutaciones_presentes": presentes,
+            "todas_permutaciones": todas,
+            "dentro_permutaedro": dentro,
+            "facetas": 2**n - 2,
+            "hiperplano": total,
+        },
+        "soporte": {
+            "aplica": aplica,
+            "coaliciones": coaliciones,
+            "igualdades": igualdades,
+            "filas": filas,
+            "hueco_max": (_racional(hueco) if hueco is not None else None),
+            "testigo_desigualdad": (list(testigo)
+                                    if testigo is not None else None),
+            "convexo": convexo,
+        },
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
 def _bhat_eficiente(deltas: dict[tuple[str, ...], int],
                     clases: tuple[str, ...]) -> dict[str, Fraction]:
     """Banzhaf eficiente `beta~ = beta - Delta_eff/k`, exacto por Mobius."""
@@ -6835,6 +7168,12 @@ def acoplamiento_k(raiz: Path, union: dict,
         # H48_2 · Shapley-Ichiishi exacto y testigos C_0 contenido en W.
         bloque["weber_nucleo_exacto"] = weber_nucleo_exacto(
             deltas, clases, nucleolo=bloque["nucleolo_simplex"])
+        # H49_1 · Stanley, involucion w0 y defecto de Birkhoff del reticulo
+        # de Bruhat debil, con cadenas por ganchos.
+        bloque["stanley_birkhoff"] = stanley_birkhoff(clases)
+        # H49_2 · zonotopo de raices de A_{n-1} y soportes Weber-Nucleo en
+        # las coaliciones propias.
+        bloque["zonotopo_soporte"] = zonotopo_soporte(deltas, clases)
         # H29_1 · proyeccion euclidea exacta de Shapley y Banzhaf eficiente
         # sobre el least core, con certificado KKT y holgura pitagorica.
         if len(clases) <= 4:
@@ -10906,6 +11245,122 @@ def _self_test() -> int:
         casos.append(("weber_bloque", ok_bl48w,
                       f"testigo={_lam48 is not None} exterior="
                       f"{_fuera48 is None} claves={len(_r48b)}", None))
+        # H49_1 · Stanley, involucion w0 y defecto de Birkhoff: cadenas por
+        # ganchos 1, 2, 16 y 768, antiautomorfismo exacto e ideales 2, 9 y
+        # 150 con defecto 0, 3 y 126 para n = 2..4.
+        _stanley49 = {2: 1, 3: 2, 4: 16, 5: 768}
+        _defecto49 = {2: 0, 3: 3, 4: 126}
+        fallos_s49 = []
+        for _k49 in range(2, 6):
+            _b49 = stanley_birkhoff(tuple("abcde"[:_k49]))
+            if not _b49["verificado"]:
+                fallos_s49.append(("ley", _k49))
+            if _b49["stanley"]["cadenas_maximales"] != _stanley49[_k49]:
+                fallos_s49.append(("cadenas", _k49))
+            if not _b49["stanley"]["coincide"]:
+                fallos_s49.append(("ganchos", _k49))
+            if (_b49["birkhoff"]["join_irreducibles"]
+                    != 2**_k49 - _k49 - 1):
+                fallos_s49.append(("join", _k49))
+            if not _b49["involucion"]["orden2"]:
+                fallos_s49.append(("iota", _k49))
+            if not _b49["involucion"]["antiautomorfismo"]:
+                fallos_s49.append(("orden", _k49))
+            if _k49 <= 4:
+                if _b49["birkhoff"]["defecto"] != _defecto49[_k49]:
+                    fallos_s49.append(("defecto", _k49))
+            elif _b49["birkhoff"]["aplica"]:
+                fallos_s49.append(("aplica", _k49))
+            if json.loads(json.dumps(_b49, sort_keys=True)) != _b49:
+                fallos_s49.append(("json", _k49))
+        casos.append(("stanley_birkhoff", not fallos_s49,
+                      f"n=2..5 fallos={len(fallos_s49)}", None))
+        _b49d = stanley_birkhoff(("a", "b", "c", "d"))
+        _claves49 = {"metodo", "criterio", "n", "clases", "ordenes",
+                     "stanley", "involucion", "birkhoff", "leyes",
+                     "verificado"}
+        ok_bl49 = (
+            set(_b49d) == _claves49
+            and _b49d["metodo"] == "stanley-birkhoff-v1"
+            and _b49d["n"] == 4
+            and _b49d["ordenes"] == 24
+            and _b49d["stanley"]["cadenas_maximales"] == 16
+            and _b49d["stanley"]["gancho"] == 45
+            and _b49d["stanley"]["forma"] == [6, 45]
+            and _b49d["birkhoff"]["ideales"] == 150
+            and _b49d["birkhoff"]["defecto"] == 126
+            and _b49d["birkhoff"]["join_irreducibles"] == 11
+            and len(_b49d["leyes"]) == 9
+            and _b49d["verificado"] is True)
+        casos.append(("stanley_bloque", ok_bl49,
+                      f"claves={len(_b49d)} gancho="
+                      f"{_b49d['stanley']['gancho']} ideales="
+                      f"{_b49d['birkhoff']['ideales']}", None))
+        # H49_2 · zonotopo de raices: 7, 38 y 291 sumas distintas para
+        # n = 3..5, todas dentro del permutoedro con las n! permutaciones.
+        fallos_z49 = []
+        for _k49z, _esperado49 in ((3, 7), (4, 38), (5, 291)):
+            _cl49z = tuple("abcde"[:_k49z])
+            _j49z = {s: len(s) for r in range(1, _k49z + 1)
+                     for s in _comb_s(_cl49z, r)}
+            _r49z = zonotopo_soporte(_j49z, _cl49z)
+            if not _r49z["verificado"]:
+                fallos_z49.append(("ley", _k49z))
+            if _r49z["zonotopo"]["sumas_distintas"] != _esperado49:
+                fallos_z49.append(("sumas", _k49z))
+            if (_r49z["zonotopo"]["permutaciones_presentes"]
+                    != factorial(_k49z)):
+                fallos_z49.append(("perm", _k49z))
+            if not _r49z["zonotopo"]["dentro_permutaedro"]:
+                fallos_z49.append(("dentro", _k49z))
+            if json.loads(json.dumps(_r49z, sort_keys=True)) != _r49z:
+                fallos_z49.append(("json", _k49z))
+        casos.append(("zonotopo_raices", not fallos_z49,
+                      f"n=3..5 fallos={len(fallos_z49)}", None))
+        # H49_2 · soportes h_W frente a h_Core en los cinco juegos de k=4:
+        # 14/14 con convexidad, 6/14 sin ella y nucleo vacio como caso vacuo.
+        fallos_h49 = []
+        for _nom49, _jv49, _sub49 in _juegos48:
+            _r49 = zonotopo_soporte(_jv49, _cl48w)
+            _s49 = _r49["soporte"]
+            if not _r49["verificado"]:
+                fallos_h49.append((_nom49, "ley"))
+            if _nom49 in ("cuadratico",):
+                if _s49["aplica"]:
+                    fallos_h49.append((_nom49, "vacio"))
+                continue
+            if not _s49["aplica"]:
+                fallos_h49.append((_nom49, "aplica"))
+                continue
+            if _s49["convexo"] != _sub49:
+                fallos_h49.append((_nom49, "signo"))
+            if ((_s49["igualdades"] == 14) != _sub49):
+                fallos_h49.append((_nom49, "igualdad"))
+            if _nom49 == "noConvCore" and _s49["igualdades"] != 6:
+                fallos_h49.append((_nom49, "parcial"))
+            if _sub49 and _s49["hueco_max"]["num"] != 0:
+                fallos_h49.append((_nom49, "hueco"))
+        casos.append(("zonotopo_soporte", not fallos_h49,
+                      f"juegos=5 fallos={len(fallos_h49)}", None))
+        _r49c = zonotopo_soporte(_juegos48[0][1], _cl48w)
+        _claves49z = {"metodo", "criterio", "n", "clases", "zonotopo",
+                      "soporte", "leyes", "verificado"}
+        ok_bl49z = (
+            set(_r49c) == _claves49z
+            and _r49c["metodo"] == "zonotopo-soporte-v1"
+            and _r49c["n"] == 4
+            and _r49c["zonotopo"]["sumas_distintas"] == 38
+            and _r49c["zonotopo"]["facetas"] == 14
+            and _r49c["zonotopo"]["hiperplano"] == 10
+            and _r49c["soporte"]["aplica"] is True
+            and _r49c["soporte"]["coaliciones"] == 14
+            and _r49c["soporte"]["igualdades"] == 14
+            and len(_r49c["soporte"]["filas"]) == 14
+            and len(_r49c["leyes"]) == 7
+            and _r49c["verificado"] is True)
+        casos.append(("zonotopo_bloque", ok_bl49z,
+                      f"claves={len(_r49c)} igualdades="
+                      f"{_r49c['soporte']['igualdades']}", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 

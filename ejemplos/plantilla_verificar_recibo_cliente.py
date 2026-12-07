@@ -4358,6 +4358,311 @@ def _nk_weber_nucleo(g, clases, nucleolo_bloque):
     }
 
 
+CRITERIO_STANLEY = (
+    "Teorema de Stanley y defecto de Birkhoff sobre el retículo de Bruhat "
+    "debil de S_n: las cadenas maximales de la identidad a w_0 se cuentan por "
+    "DFS sobre la Hasse y se contrastan con la formula de ganchos "
+    "(C(n,2))!/prod_{i<j}(2(j-i)-1), que da 1, 2, 16 y 768 para n = 2..5. La "
+    "involucion antiautomorfa iota(sigma) = sigma·w_0 revierte la one-line, "
+    "lleva inv a C(n,2)-inv, invierte el orden y cumple De Morgan en las dos "
+    "formas. Los join-irreducibles son 2^n-n-1; sus ideales de orden, "
+    "enumerados por mascaras solo hasta n=4, miden 2, 9 y 150 frente a las "
+    "n! cadenas, y el defecto de Birkhoff |J(P_n)|-n! vale 0, 3 y 126: la "
+    "debil no es distributiva, y el defecto se publica en vez de silenciarse")
+
+
+def _nk_stanley(clases):
+    """Stanley, involucion w0 y defecto de Birkhoff del orden debil."""
+    from collections import deque
+
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (2 <= n <= 5):
+        raise ValueError("Stanley-Birkhoff requiere entre dos y cinco clases")
+    permutaciones = list(permutations(range(n)))
+    indice = {p: i for i, p in enumerate(permutaciones)}
+    total = len(permutaciones)
+    maximo = n*(n - 1)//2
+
+    inversiones = [sum(1 for i in range(n) for j in range(i + 1, n)
+                       if p[i] > p[j]) for p in permutaciones]
+
+    aristas = [[] for _ in range(total)]
+    for p in permutaciones:
+        u = indice[p]
+        for i in range(n - 1):
+            if p[i] < p[i + 1]:
+                q = list(p)
+                q[i], q[i + 1] = q[i + 1], q[i]
+                aristas[u].append(indice[tuple(q)])
+
+    fondo = indice[tuple(range(n))]
+    cima = indice[tuple(range(n - 1, -1, -1))]
+
+    cadenas = 0
+    pila = [(fondo, 0)]
+    while pila:
+        u, d = pila.pop()
+        if u == cima:
+            if d == maximo:
+                cadenas += 1
+            continue
+        for v in aristas[u]:
+            pila.append((v, d + 1))
+
+    gancho = 1
+    for i in range(n):
+        for j in range(i + 1, n):
+            gancho *= 2*(j - i) - 1
+    stanley = factorial(maximo)//gancho
+    esperados = {2: 1, 3: 2, 4: 16, 5: 768}
+
+    R = [0]*total
+    for i in range(total):
+        visto = 1 << i
+        cola = deque([i])
+        while cola:
+            u = cola.popleft()
+            for v in aristas[u]:
+                if not (visto >> v) & 1:
+                    visto |= 1 << v
+                    cola.append(v)
+        R[i] = visto
+    P = [0]*total
+    for i in range(total):
+        m = R[i]
+        while m:
+            bajo = m & -m
+            P[bajo.bit_length() - 1] |= 1 << i
+            m ^= bajo
+
+    join = [[0]*total for _ in range(total)]
+    meet = [[0]*total for _ in range(total)]
+    reticulo = True
+    for i in range(total):
+        for j in range(total):
+            arriba = R[i] & R[j]
+            minimos = [u for u in range(total) if (arriba >> u) & 1
+                       and (P[u] & arriba) == (1 << u)]
+            abajo = P[i] & P[j]
+            maximos = [v for v in range(total) if (abajo >> v) & 1
+                       and (R[v] & abajo) == (1 << v)]
+            if len(minimos) != 1 or len(maximos) != 1:
+                reticulo = False
+                break
+            join[i][j] = minimos[0]
+            meet[i][j] = maximos[0]
+        if not reticulo:
+            break
+
+    iota = [indice[tuple(reversed(p))] for p in permutaciones]
+    involucion = all(iota[iota[i]] == i for i in range(total))
+    inversiones_iota = all(inversiones[iota[i]] == maximo - inversiones[i]
+                           for i in range(total))
+    orden_revertido = all(
+        ((R[i] >> j) & 1) == ((R[iota[j]] >> iota[i]) & 1)
+        for i in range(total) for j in range(total))
+    de_morgan_join = all(iota[join[i][j]] == meet[iota[i]][iota[j]]
+                         for i in range(total) for j in range(total))
+    de_morgan_meet = all(iota[meet[i][j]] == join[iota[i]][iota[j]]
+                         for i in range(total) for j in range(total))
+
+    join_irreducibles = [i for i in range(total)
+                         if sum(1 for j in range(total) if i in aristas[j])
+                         == 1]
+    esperados_ji = 2**n - n - 1
+    aplica_birkhoff = n <= 4
+    ideales = None
+    defecto = None
+    ideales_esperados = {2: 2, 3: 9, 4: 150}
+    defectos_esperados = {2: 0, 3: 3, 4: 126}
+    if aplica_birkhoff:
+        pos = {x: k for k, x in enumerate(join_irreducibles)}
+        abajo_ji = []
+        for x in join_irreducibles:
+            mascara = 0
+            for y in join_irreducibles:
+                if y == x or ((P[x] >> y) & 1):
+                    mascara |= 1 << pos[y]
+            abajo_ji.append((pos[x], mascara))
+        ideales = 0
+        for mascara in range(1 << len(join_irreducibles)):
+            if all((not ((mascara >> p) & 1)) or ((mascara & bajo) == bajo)
+                   for p, bajo in abajo_ji):
+                ideales += 1
+        defecto = ideales - total
+
+    leyes = {
+        "stanley_ganchos": cadenas == stanley,
+        "stanley_valores": (n not in esperados) or stanley == esperados[n],
+        "involucion_orden2": involucion,
+        "involucion_inversiones": inversiones_iota,
+        "involucion_antiautomorfa": orden_revertido,
+        "de_morgan_join": de_morgan_join,
+        "de_morgan_meet": de_morgan_meet,
+        "join_irreducibles": len(join_irreducibles) == esperados_ji,
+        "birkhoff_defecto": ((not aplica_birkhoff)
+                             or (ideales == ideales_esperados[n]
+                                 and defecto == defectos_esperados[n])),
+    }
+
+    return {
+        "metodo": "stanley-birkhoff-v1",
+        "criterio": CRITERIO_STANLEY,
+        "n": n,
+        "clases": list(clases),
+        "ordenes": total,
+        "stanley": {
+            "cadenas_maximales": cadenas,
+            "gancho": gancho,
+            "cadenas_ganchos": stanley,
+            "forma": [maximo, gancho],
+            "valores": {str(k): v for k, v in sorted(esperados.items())},
+            "coincide": cadenas == stanley,
+        },
+        "involucion": {
+            "w0": list(range(n - 1, -1, -1)),
+            "orden2": involucion,
+            "inversiones": inversiones_iota,
+            "antiautomorfismo": orden_revertido,
+            "de_morgan_join": de_morgan_join,
+            "de_morgan_meet": de_morgan_meet,
+            "reticulo": reticulo,
+        },
+        "birkhoff": {
+            "aplica": aplica_birkhoff,
+            "join_irreducibles": len(join_irreducibles),
+            "join_irreducibles_esperados": esperados_ji,
+            "elementos": total,
+            "ideales": ideales,
+            "defecto": defecto,
+            "ideales_esperados": (ideales_esperados.get(n)
+                                  if aplica_birkhoff else None),
+            "defecto_esperado": (defectos_esperados.get(n)
+                                 if aplica_birkhoff else None),
+        },
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+CRITERIO_ZONOTOPO = (
+    "Zonotopo de raices de A_{n-1} y soportes de Weber y del nucleo: las "
+    "2^C(n,2) elecciones de un extremo por par generan el zonotopo "
+    "sum_{i<j}[e_j,e_i]+1, cuyas sumas distintas se enumeran exactas; se "
+    "certifica que contiene las n! permutaciones del permutoedro y que toda "
+    "suma cae en el, con facetas 2^n-2 sobre el hiperplano sum x = C(n+1,2). "
+    "Sobre k=4 se comparan las funciones de soporte h_W(1_S) = max sobre los "
+    "k! marginales y h_Core(1_S) = max sobre los vertices del nucleo en las "
+    "14 coaliciones propias: la igualdad 14/14 equivale a convexidad cuando "
+    "el nucleo no es vacio; con nucleo vacio el caso es vacuo, nunca fallo")
+
+
+def _nk_zonotopo(g, clases):
+    """Zonotopo de raices y soportes h_W frente a h_Core, exactos."""
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (3 <= n <= 5):
+        raise ValueError("zonotopo requiere entre tres y cinco clases")
+    pares = [(i, j) for i in range(n) for j in range(i + 1, n)]
+    sumas = set()
+    for mascara in range(1 << len(pares)):
+        cuenta = [0]*n
+        for b, (i, j) in enumerate(pares):
+            cuenta[j if (mascara >> b) & 1 else i] += 1
+        sumas.add(tuple(x + 1 for x in cuenta))
+    total = n*(n + 1)//2
+
+    def factible(x):
+        if sum(x) != total:
+            return False
+        for r in range(1, n):
+            for S in combinations(range(n), r):
+                if sum(x[i] for i in S) < r*(r + 1)//2:
+                    return False
+        return True
+
+    dentro = all(factible(x) for x in sumas)
+    permutaciones = set(permutations(range(1, n + 1)))
+    presentes = len(permutaciones & sumas)
+    todas = permutaciones <= sumas
+
+    aplica = n == 4
+    filas = []
+    igualdades = 0
+    hueco = None
+    testigo = None
+    convexo = None
+    if aplica:
+        indices = _nk_indices(clases)
+        propias = [s for s in _nk_subs(clases) if s != clases]
+        marginales = _nk_marginales(g, clases)
+        v0 = _nk_vertices_nivel(g, clases, Fraction(0))
+        aplica = bool(v0)
+        if aplica:
+            for S in propias:
+                idx = indices[S]
+                hw = max(sum((m[i] for i in idx), Fraction(0))
+                         for m in marginales)
+                hc = max(sum((v[i] for i in idx), Fraction(0)) for v in v0)
+                brecha = hw - hc
+                filas.append({"coalicion": list(S),
+                              "h_weber": _nk_rat(hw),
+                              "h_nucleo": _nk_rat(hc),
+                              "igual": hw == hc})
+                if hw == hc:
+                    igualdades += 1
+                if hueco is None or brecha > hueco:
+                    hueco, testigo = brecha, S
+        convexo = _nk_defecto_signo(g, clases)["submodular_por_defecto"]
+    coaliciones = (2**n - 2) if aplica else 0
+
+    leyes = {
+        "zonotopo_permutaciones": todas and presentes == factorial(n),
+        "zonotopo_dentro": dentro,
+        "zonotopo_conteo": (len(sumas) <= (1 << len(pares))
+                            and len(sumas) >= factorial(n)),
+        "soporte_completo": (not aplica) or len(filas) == coaliciones,
+        "soporte_convexidad": ((not aplica)
+                               or ((igualdades == coaliciones) == convexo)),
+        "soporte_hueco": ((not aplica)
+                          or ((hueco == 0) == (igualdades == coaliciones))),
+        "soporte_testigo": ((not aplica)
+                            or (testigo is not None and hueco >= 0)),
+    }
+
+    return {
+        "metodo": "zonotopo-soporte-v1",
+        "criterio": CRITERIO_ZONOTOPO,
+        "n": n,
+        "clases": list(clases),
+        "zonotopo": {
+            "pares": len(pares),
+            "sumas_distintas": len(sumas),
+            "sumas_totales": 1 << len(pares),
+            "colisiones": (1 << len(pares)) - len(sumas),
+            "vertices_permutaedro": factorial(n),
+            "permutaciones_presentes": presentes,
+            "todas_permutaciones": todas,
+            "dentro_permutaedro": dentro,
+            "facetas": 2**n - 2,
+            "hiperplano": total,
+        },
+        "soporte": {
+            "aplica": aplica,
+            "coaliciones": coaliciones,
+            "igualdades": igualdades,
+            "filas": filas,
+            "hueco_max": (_nk_rat(hueco) if hueco is not None else None),
+            "testigo_desigualdad": (list(testigo)
+                                    if testigo is not None else None),
+            "convexo": convexo,
+        },
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
 def _nk_banzhaf_mobius(g, clases):
     """Indice de Banzhaf directo y desde Mobius, con reparto eficiente."""
     from itertools import combinations
@@ -5698,6 +6003,12 @@ def nucleolo_k(ak, g, clases, phi, e):
         if ak.get("weber_nucleo_exacto") != _nk_weber_nucleo(
                 g, clases, ak.get("nucleolo_simplex") or {}):
             e.append("weber_nucleo_exacto: no coincide")
+    if ak.get("stanley_birkhoff") is not None:
+        if ak.get("stanley_birkhoff") != _nk_stanley(clases):
+            e.append("stanley_birkhoff: no coincide")
+    if ak.get("zonotopo_soporte") is not None:
+        if ak.get("zonotopo_soporte") != _nk_zonotopo(g, clases):
+            e.append("zonotopo_soporte: no coincide")
     if ak.get("dualidad_bondareva") != _nk_dualidad(g, clases):
         e.append("dualidad_bondareva: no coincide")
     if ak.get("sensibilidad_dual") != _nk_sensibilidad(g, clases):
@@ -5770,7 +6081,8 @@ def acop_k(c, e):
              "nucleolo_kohlberg_y_shapley", "nucleolo_simplex",
              "permutoedro_exacto"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
-    extra = extra | ({"bruhat_mahoniano", "weber_nucleo_exacto"} & set(ak))
+    extra = extra | ({"bruhat_mahoniano", "weber_nucleo_exacto",
+                      "stanley_birkhoff", "zonotopo_soporte"} & set(ak))
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),
         "acoplamiento_k: claves")
