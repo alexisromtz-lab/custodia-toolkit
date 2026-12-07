@@ -2327,6 +2327,11 @@ RAICES_K8_EXTERNAS = {
     "formalizacion-monotile-h40": "~/formalizacion-monotile",
     "auditoria-circuitos-fp-v23": "~/auditoria-circuitos-fp",
     "sintesis-corpus-b2b-v313": "~/sintesis-corpus-b2b",
+    "formalizacion-monotile-h42": "~/formalizacion-monotile",
+    "auditoria-circuitos-fp-v25": "~/auditoria-circuitos-fp",
+    "sintesis-corpus-b2b-v314": "~/sintesis-corpus-b2b",
+    "puente-unificado-obstruccion-v18": "~/puente-unificado-obstruccion",
+    "protocol-core-a37": "~/protocol-core",
 }
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
@@ -2701,6 +2706,36 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "commit": "20d8bc7",
         "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
         "textos": {"scb313": "SINTESIS_TEORICA_CORPUS.md"},
+    },
+    # Acto 48 · H48_3: centralizador H42, nucleolo v3.14.0, Crapo v2.5.0,
+    # Hodge v0.18.0 y Anillo 37, en pines sufijados.
+    "formalizacion-monotile-h42": {
+        "commit": "d642acd",
+        "artefactos": {"layout42": "LAYOUT_H42_Z12.json",
+                       "publicacion42": "PUBLICACION_H42.json"},
+        "textos": {"readme42": "README.md"},
+    },
+    "auditoria-circuitos-fp-v25": {
+        "commit": "631edf3",
+        "artefactos": {"recibo25": "RECIBO_CIRCUITO_FP.json"},
+        "textos": {"readme48": "README.md",
+                   "teoria48": "TEORIA_CIRCUITOS_FP.md"},
+    },
+    "sintesis-corpus-b2b-v314": {
+        "commit": "1cee5c9",
+        "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
+        "textos": {"scb314": "SINTESIS_TEORICA_CORPUS.md"},
+    },
+    "puente-unificado-obstruccion-v18": {
+        "commit": "03f46b7",
+        "artefactos": {},
+        "textos": {"readme18": "README.md",
+                   "teoria18": "TEORIA_UNIFICADA.md"},
+    },
+    "protocol-core-a37": {
+        "commit": "b53f0b7",
+        "artefactos": {},
+        "textos": {"anillos37": "COMPOSICION.md"},
     },
 }
 
@@ -15643,6 +15678,368 @@ def k8_scb_v313_teoria(reg: Registro, rel: str, texto: str) -> None:
             "la distancia l1 de Banzhaf a phi vale 13/3")
 
 
+def k8_fm_h42_layout(reg: Registro, rel: str, doc: dict) -> None:
+    """`LAYOUT_H42_Z12`: centralizador dihedral, cono exacto y D'Ocagne."""
+    cuerpo = {k: v for k, v in doc.items() if k != "sha256"}
+    _k8_ley(reg, f"K8.{rel}.42.sello", rel, doc.get("sha256"),
+            _sha256(_canon(cuerpo)),
+            "el layout H42 se sella sobre su cuerpo sin sha256")
+    _k8_ley(reg, f"K8.{rel}.42.esquema", rel, "b2b-layout-v1",
+            doc.get("esquema"), "el layout usa el esquema v1")
+    _k8_ley(reg, f"K8.{rel}.42.caso", rel,
+            "h42-centralizador-spectre-sucesion-cono", doc.get("caso"),
+            "el layout declara el caso H42")
+    _k8_ley(reg, f"K8.{rel}.42.geom", rel, (77, 1001, 2, "SIN_COLISION"),
+            (doc.get("n"), doc.get("vertices"), doc.get("escala"),
+             doc.get("veredicto")),
+            "la geometria fija n = 77, 1001 vertices y cierra sin colision")
+    _k8_ley(reg, f"K8.{rel}.42.conteo", rel,
+            {"COLISION_INTERIOR": 0, "SIN_SOLAPE": 5852}, doc.get("conteo"),
+            "5852 poligonos sin solape y cero colisiones interiores")
+    _k8_ley(reg, f"K8.{rel}.42.pares", rel, 5852,
+            doc.get("pares_ordenados"), "se declaran 5852 pares ordenados")
+    _k8_ley(reg, f"K8.{rel}.42.aristas", rel,
+            {"contactos": 1988, "pares": 494494, "poda_num": 491886,
+             "poda_proj1": 491886},
+            doc.get("aristas") if isinstance(doc.get("aristas"), dict) else {},
+            "la poda proj1 coincide con la poda numerica")
+
+    bloque = (doc.get("centralizador_spectre_sucesion_cono")
+              if isinstance(doc.get("centralizador_spectre_sucesion_cono"),
+                            dict) else {})
+    cen = (bloque.get("centralizador")
+           if isinstance(bloque.get("centralizador"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.42.mu", rel, [2, 2, 0, -1], cen.get("mu"),
+            "mu = 2 + 2z - z^3 = 2 + sqrt3")
+    _k8_ley(reg, f"K8.{rel}.42.specm", rel,
+            [[2, 1, 0, -1], [2, 2, 1, 0], [0, 1, 2, 2], [-1, 0, 1, 2]],
+            cen.get("specM"), "specM es la multiplicacion por mu en Z[zeta12]")
+    _k8_ley(reg, f"K8.{rel}.42.cen_flags", rel, [175, True, True, True, True],
+            [cen.get("comprobaciones"), cen.get("conmuta_conj"),
+             cen.get("conmuta_d12"), cen.get("conmuta_potencias"),
+             cen.get("conmuta_rot")],
+            "el centralizador conmuta con las 24 simetrias y sus potencias")
+
+    div = (bloque.get("divisibilidad")
+           if isinstance(bloque.get("divisibilidad"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.42.div", rel, [64, True, [1, 8]],
+            [div.get("comprobaciones"), div.get("identidad"),
+             div.get("escalas")],
+            "b_m divide a b_{km} en 64 comprobaciones")
+    doc_ = (bloque.get("docagne")
+            if isinstance(bloque.get("docagne"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.42.docagne", rel, [91, True, 12],
+            [doc_.get("comprobaciones"), doc_.get("identidad"),
+             doc_.get("tope")],
+            "D'Ocagne cierra en 91 comprobaciones hasta 12")
+    orb = (bloque.get("orbital")
+           if isinstance(bloque.get("orbital"), dict) else {})
+    cero = [[0, 0, 0, 0]] * 4
+    _k8_ley(reg, f"K8.{rel}.42.orbital", rel,
+            [17, 24, True, True, True, cero, cero],
+            [orb.get("comprobaciones"), orb.get("energia_escala"),
+             orb.get("energia_GH"), orb.get("energia_GK"),
+             orb.get("anulacion"), orb.get("suma_dodecagonal"),
+             orb.get("suma_hexagonal")],
+            "las orbitas se anulan y la energia escala por 24")
+    suc = (bloque.get("sucesion_larga")
+           if isinstance(bloque.get("sucesion_larga"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.42.sucesion", rel,
+            [1645, 80605, True, True, [-2, 2]],
+            [suc.get("cadenas"), suc.get("comprobaciones"),
+             suc.get("cuasi_isomorfismo"), suc.get("general"),
+             suc.get("dominio")],
+            "el cono aciclico da 1645 cadenas y 80605 comprobaciones")
+    _k8_ley(reg, f"K8.{rel}.42.grados", rel, [True] * 6,
+            [suc.get("grado0_C"), suc.get("grado0_D"), suc.get("grado1_C"),
+             suc.get("grado1_D"), suc.get("grado2_C"), suc.get("grado2_D")],
+            "las seis equivalencias de exactitud en H0, H1 y H2 se declaran")
+
+
+def k8_fm_h42_publicacion(reg: Registro, rel: str, doc: dict) -> None:
+    """`PUBLICACION_H42`: hito, axiomas y conteo de teoremas."""
+    cuerpo = {k: v for k, v in doc.items() if k != "sha256"}
+    _k8_ley(reg, f"K8.{rel}.42p.sello", rel, doc.get("sha256"),
+            _sha256(_canon(cuerpo)),
+            "la publicacion H42 se sella sobre su cuerpo sin sha256")
+    _k8_ley(reg, f"K8.{rel}.42p.esquema", rel, "publicacion-h42-v1",
+            doc.get("esquema"), "la publicacion usa el esquema h42-v1")
+    _k8_ley(reg, f"K8.{rel}.42p.hito", rel, "H42", doc.get("hito"),
+            "la publicacion declara el hito H42")
+    _k8_ley(reg, f"K8.{rel}.42p.conteo", rel, (614, 47, 82, 3),
+            (doc.get("teoremas"), doc.get("modulos"),
+             doc.get("artefactos"), len(doc.get("axiomas") or [])),
+            "614 teoremas, 47 modulos, 82 artefactos y 3 axiomas")
+    _k8_ley(reg, f"K8.{rel}.42p.axiomas", rel,
+            ["propext", "Classical.choice", "Quot.sound"],
+            doc.get("axiomas"), "los tres axiomas son los de Lean")
+    _k8_ley(reg, f"K8.{rel}.42p.bloque", rel, True,
+            isinstance(doc.get("centralizador_spectre_sucesion_cono"), dict),
+            "la publicacion reexpone el bloque del centralizador")
+
+
+def k8_fm_h42_readme(reg: Registro, rel: str, texto: str) -> None:
+    """README H42: centralizador del Spectre, cono y D'Ocagne."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.42r.titulo", rel, True,
+            "## 54. `H42`: centralizador diedral del Spectre, exactitud "
+            "completa del cono y D'Ocagne Pell-3" in texto,
+            "el README abre la seccion H42")
+    _k8_ley(reg, f"K8.{rel}.42r.specm", rel, True,
+            "specM = [[ 2, 1, 0,−1]," in texto,
+            "el README publica la matriz specM")
+    _k8_ley(reg, f"K8.{rel}.42r.orbita", rel, True,
+            "∑_{g∈D12} (Mᵍv)ᵀ G_H (Mᵍv) = 24 · vᵀG_H v" in texto,
+            "la energia hermítica escala por el orden del grupo")
+    _k8_ley(reg, f"K8.{rel}.42r.cono", rel, True,
+            "las **seis** equivalencias de exactitud" in plano,
+            "las seis equivalencias de exactitud se enuncian")
+    _k8_ley(reg, f"K8.{rel}.42r.lean", rel, True,
+            "`DiedralD12ConectorConoAdicionSpectreH41.lean`" in plano,
+            "el certificado Lean previo se nombra")
+
+
+def k8_scb_v314(reg: Registro, rel: str, doc: dict) -> None:
+    """`RECIBO_MAESTRO_CORPUS` v3.14.0: nucleolo, Weber y cohomologia."""
+    _k8_ley(reg, f"K8.{rel}.314.version", rel, "3.14.0",
+            doc.get("version"), "el pin mide la version 3.14.0")
+    _k8_ley(reg, f"K8.{rel}.314.esquema", rel, "recibo-maestro-corpus-v2",
+            doc.get("esquema"), "el maestro usa el esquema v2")
+    _k8_ley(reg, f"K8.{rel}.314.sha", rel,
+            "9691708ddd1f154283e57f71f0d7c221cee43d48c0a7a8cbbe9bb350203b4a74",
+            doc.get("sha256"), "el maestro v3.14.0 conserva su sello")
+    res = (doc.get("resumen") if isinstance(doc.get("resumen"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.314.resumen", rel,
+            {"dominios": 5, "medidas": 37, "origenes": 17,
+             "origenes_verificados": 17, "sellados": 5, "en_curso": 0},
+            {k: res.get(k) for k in ("dominios", "medidas", "origenes",
+                                     "origenes_verificados", "sellados",
+                                     "en_curso")},
+            "el resumen de v3.14.0 cierra sus seis conteos")
+    _k8_ley(reg, f"K8.{rel}.314.leyes", rel, [4, 5],
+            [len(doc.get("leyes") or []), len(doc.get("dominios") or [])],
+            "el corpus declara cuatro leyes y cinco dominios")
+
+    nu = (doc.get("nucleolo") if isinstance(doc.get("nucleolo"), dict)
+          else {})
+    _k8_ley(reg, f"K8.{rel}.314.nu", rel,
+            ("nucleolo-least-core-v3", 2,
+             "x(S) <= c(S); exceso(S) = x(S) - c(S)",
+             "coste: e(S,x)=x(S)-c(S); nu_cost(g) = -nu_benef(-g)"),
+            (nu.get("esquema"), len(nu.get("juegos") or []),
+             nu.get("criterio"), nu.get("convenio")),
+            "el nucleolo usa convenio de coste y publica dos juegos")
+    sh = (doc.get("shapley") if isinstance(doc.get("shapley"), dict)
+          else {})
+    _k8_ley(reg, f"K8.{rel}.314.shapley", rel,
+            ["shapley-nucleo-b5-v1", True, 0, True, "0/1"],
+            [sh.get("esquema"), sh.get("coincide"), sh.get("discrepancias"),
+             sh.get("nucleo"), (sh.get("exceso_max") or {}).get("texto")],
+            "Shapley coincide con el marginal y vive en el nucleo")
+    mob = (doc.get("mobius") if isinstance(doc.get("mobius"), dict)
+           else {})
+    _k8_ley(reg, f"K8.{rel}.314.mobius", rel, [31, 0, 0],
+            [mob.get("subconjuntos"), mob.get("discrepancias"),
+             mob.get("fallos")],
+            "la inversion de Mobius cierra en 31 subconjuntos")
+    ret = (doc.get("reticulo") if isinstance(doc.get("reticulo"), dict)
+           else {})
+    _k8_ley(reg, f"K8.{rel}.314.reticulo", rel, (3, 5, 17, "INTEGRO", 27),
+            (ret.get("dimension"), ret.get("n_dominios"),
+             ret.get("n_origenes"), ret.get("join_global"),
+             (ret.get("distributividad") or {}).get("ternas")),
+            "el reticulo distributivo agrega cinco dominios y 17 origenes")
+    adj = ((ret.get("heyting_galois") or {}).get("adjuncion")
+           if isinstance(ret.get("heyting_galois"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.314.heyting", rel, (27, 27, True),
+            (adj.get("pares"), adj.get("ternas"), adj.get("verificada")),
+            "la adjuncion de Heyting cierra en 27 pares y 27 ternas")
+    coh = (doc.get("cohomologia") if isinstance(doc.get("cohomologia"), dict)
+           else {})
+    _k8_ley(reg, f"K8.{rel}.314.cohomologia", rel,
+            (5, 5, 1, 1, 4, 0),
+            (len(coh.get("nodos") or []), len(coh.get("aristas") or []),
+             coh.get("dim_H0"), coh.get("dim_H1"), coh.get("rango"),
+             coh.get("norma_1")),
+            "el ciclo de cinco nodos tiene H0 = H1 = 1 y norma 0")
+
+
+def k8_scb_v314_teoria(reg: Registro, rel: str, texto: str) -> None:
+    """SINTESIS v3.14.0: la sintesis conserva su tesis y su autoria."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.314t.autor", rel, True,
+            "**Alexis Roman** · ORCID" in texto,
+            "la sintesis declara autoria y ORCID")
+    _k8_ley(reg, f"K8.{rel}.314t.tesis", rel, True,
+            "una proyección aislada no certifica la cantidad conjunta" in plano,
+            "la sintesis sostiene la tesis del acoplamiento")
+    _k8_ley(reg, f"K8.{rel}.314t.cinco", rel, True,
+            "Cinco motores independientes" in plano,
+            "la sintesis enumera los cinco motores")
+    _k8_ley(reg, f"K8.{rel}.314t.sello", rel, True,
+            "canónico `9691708ddd1f154283e57f71f0d7c221cee43d48c0a7a8cbbe9bb"
+            "350203b4a74`" in plano,
+            "la sintesis publica el sello del recibo maestro")
+    _k8_ley(reg, f"K8.{rel}.314t.cohomologia", rel, True,
+            "`1` / `1`" in plano and "`rango` de $\\delta^0$ (Bareiss)" in plano,
+            "la sintesis publica H0 = H1 = 1 y el rango 4")
+
+
+def k8_acfp_v25_recibo(reg: Registro, rel: str, doc: dict) -> None:
+    """`RECIBO_CIRCUITO_FP` v2.5.0: Crapo y bipolaridad en R1CS."""
+    _k8_ley(reg, f"K8.{rel}.25.version", rel, "2.5.0",
+            doc.get("version"), "el pin mide la version 2.5.0")
+    _k8_ley(reg, f"K8.{rel}.25.esquema", rel,
+            "auditoria-circuitos-fp/recibo-v25", doc.get("esquema"),
+            "el recibo usa el esquema v25")
+    _k8_ley(reg, f"K8.{rel}.25.sha", rel,
+            "412f1bcd82a973c0689c2948caa915a6ffce8e9680c9c93f60938bddaa125514",
+            doc.get("sha256"), "el recibo v2.5.0 conserva su sello")
+    _k8_ley(reg, f"K8.{rel}.25.p", rel, 101, doc.get("p"),
+            "el campo de auditoria es p = 101")
+    _k8_ley(reg, f"K8.{rel}.25.lotes", rel, [3, 4],
+            [len(doc.get("casos") or []),
+             len(doc.get("circuitos_binarios") or [])],
+            "el recibo publica tres casos y cuatro circuitos binarios")
+    for clave in ("tutte_flujos_sin_ceros", "tutte_fiabilidad",
+                  "kron_kennelly", "energia_red", "thomson_malla"):
+        bloque = doc.get(clave) if isinstance(doc.get(clave), dict) else {}
+        _k8_ley(reg, f"K8.{rel}.25.{clave}", rel, True,
+                bloque.get("verificado"),
+                f"{clave} se declara verificado")
+    bet = (doc.get("tutte_beta_bipolar")
+           if isinstance(doc.get("tutte_beta_bipolar"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.25.crapo", rel, True, bet.get("verificado"),
+            "el invariante beta de Crapo se declara verificado")
+    grafos = bet.get("grafos") if isinstance(bet.get("grafos"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.25.beta", rel,
+            {"C3": 1, "C4": 1, "K13": 0, "K4": 2, "Pata": 0, "W": 1},
+            {g: (grafos.get(g) or {}).get("beta") for g in
+             ("C3", "C4", "K13", "K4", "Pata", "W")},
+            "beta = dim ker L_k vale 1, 1, 0, 2, 0 y 1 en los seis grafos")
+    _k8_ley(reg, f"K8.{rel}.25.bipolares", rel,
+            {"C3": 6, "C4": 12, "K13": 0, "K4": 24, "Pata": 8, "W": 14},
+            {g: (grafos.get(g) or {}).get("total_bipolares") for g in
+             ("C3", "C4", "K13", "K4", "Pata", "W")},
+            "las orientaciones bipolares totales son 6, 12, 0, 24, 8 y 14")
+    poda = (doc.get("poda_binaria")
+            if isinstance(doc.get("poda_binaria"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.25.poda", rel,
+            [5, 4, True, True, True, True, True],
+            [poda.get("m_antes"), poda.get("m_despues"),
+             poda.get("ideal_igual"), poda.get("hilbert_igual"),
+             poda.get("frontera_equivalente"), poda.get("verificado"),
+             poda.get("testigo_podado_valido")],
+            "la poda pasa de 5 a 4 restricciones conservando el testigo")
+
+
+def k8_acfp_v25_readme(reg: Registro, rel: str, texto: str) -> None:
+    """README v2.5.0: Crapo, bipolaridad y lotes de falla."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.25r.titulo", rel, True,
+            "## Invariante β de Crapo y orientaciones bipolares "
+            "`v2.5.0`: H_ZK_53" in texto,
+            "el README abre Crapo y orientaciones bipolares")
+    _k8_ley(reg, f"K8.{rel}.25r.bipolar", rel, True,
+            "## Circuito bipolar de \\(K_4\\) en R1CS `v2.5.0`: H_ZK_54"
+            in texto,
+            "el README abre el circuito bipolar de K4")
+    _k8_ley(reg, f"K8.{rel}.25r.tabla", rel, True,
+            "| `tutte_bipolar_sellada_bn254` | 31 | 42 | sí | sí | sí | "
+            "(1, 1, 1, 1, 1, 1) | (0, 1, 2, 3) | 0→3 | "
+            "`bipolar_certificado` | 0 |" in texto,
+            "la tabla publica la fixture bipolar sellada")
+    _k8_ley(reg, f"K8.{rel}.25r.familias", rel, True,
+            "H_ZK_48, H_ZK_51 y H_ZK_54" in plano,
+            "las tres familias de fixtures se nombran")
+
+
+def k8_acfp_v25_teoria(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA v2.5.0: secciones 56 y 57 del esquema v25."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.25t.crapo", rel, True,
+            "## 56. Invariante β de Crapo y orientaciones bipolares "
+            "(H_ZK_53)" in texto,
+            "la teoria abre la seccion 56")
+    _k8_ley(reg, f"K8.{rel}.25t.bipolar", rel, True,
+            "## 57. Circuito bipolar de \\(K_4\\) en R1CS binario "
+            "(H_ZK_54)" in texto,
+            "la teoria abre la seccion 57")
+    _k8_ley(reg, f"K8.{rel}.25t.esquema", rel, True,
+            "el esquema `v24` (`2.4.0`) y el esquema `v25` (`2.5.0`)"
+            in plano,
+            "la teoria encadena los esquemas v24 y v25")
+
+
+def k8_puente_v18_readme(reg: Registro, rel: str, texto: str) -> None:
+    """README v0.18.0: ortogonalidad, Alexander y curvatura."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.18r.titulo", rel, True,
+            "**v0.18.0** — una misma obstrucción de frontera, vista por "
+            "seis lentes exactas," in texto,
+            "el README abre la version 0.18.0")
+    _k8_ley(reg, f"K8.{rel}.18r.seccion", rel, True,
+            "## 18. Ortogonalidad, dualidad de Alexander–Hochster y "
+            "curvatura (`v0.18.0`)" in texto,
+            "el README abre la seccion 18")
+    _k8_ley(reg, f"K8.{rel}.18r.hodge", rel, True,
+            "el Laplaciano de Eckmann–Hodge con la identidad de "
+            "McKean–Singer" in plano,
+            "Eckmann-Hodge se ata a McKean-Singer")
+
+
+def k8_puente_v18_teoria(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA v0.18.0: seccion 23 y lectura de beta."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.18t.seccion", rel, True,
+            "## 23. Ortogonalidad de Eckmann–Hodge, dualidad de "
+            "Alexander–Hochster y curvatura de Forman (`v0.18.0`)" in texto,
+            "la teoria abre la seccion 23")
+    _k8_ley(reg, f"K8.{rel}.18t.beta", rel, True,
+            "Ortogonal, dual y curvatura (v0.18.0), beta = dim ker L_k, "
+            "tr L_k:" in plano,
+            "beta se lee como dimension del nucleo del laplaciano")
+    _k8_ley(reg, f"K8.{rel}.18t.forman", rel, True,
+            "curvatura de Forman" in plano,
+            "la curvatura de Forman se enuncia")
+
+
+def k8_protocol_anillos37(reg: Registro, rel: str, texto: str) -> None:
+    """Anillo 37: transferencia, Newton-Girard y Euler resistivo."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.37.titulo", rel, True,
+            "El anillo 37 es la otra mitad del 36" in plano,
+            "el anillo 37 se declara mitad del 36")
+    _k8_ley(reg, f"K8.{rel}.37.cascada", rel, True,
+            all(f in plano for f in (
+                "`dualidad_resistiva_planar` → "
+                "`impedancia_transferencia_kirchhoff` (37a) → "
+                "`momentos_newton_girard` (37b) → "
+                "`euler_resistivo_platonicos` (37c)"))
+            and "P-371a" in plano and "P-371j" in plano,
+            "la cascada opt-in encadena 37a, 37b y 37c")
+    _k8_ley(reg, f"K8.{rel}.37.transferencia", rel, True,
+            "**37a — la matriz de transferencia `Z_edge = Bᵀ L⁺ B`.**"
+            in plano,
+            "37a publica la matriz de transferencia")
+    _k8_ley(reg, f"K8.{rel}.37.newton", rel, True,
+            "**37b — Newton-Girard sobre el polinomio reducido.**" in plano,
+            "37b aplica Newton-Girard al polinomio reducido")
+    _k8_ley(reg, f"K8.{rel}.37.euler", rel, True,
+            "**37c — el Euler resistivo de los platónicos.**" in plano,
+            "37c cierra el Euler resistivo de los platonicos")
+    _k8_ley(reg, f"K8.{rel}.37.tabla", rel, True,
+            "| dodecaedro | 20 | 30 | 12 | `137/15` | `548/3` |" in plano,
+            "la tabla del 37 publica el dodecaedro exacto")
+    _k8_ley(reg, f"K8.{rel}.37.autodual", rel, True,
+            "solo el tetraedro, autodual, se certifica consigo mismo"
+            in plano,
+            "solo el tetraedro autodual se certifica consigo mismo")
+    _k8_ley(reg, f"K8.{rel}.37.isotropia", rel, True,
+            "dodecaedro `548 > 361`" in plano,
+            "la cota de isotropia separa 548 de 361")
+
+
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
     ("protocol-core", "anillos10_12"): k8_protocol_anillos,
@@ -15782,6 +16179,16 @@ K8_TEXTOS = {
     ("auditoria-circuitos-fp-v23", "readme47"): k8_acfp_v23_readme,
     ("auditoria-circuitos-fp-v23", "teoria47"): k8_acfp_v23_teoria,
     ("sintesis-corpus-b2b-v313", "scb313"): k8_scb_v313_teoria,
+    # Acto 48 · H48_3: H42 (centralizador y cono), v3.14.0 (nucleolo y
+    # Weber), v2.5.0 (Crapo y bipolaridad), v0.18.0 (Hodge y Forman) y
+    # Anillo 37 (transferencia y Euler resistivo).
+    ("formalizacion-monotile-h42", "readme42"): k8_fm_h42_readme,
+    ("sintesis-corpus-b2b-v314", "scb314"): k8_scb_v314_teoria,
+    ("auditoria-circuitos-fp-v25", "readme48"): k8_acfp_v25_readme,
+    ("auditoria-circuitos-fp-v25", "teoria48"): k8_acfp_v25_teoria,
+    ("puente-unificado-obstruccion-v18", "readme18"): k8_puente_v18_readme,
+    ("puente-unificado-obstruccion-v18", "teoria18"): k8_puente_v18_teoria,
+    ("protocol-core-a37", "anillos37"): k8_protocol_anillos37,
 }
 
 
@@ -15854,6 +16261,15 @@ def auditar_externos(raices: dict[str, Path],
             k8_acfp_v23_recibo(reg, rel, doc)
         elif nombre == "sintesis-corpus-b2b-v313" and clave == "maestro":
             k8_scb_v313(reg, rel, doc)
+        elif nombre == "formalizacion-monotile-h42" and clave == "layout42":
+            k8_fm_h42_layout(reg, rel, doc)
+        elif (nombre == "formalizacion-monotile-h42"
+              and clave == "publicacion42"):
+            k8_fm_h42_publicacion(reg, rel, doc)
+        elif nombre == "auditoria-circuitos-fp-v25" and clave == "recibo25":
+            k8_acfp_v25_recibo(reg, rel, doc)
+        elif nombre == "sintesis-corpus-b2b-v314" and clave == "maestro":
+            k8_scb_v314(reg, rel, doc)
         elif nombre == "protocol-core" and clave == "recibo":
             k8_protocol_nodal(reg, rel, doc)
         elif nombre == "auditoria-circuitos-fp" and clave == "recibo":
@@ -17562,6 +17978,19 @@ _MUTACIONES_EXTERNAS = (
      ("nucleolo", "banzhaf_convexidad", "juegos", 1, "pares")),
     ("sintesis-corpus-b2b-v313", "maestro",
      ("reticulo", "heyting_galois", "adjuncion", "ternas")),
+    # Acto 48 · H48_3: centralizador H42, nucleolo v3.14.0, Crapo v2.5.0,
+    # Hodge v0.18.0 y Anillo 37.
+    ("formalizacion-monotile-h42", "layout42",
+     ("centralizador_spectre_sucesion_cono", "docagne", "comprobaciones")),
+    ("formalizacion-monotile-h42", "publicacion42", ("teoremas",)),
+    ("auditoria-circuitos-fp-v25", "recibo25",
+     ("poda_binaria", "m_antes")),
+    ("auditoria-circuitos-fp-v25", "recibo25",
+     ("tutte_beta_bipolar", "grafos", "K4", "beta")),
+    ("sintesis-corpus-b2b-v314", "maestro",
+     ("reticulo", "distributividad", "ternas")),
+    ("sintesis-corpus-b2b-v314", "maestro",
+     ("cohomologia", "dim_H1")),
 )
 
 
@@ -17777,6 +18206,23 @@ _MUTACIONES_EXTERNAS_TEXTO = (
      "## 51. Flujo mod 4 sin ceros en R1CS binario (H_ZK_48)"),
     ("sintesis-corpus-b2b-v313", "scb313",
      "`205/16` con `25` ciclos no triviales"),
+    # Acto 48 · H48_3: una aguja por texto nuevo, atada a una ley que la mide.
+    ("formalizacion-monotile-h42", "readme42",
+     "∑_{g∈D12} (Mᵍv)ᵀ G_H (Mᵍv) = 24 · vᵀG_H v"),
+    ("sintesis-corpus-b2b-v314", "scb314",
+     "canónico `9691708ddd1f154283e57f71f0d7c221cee43d48c0a7a8cbbe9bb"
+     "350203b4a74`"),
+    ("auditoria-circuitos-fp-v25", "readme48",
+     "## Circuito bipolar de \\(K_4\\) en R1CS `v2.5.0`: H_ZK_54"),
+    ("auditoria-circuitos-fp-v25", "teoria48",
+     "## 57. Circuito bipolar de \\(K_4\\) en R1CS binario (H_ZK_54)"),
+    ("puente-unificado-obstruccion-v18", "readme18",
+     "## 18. Ortogonalidad, dualidad de Alexander–Hochster y "
+     "curvatura (`v0.18.0`)"),
+    ("puente-unificado-obstruccion-v18", "teoria18",
+     "Ortogonal, dual y curvatura (v0.18.0), beta = dim ker L_k, tr L_k:"),
+    ("protocol-core-a37", "anillos37",
+     "| dodecaedro | 20 | 30 | 12 | `137/15` | `548/3` |"),
 )
 
 

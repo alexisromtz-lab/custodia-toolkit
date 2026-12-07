@@ -3383,6 +3383,51 @@ def _self_test() -> int:
                       == 3,
                       "contencion nucleo-Weber incoherente -> rc 3"))
 
+        # --- H48_2 · Bruhat-Mahonian y Weber-Nucleo: los dos bloques nuevos
+        # viajan en el recibo y cinco mutaciones independientes —niveles de
+        # Mahonian, join-irreducibles, cadenas maximales, exceso maximo y
+        # criterio de Shapley-Ichiishi— deben romper el sello con rc 3.
+        _b48 = res_k["rec"]["acoplamiento_k"]
+        casos.append(("cliente_k_h48_presente",
+                      _b48.get("bruhat_mahoniano", {}).get("verificado") is True
+                      and _b48.get("weber_nucleo_exacto", {}).get(
+                          "verificado") is True,
+                      "bloques H48 publicados y verificados"))
+        doc_n48 = _copy.deepcopy(res_k["rec"])
+        fila = doc_n48["acoplamiento_k"]["bruhat_mahoniano"]["niveles"][
+            "conteo"]
+        fila[0] += 1
+        casos.append(("cliente_k_bruhat_niveles",
+                      _resellar(doc_n48, raiz / "cliente-k-h48-niv") == 3,
+                      "niveles de Mahonian incoherentes -> rc 3"))
+        doc_j48 = _copy.deepcopy(res_k["rec"])
+        fila = doc_j48["acoplamiento_k"]["bruhat_mahoniano"]["bruhat"]
+        fila["join_irreducibles"] += 1
+        casos.append(("cliente_k_bruhat_join",
+                      _resellar(doc_j48, raiz / "cliente-k-h48-join") == 3,
+                      "join-irreducibles incoherentes -> rc 3"))
+        doc_c48 = _copy.deepcopy(res_k["rec"])
+        fila = doc_c48["acoplamiento_k"]["bruhat_mahoniano"]["bruhat"]
+        fila["cadenas_maximales"] += 1
+        casos.append(("cliente_k_bruhat_cadenas",
+                      _resellar(doc_c48, raiz / "cliente-k-h48-cad") == 3,
+                      "cadenas maximales incoherentes -> rc 3"))
+        doc_e48 = _copy.deepcopy(res_k["rec"])
+        fila = doc_e48["acoplamiento_k"]["weber_nucleo_exacto"][
+            "marginales"]["exceso_max"]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_weber_exceso",
+                      _resellar(doc_e48, raiz / "cliente-k-h48-exc") == 3,
+                      "exceso maximo de marginales incoherente -> rc 3"))
+        doc_i48 = _copy.deepcopy(res_k["rec"])
+        fila = doc_i48["acoplamiento_k"]["weber_nucleo_exacto"][
+            "shapley_ichiishi"]
+        fila["convexo"] = not fila["convexo"]
+        casos.append(("cliente_k_weber_ichiishi",
+                      _resellar(doc_i48, raiz / "cliente-k-h48-ich") == 3,
+                      "criterio de Shapley-Ichiishi incoherente -> rc 3"))
+
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,
                                       "2026-12-03")

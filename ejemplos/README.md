@@ -3607,3 +3607,112 @@ Límites medidos:
 - Las leyes de los pines nuevos contrastan aritmética entera y textos de
   commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
 - `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.
+
+## Acto 48 · retículo de Bruhat, `q`-factorial y núcleo de Weber exacto
+
+Acto 48 formaliza el orden débil de Bruhat sobre las `n!` permutaciones de
+las `n` clases: el número de inversiones gradúa el retículo de `0` a
+`C(n,2)` con niveles de Mahonian `[n]_q!`, la frontera del permutoedro
+publica su `f`-vector con `f_{n−r} = r!·S(n,r)` y Euler
+`χ = 1−(−1)^{n−1}`, y el conjunto de Weber `W(c)` se contrasta con el
+núcleo mediante el criterio exacto de Shapley–Ichiishi: `c` convexa si y
+solo si todos los marginales `m^p` viven en `C(c)`. Propaga ambos bloques a
+plantilla, empaquetador y paquetes, y suma cinco pines externos. Aritmética
+`int` y `Fraction`; cero `float`, cero red, cero reloj.
+
+**H48_1 · Bruhat débil, Mahonian y `f`-vector.** `bruhat_mahoniano(clases)`
+enumera las `n!` permutaciones de las `n` clases, mide `inv(σ)` y contrasta
+once leyes: los niveles de inversión coinciden coeficiente a coeficiente con
+el `q`-factorial `[n]_q! = ∏_{m≤n}(1+q+…+q^{m−1})`
+(`n=3`: `1,2,2,1`; `n=4`: `1,3,5,6,5,3,1`; `n=5`:
+`1,4,9,15,20,22,20,15,9,4,1`), la simetría palindrómica
+`I(k) = I(C(n,2)−k)`, el diámetro `C(n,2)` con la permutación inversa como
+única cima, la distancia geodésica desde la identidad igual a `inv`, las
+cubiertas por transposición adyacente, el join y el meet únicos de cada par,
+las cadenas maximales `n!/∏(ganchos de la escalera) = 1,2,16,768` para
+`n=2..5` —igual al número de tableaux estándar de forma `(n−1,…,1)`—, la
+frontera `∂Π_{n−1}` con `f_{n−r} = r!·S(n,r)` y Euler `0` para `n` par y
+`2` para `n` impar, y la no modularidad para `n ≥ 3` con su desviación
+publicada (`172` pares no modulares y desviación máxima `3` en `n=4`).
+
+Corrección de diseño: los join-irreducibles del orden débil no son `n−1`
+sino `2ⁿ−n−1` (`1,4,11,26` para `n=2..5`), verificado por enumeración. El
+`f`-vector de la frontera es `(6,6)` en `∂Π_2`, `(24,36,14)` en `∂Π_3` y
+`(120,240,150,30)` en `∂Π_4`.
+
+**H48_2 · Weber y Shapley–Ichiishi exacto.** `_combinacion_convexa(puntos,
+objetivo)` devuelve un `λ` racional revalidado o `None`; `_en_envoltura`
+delega en él. `weber_nucleo_exacto(deltas, clases, nucleolo)` recorre los
+`k!` órdenes, publica los marginales agrupados, comprueba que el baricentro
+es exactamente `φ` (`0` discrepancias), que cada vértice del núcleo vive en
+`W` con testigo `λ`, el conteo de violaciones y el exceso máximo con el
+signo `exceso(S) = x(S)−c(S) ≤ 0`, y decide el criterio de Shapley–Ichiishi
+`convexo ⟺ todos los marginales en el núcleo`. La batería `k=3..5` mide
+cinco juegos —aditivo, cubierta, solape, cuadrático con núcleo vacío y no
+convexo con núcleo no vacío— con `0` fallos y `10` leyes. En los tres
+paquetes (`k=4`) `formalizacion-monotile` y `ace-step-ui` dan `24/24`
+marginales en el núcleo y exceso `0/1`; `agent-browser` da `16/24` y
+exceso máximo `2/1`, coherente con `convexo = false`.
+
+**H48_3 · leyes externas: H42, corpus v3.14.0, circuitos v2.5.0, puente
+v0.18.0 y Anillo 37.** Cinco pines sufijados nuevos:
+
+- `formalizacion-monotile-h42` (`d642acd`, `LAYOUT_H42_Z12.json`,
+  `PUBLICACION_H42.json` y `README.md`): `n=77`, `1 001` vértices y `5 852`
+  polígonos sin solape (`COLISION_INTERIOR: 0`, `SIN_SOLAPE: 5 852`), `1 988`
+  contactos, `494 494` pares y poda `491 886`; centralizador `μ = 2+2z−z³`
+  con `specM` la multiplicación por `μ` en `ℤ[ζ₁₂]`, `175` comprobaciones
+  de conmutación con las `24` simetrías, divisibilidad `b_m | b_{km}` en
+  `64` comprobaciones con escalas `1,8`, D'Ocagne en `91` comprobaciones
+  hasta `12`, `17` comprobaciones orbitales con energía que escala por `24`
+  y sumas dodecagonal y hexagonal nulas, y sucesión larga con `1 645`
+  cadenas y `80 605` comprobaciones hasta `[−2,2]`; la publicación declara
+  `614` teoremas, `47` módulos, `82` artefactos y los `3` axiomas de Lean.
+- `sintesis-corpus-b2b-v314` (`1cee5c9`, `RECIBO_MAESTRO_CORPUS.json` y
+  `SINTESIS_TEORICA_CORPUS.md`): corpus v3.14.0 (`5` dominios, `37` medidas,
+  `17` orígenes, `17` verificados, `5` sellos, `0` en curso, `4` leyes);
+  `nucleolo-least-core-v3` con `2` juegos y convenio de coste
+  `x(S) <= c(S)`, `exceso(S) = x(S) − c(S)`; `shapley-nucleo-b5-v1` con
+  `0` discrepancias y exceso `0/1`; Möbius en `31` subconjuntos sin fallos;
+  retículo distributivo de `5` dominios y `17` orígenes con `join` global
+  `INTEGRO` y `27` ternas; adjunción de Heyting `27` pares / `27` ternas; y
+  el ciclo de `5` nodos con `H₀ = H₁ = 1`, rango `4` y `‖·‖₁ = 0`.
+- `auditoria-circuitos-fp-v25` (`631edf3`, `RECIBO_CIRCUITO_FP.json`,
+  `README.md` y `TEORIA_CIRCUITOS_FP.md`): esquema
+  `auditoria-circuitos-fp/recibo-v25`, `p = 101`, `3` casos y `4` circuitos
+  binarios; H_ZK_53 con el invariante `β = dim ker L_k` en los seis grafos
+  (`1,1,0,2,0,1` para `C₃, C₄, K₁,₃, K₄, Pata, W`) y las orientaciones
+  bipolares totales `6,12,0,24,8,14`; H_ZK_54 con el circuito bipolar de
+  `K₄` en R1CS; poda binaria de `5` a `4` restricciones que conserva ideal,
+  Hilbert, frontera y testigo.
+- `puente-unificado-obstruccion-v18` (`03f46b7`, `README.md` y
+  `TEORIA_UNIFICADA.md`): sección 18 con la obstrucción de frontera vista
+  por seis lentes y sección 23 con la ortogonalidad de Eckmann–Hodge, la
+  dualidad de Alexander–Hochster y la curvatura de Forman, con
+  `β = dim ker L_k` y la identidad de McKean–Singer.
+- `protocol-core-a37` (`b53f0b7`, `COMPOSICION.md`): el anillo 37 como otra
+  mitad del 36, con la cascada `dualidad_resistiva_planar →
+  impedancia_transferencia_kirchhoff (37a) → momentos_newton_girard (37b) →
+  euler_resistivo_platonicos (37c)`; `Z_edge = BᵀL⁺B`, Newton–Girard sobre
+  el polinomio reducido y el Euler resistivo de los platónicos
+  (dodecaedro `20/30/12` con `137/15` y `548/3`, cota de isotropía
+  `548 > 361`, y solo el tetraedro autodual se certifica consigo mismo).
+
+Se miden `77` leyes nuevas: el corpus externo pasa de `3059` a `3136`, con
+`0` divergencias, `0` `NO_MEDIDO` y `0` `NO_APLICA`. Cada texto nuevo lleva
+una aguja única y su mutante de un dígito; el limpio cierra `RC 0` y el
+canario externo exige `169/169` (`7` textos y `6` artefactos mutados).
+
+Límites medidos:
+
+- `bruhat_mahoniano` enumera `n!` permutaciones y `n!²` pares; se ejercita
+  en `n=2..5` y no se emite en el recibo general, donde viaja como bloque
+  del acoplamiento `k`.
+- La convexidad se decide con `submodular_por_defecto` sobre las
+  `2^k × 2^k` parejas y el criterio de Ichiishi solo la confirma; el exceso
+  se mide con el signo de coste, no de beneficio.
+- Los cinco pines contrastan aritmética entera y textos de commits fijados;
+  no ejecutan Lean, Sage, Rust, Julia ni verificadores externos.
+- La publicación H42 se sella sobre su cuerpo sin `sha256`; el layout se
+  verifica con la misma receta.
+- `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.

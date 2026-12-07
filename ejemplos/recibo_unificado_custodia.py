@@ -5257,12 +5257,16 @@ def _marginales_weber(g, clases: tuple[str, ...]) -> list:
     return salida
 
 
-def _en_envoltura(puntos: list, objetivo: list) -> bool:
-    """Pertenencia exacta al casco convexo por factibilidad de un LP (fase I).
+def _combinacion_convexa(puntos: list, objetivo: list):
+    """Factibilidad exacta de `Σ λ_p p = v`, `Σ λ_p = 1`, `λ >= 0`.
 
-    Se resuelve `Σ λ_p p = v`, `Σ λ_p = 1`, `λ >= 0` con el método símplex y
-    la regla de Bland: entra el primer índice con coste reducido negativo y
-    sale el de menor índice entre los empates de razón mínima. No hay `float`.
+    Devuelve la lista de pesos `λ` en el orden de `puntos` cuando el objetivo
+    cae en el casco convexo, o `None` cuando queda fuera. La fase I se resuelve
+    con el método símplex y la regla de Bland: entra el primer índice con
+    coste reducido negativo y sale el de menor índice entre los empates de
+    razón mínima. El testigo se revalida término a término —no negatividad,
+    suma uno y `Σ λ_p p = v`— antes de publicarse, así que la respuesta no
+    depende de creer la tabla. No hay `float`.
     """
     n = len(objetivo)
     N = len(puntos)
@@ -5298,7 +5302,7 @@ def _en_envoltura(puntos: list, objetivo: list) -> bool:
                         or (razon == mejor and base[i] < base[sale])):
                     mejor, sale = razon, i
         if sale is None:
-            return False
+            return None
         pivote = tabla[sale][entra]
         tabla[sale] = [x/pivote for x in tabla[sale]]
         for i in range(m):
@@ -5307,8 +5311,30 @@ def _en_envoltura(puntos: list, objetivo: list) -> bool:
                 tabla[i] = [tabla[i][j]-factor*tabla[sale][j]
                             for j in range(columnas+1)]
         base[sale] = entra
-    return sum((coste[base[i]]*tabla[i][-1] for i in range(m)),
-               Fraction(0)) == 0
+    if sum((coste[base[i]]*tabla[i][-1] for i in range(m)),
+           Fraction(0)) != 0:
+        return None
+    lam = [Fraction(0)]*N
+    for i in range(m):
+        if base[i] < N:
+            lam[base[i]] = tabla[i][-1]
+    if any(x < 0 for x in lam) or sum(lam, Fraction(0)) != 1:
+        return None
+    for i in range(n):
+        if sum((lam[j]*Fraction(puntos[j][i]) for j in range(N)),
+               Fraction(0)) != Fraction(objetivo[i]):
+            return None
+    return lam
+
+
+def _en_envoltura(puntos: list, objetivo: list) -> bool:
+    """Pertenencia exacta al casco convexo por factibilidad de un LP (fase I).
+
+    Se resuelve `Σ λ_p p = v`, `Σ λ_p = 1`, `λ >= 0` con el método símplex y
+    la regla de Bland: entra el primer índice con coste reducido negativo y
+    sale el de menor índice entre los empates de razón mínima. No hay `float`.
+    """
+    return _combinacion_convexa(puntos, objetivo) is not None
 
 
 def _bloque_metricas(eps: Fraction, vertices: list, clases: tuple[str, ...],
@@ -6031,6 +6057,414 @@ def permutoedro_exacto(deltas: dict[tuple[str, ...], int],
     }
 
 
+CRITERIO_BRUHAT = (
+    "reticulo de Bruhat debil exacto: las n! permutaciones de las n clases "
+    "son los vertices del permutoedro Pi_{n-1}; el numero de inversiones "
+    "inv(sigma) gradua S_n de 0 a C(n,2) y sus niveles coinciden coeficiente "
+    "a coeficiente con el q-factorial [n]_q! = prod_{m=1}^n (1+q+...+q^{m-1}) "
+    "(numeros de Mahonian), con simetria palindromica I(k)=I(C(n,2)-k); dos "
+    "permutaciones son adyacentes si difieren por una transposicion simple "
+    "que aumenta inv en 1, la distancia geodesica desde la identidad es "
+    "inv(sigma) y el diametro es C(n,2) con la permutacion inversa como unica "
+    "cima; el orden es un reticulo con exactamente 2^n-n-1 elementos de "
+    "cubierta inferior unica y "
+    "N! / prod(ganchos de la escalera) cadenas maximales, igual al numero de "
+    "tableaux estandar de forma (n-1,...,1); las caras de Pi_{n-1} son las "
+    "particiones ordenadas de [n] en r bloques, con f_{n-r} = r! S(n,r), y "
+    "la frontera cumple chi = 1 - (-1)^(n-1), que es 0 para n par y 2 para n "
+    "impar; el reticulo no es modular para n >= 3 y la desviacion exacta se "
+    "publica como testigo")
+
+
+def _producto_polinomios(a: list, b: list) -> list:
+    """Producto exacto de dos polinomios con coeficientes enteros."""
+    salida = [0]*(len(a) + len(b) - 1)
+    for i, x in enumerate(a):
+        if x:
+            for j, y in enumerate(b):
+                salida[i + j] += x*y
+    return salida
+
+
+def _stirling_segunda(n: int) -> list:
+    """Tabla exacta `S(i,j)` de Stirling de segunda especie para `i <= n`."""
+    S = [[0]*(n + 1) for _ in range(n + 1)]
+    S[0][0] = 1
+    for i in range(1, n + 1):
+        for j in range(1, i + 1):
+            S[i][j] = j*S[i - 1][j] + S[i - 1][j - 1]
+    return S
+
+
+def bruhat_mahoniano(clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Retículo de Bruhat débil, `q`-factorial y frontera del permutoedro.
+
+    Enumera las `n!` permutaciones, mide el número de inversiones, comprueba
+    que sus niveles son los coeficientes de `[n]_q!`, que la simetría
+    palindrómica cierra y que la distancia en el orden de Bruhat débil desde
+    la identidad es exactamente `inv`. Construye la clausura transitiva por
+    bitsets, decide si es retículo por unicidad de join y meet, cuenta los
+    `n-1` join-irreducibles y las cadenas maximales, y contrasta estas últimas
+    con la fórmula de ganchos de la escalera. La frontera se enumera como
+    particiones ordenadas y se contrasta con `r! S(n,r)`; la característica de
+    Euler debe cumplir `chi = 1 - (-1)^(n-1)`. Todo entero: cero `float`.
+    """
+    from collections import deque
+    from itertools import permutations
+
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (2 <= n <= 5):
+        raise ValueError("Bruhat requiere entre dos y cinco clases")
+    permutaciones = list(permutations(range(n)))
+    indice = {p: i for i, p in enumerate(permutaciones)}
+    total = len(permutaciones)
+    maximo = n*(n - 1)//2
+
+    inversiones = [sum(1 for i in range(n) for j in range(i + 1, n)
+                       if p[i] > p[j]) for p in permutaciones]
+    conteo = [0]*(maximo + 1)
+    for v in inversiones:
+        conteo[v] += 1
+
+    q_factorial = [1]
+    for m in range(1, n + 1):
+        q_factorial = _producto_polinomios(q_factorial, [1]*m)
+    mahoniano = q_factorial == conteo
+    palindromo = all(conteo[k] == conteo[maximo - k]
+                     for k in range(maximo + 1))
+
+    aristas = [[] for _ in range(total)]
+    cubiertas = 0
+    for p in permutaciones:
+        u = indice[p]
+        for i in range(n - 1):
+            if p[i] < p[i + 1]:
+                cubiertas += 1
+                q = list(p)
+                q[i], q[i + 1] = q[i + 1], q[i]
+                aristas[u].append(indice[tuple(q)])
+
+    fondo = indice[tuple(range(n))]
+    cima = indice[tuple(range(n - 1, -1, -1))]
+    distancia = [None]*total
+    distancia[fondo] = 0
+    cola = deque([fondo])
+    while cola:
+        u = cola.popleft()
+        for v in aristas[u]:
+            if distancia[v] is None:
+                distancia[v] = distancia[u] + 1
+                cola.append(v)
+    distancia_ok = all(distancia[i] == inversiones[i]
+                       for i in range(total))
+    diametro = max(inversiones)
+    cima_unica = sum(1 for v in inversiones if v == maximo) == 1
+
+    # Clausura transitiva exacta por bitsets: `R[i]` son los sucesores de i.
+    R = [0]*total
+    for i in range(total):
+        visto = 1 << i
+        cola = deque([i])
+        while cola:
+            u = cola.popleft()
+            for v in aristas[u]:
+                if not (visto >> v) & 1:
+                    visto |= 1 << v
+                    cola.append(v)
+        R[i] = visto
+    P = [0]*total
+    for i in range(total):
+        m = R[i]
+        while m:
+            bajo = m & -m
+            P[bajo.bit_length() - 1] |= 1 << i
+            m ^= bajo
+
+    reticulo = True
+    pares_no_modulares = 0
+    desviacion_max = 0
+    for i in range(total):
+        for j in range(total):
+            arriba = R[i] & R[j]
+            minimos = [u for u in range(total) if (arriba >> u) & 1
+                       and (P[u] & arriba) == (1 << u)]
+            abajo = P[i] & P[j]
+            maximos = [v for v in range(total) if (abajo >> v) & 1
+                       and (R[v] & abajo) == (1 << v)]
+            if len(minimos) != 1 or len(maximos) != 1:
+                reticulo = False
+                break
+            desvio = (inversiones[minimos[0]] + inversiones[maximos[0]]
+                      - inversiones[i] - inversiones[j])
+            if desvio:
+                pares_no_modulares += 1
+                if abs(desvio) > desviacion_max:
+                    desviacion_max = abs(desvio)
+        if not reticulo:
+            break
+
+    join_irreducibles = sum(1 for i in range(total)
+                            if sum(1 for j in range(total)
+                                   if i in aristas[j]) == 1)
+    join_irreducibles_esperados = 2**n - n - 1
+
+    # Cadenas maximales de abajo a arriba; cada una es una descomposicion
+    # reducida de la permutacion inversa.
+    cadenas = 0
+    pila = [(fondo, 0)]
+    while pila:
+        u, d = pila.pop()
+        if u == cima:
+            if d == maximo:
+                cadenas += 1
+            continue
+        for v in aristas[u]:
+            pila.append((v, d + 1))
+
+    escalera = tuple(range(n - 1, 0, -1))
+    gancho = 1
+    for i in range(n - 1):
+        for j in range(n - 1 - i):
+            gancho *= 2*(n - 1 - i - j) - 1
+    syt = factorial(maximo)//gancho
+
+    stirling = _stirling_segunda(n)
+    frontera = []
+    particiones = []
+    for r in range(2, n + 1):
+        por_stirling = factorial(r)*stirling[n][r]
+        por_inclusion = sum((-1)**j*factorial(r)//(factorial(j)
+                                                   * factorial(r - j))
+                            * (r - j)**n for j in range(r + 1))
+        frontera.append({"dimension": n - r, "bloques": r,
+                         "caras": por_stirling})
+        particiones.append({"bloques": r, "stirling": por_stirling,
+                            "incl_excl": por_inclusion,
+                            "coincide": por_stirling == por_inclusion})
+    euler = sum(((-1)**f["dimension"])*f["caras"] for f in frontera)
+    euler_formula = 1 - (-1)**(n - 1)
+
+    leyes = {
+        "mahoniano": mahoniano,
+        "palindromia": palindromo,
+        "diametro": diametro == maximo and cima_unica,
+        "distancia_inversiones": distancia_ok,
+        "cubiertas_aristas": cubiertas == total*(n - 1)//2,
+        "reticulo": reticulo,
+        "join_irreducibles": join_irreducibles == join_irreducibles_esperados,
+        "f_vector": all(p["coincide"] for p in particiones),
+        "euler": euler == euler_formula,
+        "cadenas_staircase": cadenas == syt,
+        "modularidad": (n == 2) or pares_no_modulares > 0,
+    }
+
+    return {
+        "metodo": "bruhat-mahoniano-v1",
+        "criterio": CRITERIO_BRUHAT,
+        "n": n,
+        "clases": list(clases),
+        "ordenes": total,
+        "niveles": {"conteo": conteo, "maximo": maximo,
+                    "palindromico": palindromo},
+        "mahoniano": {"coeficientes": q_factorial,
+                      "coincide": mahoniano},
+        "bruhat": {
+            "cubiertas": cubiertas,
+            "diametro": maximo,
+            "diametro_observado": diametro,
+            "cima_unica": cima_unica,
+            "distancia_igual_inversiones": distancia_ok,
+            "fondo": list(range(n)),
+            "cima": list(range(n - 1, -1, -1)),
+            "reticulo": reticulo,
+            "pares": total*total,
+            "join_irreducibles": join_irreducibles,
+            "join_irreducibles_esperados": join_irreducibles_esperados,
+            "cadenas_maximales": cadenas,
+            "cadenas_staircase": syt,
+            "forma_escalera": list(escalera),
+            "gancho": gancho,
+            "modular": {"pares_no_modulares": pares_no_modulares,
+                        "desviacion_max": desviacion_max,
+                        "es_modular": pares_no_modulares == 0},
+        },
+        "frontera": {
+            "dimension": n - 1,
+            "f_vector": frontera,
+            "caras_totales": sum(f["caras"] for f in frontera),
+            "euler": euler,
+            "euler_formula": euler_formula,
+            "identidad_euler": euler == euler_formula,
+            "particiones_ordenadas": particiones,
+        },
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+CRITERIO_WEBER_NUCLEO = (
+    "Weber y nucleo por Simplex exacto: los k! marginales m^sigma cumplen "
+    "sum_i m^sigma_i = c(N) y su baricentro es phi; todo vertice del nucleo "
+    "C_0(c) admite una combinacion convexa exacta de marginales, con pesos "
+    "lambda >= 0, sum lambda = 1 y soporte de tamano <= k+1 (Caratheodory), "
+    "lo que certifica C_0(c) contenido en W(c); el criterio de Shapley-"
+    "Ichiishi se mide en las dos direcciones: todos los marginales caen en el "
+    "nucleo si y solo si c es convexo (submodular), con 0 excepciones; en los "
+    "juegos no convexos se publica cuantos marginales violan coaliciones y el "
+    "exceso maximo x(S)-c(S) con testigo; el nucleolo, como punto del nucleo, "
+    "tambien se expresa en W con soporte exacto")
+
+
+def weber_nucleo_exacto(deltas: dict[tuple[str, ...], int],
+                        clases: tuple[str, ...] = CLASES_K,
+                        nucleolo: dict | None = None) -> dict:
+    """Criterio de Shapley–Ichiishi y testigos `C_0 ⊆ W`, sin `float`.
+
+    Reutiliza los marginales del permutoedro y los vértices exactos del núcleo
+    (`_vertices_nivel` a nivel 0). Por cada vértice resuelve la factibilidad
+    `Σ λ_σ m^σ = v` con `_combinacion_convexa` y publica el soporte racional.
+    Decide el criterio contando marginales dentro del núcleo (exceso `x(S) −
+    c(S) >= 0` en toda coalición propia) y lo contrasta con la convexidad del
+    juego; las dos direcciones deben coincidir sin excepciones. El defecto
+    `c(S) − x(S)` se mide con testigo y el núcleo vacío se trata como caso
+    vacuo, nunca como fallo.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("weber-nucleo requiere entre dos y cinco clases")
+    g = _g(deltas)
+    potencia = _potencia(clases)
+    propias = [s for s in potencia if s and s != clases]
+    indices = _indices_clases(clases)
+    marginales = _marginales_weber(g, clases)
+    total = len(marginales)
+    phi = _shapley_diferencias(deltas, clases)
+    baricentro = [sum((m[i] for m in marginales), Fraction(0))/total
+                  for i in range(k)]
+    discrepancias = sum(1 for i, c in enumerate(clases)
+                        if baricentro[i] != phi[c])
+
+    def exceso(marginal) -> tuple:
+        """`max_S (x(S) - c(S))` sobre coaliciones propias, con testigo.
+
+        El núcleo es `x(S) <= c(S)` en toda coalición propia, así que el
+        exceso `x(S) - c(S)` debe quedar `<= 0`. Se devuelve el máximo real
+        (que puede ser negativo) y la coalición que lo alcanza.
+        """
+        peor, testigo = None, ()
+        for sub in propias:
+            carga = sum((marginal[i] for i in indices.get(sub, ())),
+                        Fraction(0))
+            e = carga - Fraction(g(sub))
+            if peor is None or e > peor:
+                peor, testigo = e, sub
+        return peor, testigo
+
+    excesos = [exceso(m) for m in marginales]
+    dentro = sum(1 for e, _s in excesos if e <= 0)
+    fuera = total - dentro
+    exceso_max = max(e for e, _s in excesos)
+    exceso_max_positivo = max(Fraction(0), exceso_max)
+    testigo_max = max(range(total), key=lambda j: (excesos[j][0], -j))
+    violaciones = sum(1 for m in marginales for sub in propias
+                      if sum((m[i] for i in indices.get(sub, ())),
+                             Fraction(0)) - Fraction(g(sub)) > 0)
+
+    v0 = _vertices_nivel(deltas, clases, Fraction(0))
+    combinaciones = []
+    en_weber = 0
+    for vertice in v0:
+        lam = _combinacion_convexa(marginales, vertice)
+        soporte = []
+        if lam is not None:
+            en_weber += 1
+            for j, peso in enumerate(lam):
+                if peso:
+                    soporte.append({"indice": j, "peso": _racional(peso)})
+        combinaciones.append({
+            "vertice": [_racional(x) for x in vertice],
+            "existe": lam is not None,
+            "soporte": soporte,
+            "suma_pesos": _racional(sum(lam, Fraction(0))
+                                    if lam is not None else Fraction(0)),
+            "caratheodory": len(soporte),
+        })
+    nucleo_aplica = bool(v0)
+    nucleo_en_weber = en_weber == len(v0)
+
+    signo = _defecto_signo(deltas, clases)
+    convexo = signo["submodular_por_defecto"]
+    todos = fuera == 0
+    excepciones = int(todos != convexo)
+
+    if nucleolo is None:
+        nucleolo = nucleolo_simplex_y_dual(deltas, clases)
+    x_nu = [Fraction(v["num"], v["den"]) for v in nucleolo["valores"]]
+    lam_nu = _combinacion_convexa(marginales, x_nu)
+    exceso_nu, testigo_nu = exceso(x_nu)
+    nucleolo_en_nucleo = (not nucleo_aplica) or exceso_nu <= 0
+
+    leyes = {
+        "baricentro_shapley": discrepancias == 0,
+        "nucleo_en_weber": nucleo_en_weber,
+        "combinaciones_exactas": all(c["existe"] for c in combinaciones),
+        "criterio_shapley_ichiishi": excepciones == 0,
+        "convexo_implica_todos": (not convexo) or todos,
+        "todos_implica_convexo": (not todos) or convexo,
+        "conteo_coherente": dentro + fuera == total,
+        "defecto_coherente": (fuera == 0) == (exceso_max <= 0),
+        "nucleolo_en_weber": (not nucleo_aplica) or lam_nu is not None,
+        "nucleolo_en_nucleo": nucleolo_en_nucleo,
+    }
+
+    return {
+        "metodo": "weber-nucleo-v1",
+        "criterio": CRITERIO_WEBER_NUCLEO,
+        "clases": list(clases),
+        "ordenes": total,
+        "baricentro": {
+            "cierra": discrepancias == 0,
+            "discrepancias": discrepancias,
+            "valores": [{"clase": c, "valor": _racional(baricentro[i])}
+                        for i, c in enumerate(clases)],
+        },
+        "nucleo": {"aplica": nucleo_aplica,
+                   "vertices": len(v0),
+                   "vertices_en_weber": en_weber,
+                   "contenido_en_weber": nucleo_en_weber},
+        "combinaciones": combinaciones,
+        "marginales": {
+            "total": total,
+            "en_nucleo": dentro,
+            "fuera": fuera,
+            "exceso_max": _racional(exceso_max),
+            "exceso_max_positivo": _racional(exceso_max_positivo),
+            "testigo_marginal": testigo_max,
+            "testigo_coalicion": list(excesos[testigo_max][1]),
+            "violaciones": violaciones,
+        },
+        "shapley_ichiishi": {
+            "convexo": convexo,
+            "todos_en_nucleo": todos,
+            "equivalencia": excepciones == 0,
+            "excepciones": excepciones,
+        },
+        "nucleolo": {
+            "en_weber": lam_nu is not None,
+            "soporte": ([] if lam_nu is None else
+                        [{"indice": j, "peso": _racional(p)}
+                         for j, p in enumerate(lam_nu) if p]),
+            "exceso_max": _racional(exceso_nu),
+            "testigo_coalicion": list(testigo_nu),
+            "en_nucleo": nucleolo_en_nucleo,
+        },
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
 def _bhat_eficiente(deltas: dict[tuple[str, ...], int],
                     clases: tuple[str, ...]) -> dict[str, Fraction]:
     """Banzhaf eficiente `beta~ = beta - Delta_eff/k`, exacto por Mobius."""
@@ -6395,6 +6829,12 @@ def acoplamiento_k(raiz: Path, union: dict,
         # H47_1 · permutoedro de Shapley: baricentro exacto, conjunto de
         # Weber, contencion del nucleo e igualdad bajo convexidad.
         bloque["permutoedro_exacto"] = permutoedro_exacto(deltas, clases)
+        # H48_1 · reticulo de Bruhat debil: graduacion de Mahonian,
+        # diametro, reticulo y frontera del permutoedro.
+        bloque["bruhat_mahoniano"] = bruhat_mahoniano(clases)
+        # H48_2 · Shapley-Ichiishi exacto y testigos C_0 contenido en W.
+        bloque["weber_nucleo_exacto"] = weber_nucleo_exacto(
+            deltas, clases, nucleolo=bloque["nucleolo_simplex"])
         # H29_1 · proyeccion euclidea exacta de Shapley y Banzhaf eficiente
         # sobre el least core, con certificado KKT y holgura pitagorica.
         if len(clases) <= 4:
@@ -10338,6 +10778,134 @@ def _self_test() -> int:
         casos.append(("permutoedro_bloque", ok_bl47,
                       f"claves={len(_b47d)} leyes={len(_b47d['leyes'])} "
                       f"verificado={_b47d['verificado']}", None))
+        # H48_1 · reticulo de Bruhat debil: niveles de Mahonian, palindromia,
+        # join-irreducibles 2^n-n-1, cadenas maximales y frontera del
+        # permutoedro, para n = 2..5.
+        fallos_b48 = []
+        for _k48 in range(2, 6):
+            _cl48 = tuple("abcde"[:_k48])
+            _b48 = bruhat_mahoniano(_cl48)
+            _join48 = 2 ** _k48 - _k48 - 1
+            if not _b48["verificado"]:
+                fallos_b48.append(("ley", _k48))
+            if _b48["ordenes"] != factorial(_k48):
+                fallos_b48.append(("ordenes", _k48))
+            if _b48["bruhat"]["join_irreducibles"] != _join48:
+                fallos_b48.append(("join", _k48))
+            if (_b48["mahoniano"]["coeficientes"]
+                    != _b48["niveles"]["conteo"]):
+                fallos_b48.append(("mahon", _k48))
+            if len(_b48["niveles"]["conteo"]) != _k48 * (_k48 - 1) // 2 + 1:
+                fallos_b48.append(("niveles", _k48))
+            if (_b48["bruhat"]["cadenas_maximales"]
+                    != _b48["bruhat"]["cadenas_staircase"]):
+                fallos_b48.append(("cadenas", _k48))
+            if _b48["frontera"]["euler"] != 1 - (-1) ** (_k48 - 1):
+                fallos_b48.append(("euler", _k48))
+            if _b48["bruhat"]["modular"]["es_modular"] != (_k48 == 2):
+                fallos_b48.append(("modular", _k48))
+        casos.append(("bruhat_mahoniano", not fallos_b48,
+                      f"n=2..5 fallos={len(fallos_b48)}", None))
+        # H48_1 · contrato del bloque y valores exactos en n=4: niveles
+        # [1,3,5,6,5,3,1], 11 join-irreducibles, 16 cadenas y f-vector.
+        _b48d = bruhat_mahoniano(("a", "b", "c", "d"))
+        _claves48d = {"metodo", "criterio", "n", "clases", "ordenes",
+                      "niveles", "mahoniano", "bruhat", "frontera",
+                      "leyes", "verificado"}
+        ok_bl48 = (
+            set(_b48d) == _claves48d
+            and _b48d["metodo"] == "bruhat-mahoniano-v1"
+            and _b48d["n"] == 4
+            and _b48d["ordenes"] == 24
+            and _b48d["niveles"]["conteo"] == [1, 3, 5, 6, 5, 3, 1]
+            and _b48d["bruhat"]["join_irreducibles"] == 11
+            and _b48d["bruhat"]["cadenas_maximales"] == 16
+            and _b48d["bruhat"]["diametro"] == 6
+            and _b48d["frontera"]["euler"] == 2
+            and [f["caras"] for f in _b48d["frontera"]["f_vector"]]
+            == [14, 36, 24]
+            and len(_b48d["leyes"]) == 11
+            and _b48d["verificado"] is True)
+        casos.append(("bruhat_bloque", ok_bl48,
+                      f"claves={len(_b48d)} leyes={len(_b48d['leyes'])} "
+                      f"cadenas={_b48d['bruhat']['cadenas_maximales']}", None))
+        # H48_2 · Shapley-Ichiishi exacto: convexo <=> todos los marginales
+        # en el nucleo; contencion C_0 <= W con testigo y nucleolo en W.
+        _cl48w = ("a", "b", "c", "d")
+        _w48 = {c: (i % 3) + 1 for i, c in enumerate(_cl48w)}
+        _p48 = {tuple(sorted(p)): ((ord(p[0]) + ord(p[1])) % 3) + 1
+                for p in _comb_s(_cl48w, 2)}
+        _juegos48 = (
+            ("aditivo", {s: sum(_w48[c] for c in s) for n in range(1, 5)
+                         for s in _comb_s(_cl48w, n)}, True),
+            ("cubierta", {s: max(_w48[c] for c in s) for n in range(1, 5)
+                          for s in _comb_s(_cl48w, n)}, True),
+            ("solape", {s: sum(_w48[c] for c in s)
+                        - sum(_p48[tuple(sorted(p))]
+                              for p in _comb_s(s, 2))
+                        for n in range(1, 5)
+                        for s in _comb_s(_cl48w, n)}, True),
+            ("cuadratico", {s: len(s) ** 2 for n in range(1, 5)
+                            for s in _comb_s(_cl48w, n)}, False),
+            ("noConvCore", {}, False),
+        )
+        _nc48 = {s: 6 for n in (3, 4) for s in _comb_s(_cl48w, n)}
+        for _c48 in _cl48w:
+            _nc48[(_c48,)] = 2
+        for _p48b in _comb_s(_cl48w, 2):
+            _nc48[_p48b] = 4 if _p48b in (("a", "b"), ("c", "d")) else 5
+        _juegos48 = tuple((nom, _nc48 if nom == "noConvCore" else val, sub)
+                          for nom, val, sub in _juegos48)
+        fallos_w48 = []
+        for _nom48, _jv48, _sub48 in _juegos48:
+            _r48 = weber_nucleo_exacto(_jv48, _cl48w)
+            if not _r48["verificado"]:
+                fallos_w48.append((_nom48, "ley"))
+            if _r48["shapley_ichiishi"]["convexo"] != _sub48:
+                fallos_w48.append((_nom48, "signo"))
+            if (_r48["shapley_ichiishi"]["todos_en_nucleo"]
+                    != _r48["shapley_ichiishi"]["convexo"]):
+                fallos_w48.append((_nom48, "ichiishi"))
+            if (_r48["marginales"]["en_nucleo"]
+                    + _r48["marginales"]["fuera"] != 24):
+                fallos_w48.append((_nom48, "conteo"))
+            if _sub48:
+                if (_r48["nucleo"]["vertices_en_weber"]
+                        != _r48["nucleo"]["vertices"]):
+                    fallos_w48.append((_nom48, "contencion"))
+                if not _r48["nucleolo"]["en_nucleo"]:
+                    fallos_w48.append((_nom48, "nucleolo"))
+            if json.loads(json.dumps(_r48, sort_keys=True)) != _r48:
+                fallos_w48.append((_nom48, "json"))
+        casos.append(("weber_nucleo", not fallos_w48,
+                      f"juegos=5 fallos={len(fallos_w48)}", None))
+        # H48_2 · el testigo de `_combinacion_convexa` acepta el interior y
+        # rechaza un punto exterior; contrato de claves del bloque.
+        _tri48 = [[Fraction(0), Fraction(0)], [Fraction(1), Fraction(0)],
+                  [Fraction(0), Fraction(1)]]
+        _lam48 = _combinacion_convexa(_tri48,
+                                      [Fraction(1, 3), Fraction(1, 3)])
+        _fuera48 = _combinacion_convexa(_tri48, [Fraction(1), Fraction(1)])
+        _j48b = _juegos48[1][1]
+        _r48b = weber_nucleo_exacto(_j48b, _cl48w)
+        _claves48w = {"metodo", "criterio", "clases", "ordenes",
+                      "baricentro", "nucleo", "combinaciones", "marginales",
+                      "shapley_ichiishi", "nucleolo", "leyes", "verificado"}
+        ok_bl48w = (
+            _lam48 is not None and _fuera48 is None
+            and sum(_lam48, Fraction(0)) == 1
+            and all(x >= 0 for x in _lam48)
+            and set(_r48b) == _claves48w
+            and _r48b["metodo"] == "weber-nucleo-v1"
+            and _r48b["ordenes"] == 24
+            and _r48b["baricentro"]["cierra"] is True
+            and _r48b["shapley_ichiishi"]["convexo"] is True
+            and all(c["caratheodory"] <= 5 for c in _r48b["combinaciones"])
+            and len(_r48b["leyes"]) == 10
+            and _r48b["verificado"] is True)
+        casos.append(("weber_bloque", ok_bl48w,
+                      f"testigo={_lam48 is not None} exterior="
+                      f"{_fuera48 is None} claves={len(_r48b)}", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
