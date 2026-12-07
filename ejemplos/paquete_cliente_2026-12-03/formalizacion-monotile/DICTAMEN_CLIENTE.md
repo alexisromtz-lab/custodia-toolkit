@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `667d1ee012ace7d9` |
-| `A` | atestación Lean | sí | 0 | 0 | 0 | `880784ea9b21489b` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `3ce26142204fdd20` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `0f1706920122fd90` |
+| `A` | atestación Lean | sí | 0 | 0 | 0 | `184d3e8bf1cca3a5` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `d76f002956c3229d` |
 
 - materia medida: 59
 - identidad entre aristas: cierra
@@ -154,6 +154,17 @@ vacío y entonces `ν` pertenece al núcleo.
 
 - Kohlberg: verificado en 4 niveles de exceso
 - divergencia con Shapley ‖φ−ν‖₁: 0/1 (no negativa)
+
+### Nucleolo por Simplex exacto
+
+El mismo nucleolo se resuelve por Simplex primal-dual exacto: la
+cascada de Kohlberg congela cada nivel y el certificado dual
+balanceado prueba optimalidad sin `float`.
+
+- ε* por Simplex: 0/1
+- certificado dual: balanceado · cobertura 1/2 · 2 pesos positivos
+- grados de libertad: 0 (único) · pivotes 29
+- verificado: sí
 
 ### Vértices del least core
 

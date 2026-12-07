@@ -517,6 +517,28 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
                 f"{db['l1']['texto']} "
                 f"({'no negativa' if db.get('no_negativa') else 'negativa'})",
             ]
+    ns = ak.get("nucleolo_simplex") or {}
+    if ns:
+        cd = ns.get("certificado_dual") or {}
+        gl = ns.get("grados_libertad") or {}
+        lineas += [
+            "",
+            "### Nucleolo por Simplex exacto",
+            "",
+            "El mismo nucleolo se resuelve por Simplex primal-dual exacto: la",
+            "cascada de Kohlberg congela cada nivel y el certificado dual",
+            "balanceado prueba optimalidad sin `float`.",
+            "",
+            f"- ε* por Simplex: {ns['epsilon_least_core']['texto']}",
+            f"- certificado dual: "
+            f"{'balanceado' if cd.get('balanceada') else 'NO balanceado'} · "
+            f"cobertura {cd.get('cobertura', {}).get('texto')} · "
+            f"{cd.get('positivos')} pesos positivos",
+            f"- grados de libertad: {gl.get('residual')} "
+            f"({'único' if gl.get('unico') else 'no único'}) · "
+            f"pivotes {ns.get('pivotes')}",
+            f"- verificado: {'sí' if ns.get('verificado') else 'no'}",
+        ]
     nv = ak.get("nucleo_vertices") or {}
     iv = ak.get("intervalos_nucleo") or {}
     tv = ak.get("valor_tau") or {}
@@ -2260,6 +2282,14 @@ def _self_test() -> int:
                       and ak.get("nucleolo", {}).get("metodo")
                       == "nucleolo-peeling-v1"
                       and ak.get("nucleolo", {}).get("cierra") is True
+                      and ak.get("nucleolo_simplex", {}).get("metodo")
+                      == "nucleolo-simplex-v1"
+                      and ak.get("nucleolo_simplex", {}).get("verificado")
+                      is True
+                      and ak.get("nucleolo_simplex", {})
+                      .get("grados_libertad", {}).get("residual") == 0
+                      and ak.get("nucleolo_simplex", {})
+                      .get("certificado_dual", {}).get("balanceada") is True
                       and isinstance(ak.get("epsilon_least_core", {})
                                      .get("texto"), str)
                       and ak.get("kohlberg", {}).get("verificado") is True
@@ -3122,6 +3152,56 @@ def _self_test() -> int:
                       _resellar(doc_nk42, raiz / "cliente-k-nk-ausente")
                       == 3,
                       "paquete de Acto 41 sin nucleolo-kohlberg -> rc 3"))
+
+        # --- H44_2 · el nucleolo por Simplex exacto coincide con el bloque
+        # del recibo y el verificador autonomo refuta un valor, el epsilon, un
+        # peso dual y un residuo manipulados; sin el bloque no cierra.
+        sp44 = unificado.nucleolo_simplex_y_dual(juego_rep, ("a", "b"))
+        blk44 = vk._nk_simplex_bloque(g_rep, ("a", "b"))
+        ok_sp44 = (
+            blk44 == sp44
+            and sp44["metodo"] == "nucleolo-simplex-v1"
+            and sp44["verificado"] is True
+            and sp44["grados_libertad"]["residual"] == 0
+            and sp44["certificado_dual"]["balanceada"] is True
+            and all(sp44["leyes"].values()))
+        casos.append(("cliente_k_simplex", ok_sp44,
+                      f"eps={sp44['epsilon_least_core']['texto']} "
+                      f"dof={sp44['grados_libertad']['residual']} "
+                      f"pivotes={sp44['pivotes']} "
+                      f"balanceada={sp44['certificado_dual']['balanceada']}"))
+        sp44v = _copy.deepcopy(sp44)
+        fila44v = sp44v["valores"][0]
+        fila44v["num"] += fila44v["den"]
+        fila44v["texto"] = f"{fila44v['num']}/{fila44v['den']}"
+        casos.append(("cliente_k_simplex_valor",
+                      vk._nk_simplex_bloque(g_rep, ("a", "b")) != sp44v,
+                      "nu_i por Simplex incoherente -> detectado"))
+        sp44e = _copy.deepcopy(sp44)
+        ee44 = sp44e["epsilon_least_core"]
+        ee44["num"] += ee44["den"]
+        ee44["texto"] = f"{ee44['num']}/{ee44['den']}"
+        casos.append(("cliente_k_simplex_epsilon",
+                      vk._nk_simplex_bloque(g_rep, ("a", "b")) != sp44e,
+                      "epsilon* por Simplex incoherente -> detectado"))
+        sp44p = _copy.deepcopy(sp44)
+        peso44 = sp44p["certificado_dual"]["pesos"][0]["peso"]
+        peso44["num"] += 1
+        peso44["texto"] = f"{peso44['num']}/{peso44['den']}"
+        casos.append(("cliente_k_simplex_peso",
+                      vk._nk_simplex_bloque(g_rep, ("a", "b")) != sp44p,
+                      "peso dual por Simplex incoherente -> detectado"))
+        sp44r = _copy.deepcopy(sp44)
+        sp44r["grados_libertad"]["residual"] += 1
+        casos.append(("cliente_k_simplex_residual",
+                      vk._nk_simplex_bloque(g_rep, ("a", "b")) != sp44r,
+                      "residuo por Simplex incoherente -> detectado"))
+        doc_sp44 = _copy.deepcopy(res_k["rec"])
+        del doc_sp44["acoplamiento_k"]["nucleolo_simplex"]
+        casos.append(("cliente_k_simplex_ausente",
+                      _resellar(doc_sp44, raiz / "cliente-k-sp-ausente")
+                      == 3,
+                      "paquete de Acto 43 sin nucleolo-simplex -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

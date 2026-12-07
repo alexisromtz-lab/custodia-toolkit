@@ -2315,6 +2315,8 @@ RAICES_K8_EXTERNAS = {
     "formalizacion-monotile-h32": "~/formalizacion-monotile",
     "formalizacion-monotile-h33": "~/formalizacion-monotile",
     "puente-unificado-obstruccion-v12": "~/puente-unificado-obstruccion",
+    "puente-unificado-obstruccion-v13": "~/puente-unificado-obstruccion",
+    "exact-lattice-quantiles-v28": "~/exact-lattice-quantiles",
 }
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
@@ -2612,6 +2614,19 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
                    "readme43": "README.md",
                    "teoria43": "README.md",
                    "readme44": "README.md"},
+    },
+    # Acto 44 · H44_3: H_UNI_63-67 del puente v0.16 y H_ELQ_28 en pines
+    # sufijados, sin mover ninguna ley ya medida.
+    "puente-unificado-obstruccion-v13": {
+        "commit": "f94cce64d1a6fda3f761a7ca0424e2279abe2783",
+        "artefactos": {},
+        "textos": {"readme45": "README.md",
+                   "teoria45": "TEORIA_UNIFICADA.md"},
+    },
+    "exact-lattice-quantiles-v28": {
+        "commit": "c6851bacbcbafc9aa496d44d5935c85d2ca1f3fe",
+        "artefactos": {},
+        "textos": {"readme28": "README.md"},
     },
 }
 
@@ -13090,6 +13105,135 @@ def k8_puente_reisner_eagon(reg: Registro, rel: str, texto: str) -> None:
             "el texto acota Eagon-Reiner a los Betti de Hochster")
 
 
+def k8_puente_nucleo_fraccionario(reg: Registro, rel: str, texto: str) -> None:
+    """v0.16: identidad núcleo-transversal, certificado primal-dual y veto."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.63.titulo", rel, True,
+            "Identidad núcleo–transversal (`H_UNI_63`)" in plano,
+            "H_UNI_63 abre la identidad nucleo-transversal")
+    _k8_ley(reg, f"K8.{rel}.63.juego", rel, True,
+            "v_K(S) = 1 ⇔ S ∉ K" in plano,
+            "el juego canonico es el complemento de la consistencia")
+    _k8_ley(reg, f"K8.{rel}.63.identidad", rel, True,
+            "ε*(K) = 1 − 1/τ*(K)" in plano,
+            "el least core es 1 - 1/tau*")
+    _k8_ley(reg, f"K8.{rel}.64.certificado", rel, True,
+            "t·ΣZ = 1" in plano,
+            "H_UNI_64 certifica t*sum(Z)=1")
+    _k8_ley(reg, f"K8.{rel}.64.sin_solver", rel, True,
+            "no incorpora ningún programa lineal" in plano,
+            "el certificado primal-dual no necesita solver")
+    _k8_ley(reg, f"K8.{rel}.64.toro", rel, True,
+            "toro_7 7 21 7/3 4/7 —" in plano,
+            "el toro de 7 vertices publica tau*=7/3 y eps*=4/7")
+    _k8_ley(reg, f"K8.{rel}.65.veto", rel, True,
+            "ε* = 0 ⇔ τ* = 1 ⇔ ∩_{M∈M(K)} M ≠ ∅" in plano,
+            "H_UNI_65 encadena veto, tau* y la interseccion")
+    _k8_ley(reg, f"K8.{rel}.65.uniforme", rel, True,
+            "su único minimal es `N`, luego `ε* = 0`" in plano,
+            "la obstruccion uniforme cae en el caso tau*=1")
+    _k8_ley(reg, f"K8.{rel}.66.reparacion", rel, True,
+            "Añadir una cara minimal no facial nunca aumenta" in plano,
+            "H_UNI_66 declara la monotonia de la reparacion")
+    _k8_ley(reg, f"K8.{rel}.66.espejismo", rel, True,
+            "el `1/3` no es una propiedad de `K`" in plano,
+            "el 1/3 del juego de capacidad no es propiedad de K")
+    _k8_ley(reg, f"K8.{rel}.67.cierre", rel, True,
+            "`7767`" in plano and "`486`" in plano,
+            "H_UNI_67 publica 7767 complejos y 486 reparaciones")
+    _k8_ley(reg, f"K8.{rel}.67.limite", rel, True,
+            "no por una base de simplex concreta" in plano,
+            "el texto acota la optimalidad al par (x,Z)")
+
+
+def k8_puente_nucleo_fraccionario_teoria(reg: Registro, rel: str,
+                                        texto: str) -> None:
+    """v0.16 TEORIA: demostracion, corolarios y cierre de H_UNI_63-67."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.63.titulo", rel, True,
+            "Identidad núcleo–transversal (`H_UNI_63`)" in plano,
+            "H_UNI_63 abre la identidad nucleo-transversal")
+    _k8_ley(reg, f"K8.{rel}.63.teorema", rel, True,
+            "Para todo complejo propio $K$" in plano,
+            "la identidad vale para todo complejo propio")
+    _k8_ley(reg, f"K8.{rel}.63.corolario", rel, True,
+            "en $n = 4$: $1/2, 1/4, 0$" in plano,
+            "los esqueletos de n=4 dan 1/2, 1/4 y 0")
+    _k8_ley(reg, f"K8.{rel}.64.igualdad", rel, True,
+            "t \\cdot \\sum_M Z_M = 1" in plano,
+            "la dualidad fuerte se escribe t*sum(Z_M)=1")
+    _k8_ley(reg, f"K8.{rel}.64.testigos", rel, True,
+            "toro_7 7 21 7/3 4/7 -" in plano,
+            "los siete testigos incluyen el toro con tau*=7/3")
+    _k8_ley(reg, f"K8.{rel}.65.cono", rel, True,
+            "K$ es un cono sobre $i$" in plano,
+            "H_UNI_65 cierra la equivalencia en cono sobre i")
+    _k8_ley(reg, f"K8.{rel}.66.teorema", rel, True,
+            "entonces $\\tau^*(K') \\le \\tau^*(K)$" in plano,
+            "reparar no aumenta tau*")
+    _k8_ley(reg, f"K8.{rel}.66.reparacion", rel, True,
+            "$\\varepsilon^*$ baja a $2/5$" in plano,
+            "en S3 reparar una cara baja eps* a 2/5")
+    _k8_ley(reg, f"K8.{rel}.66.espejismo", rel, True,
+            "que no es función de $K$" in plano,
+            "el juego de capacidad no es funcion de K")
+    _k8_ley(reg, f"K8.{rel}.67.cierre", rel, True,
+            "**7767**" in plano and "**486**" in plano,
+            "la auditoria cubre 7767 complejos y 486 reparaciones")
+    _k8_ley(reg, f"K8.{rel}.67.limite", rel, True,
+            "no por una base de simplex concreta" in plano,
+            "la optimalidad se certifica por el par (x,Z)")
+
+
+def k8_elq_readme28(reg: Registro, rel: str, texto: str) -> None:
+    """H_ELQ_28: bosque de Buneman, split S3 y knapsack entero."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.28.titulo", rel, True,
+            "## The junction forest, the S3 aliasing split and the integer "
+            "knapsack" in texto,
+            "el README abre bosque, split S3 y knapsack")
+    _k8_ley(reg, f"K8.{rel}.28.certificado", rel, True,
+            "`CERTIFICADO_BUNEMAN_ALIASING_KNAPSACK.json`" in plano
+            and "`--certificado-buneman-aliasing-knapsack`" in plano,
+            "el certificado y su bandera se nombran")
+    _k8_ley(reg, f"K8.{rel}.28.bosque", rel, True,
+            "`666` isolated trees, `0` edges, `0` separators, `666` "
+            "components, diameter `0` and Wiener index `0`" in plano,
+            "el bosque tiene 666 arboles aislados y Wiener 0")
+    _k8_ley(reg, f"K8.{rel}.28.tabla", rel, True,
+            "| **total** | **`229`** | **`666`** | **`660`** | **`6`** | "
+            "**`672`** | **`678`** | **`12`** |" in plano,
+            "la fila total publica 229 grupos, 666 cliques y 678 caras")
+    _k8_ley(reg, f"K8.{rel}.28.refutacion", rel, True,
+            "the expected `12` pairwise intersections are `0`" in plano,
+            "el certificado refuta las 12 intersecciones esperadas")
+    _k8_ley(reg, f"K8.{rel}.28.split", rel, True,
+            "`3 + 7 + 1 = 11`" in plano,
+            "el split de Reynolds suma 3+7+1=11")
+    _k8_ley(reg, f"K8.{rel}.28.momentos", rel, True,
+            "M1 = 22402/3" in plano and "M2 = 400054924/9" in plano,
+            "los dos momentos de Schatten son racionales")
+    _k8_ley(reg, f"K8.{rel}.28.rho", rel, True,
+            "rho = M1^2 / M2 = 125462401/100013731" in plano,
+            "rho queda entre 1 y 4 sin un float")
+    _k8_ley(reg, f"K8.{rel}.28.knapsack", rel, True,
+            "U*(1041) = 5719838/45045 = 75/1 + 2341463/45045" in plano,
+            "la frontera exacta en B=1041 es 5719838/45045")
+    _k8_ley(reg, f"K8.{rel}.28.gap", rel, True,
+            "maximum gap of `1/6` at `b = 358`" in plano,
+            "la codicia pierde por 1/6 en b=358")
+    _k8_ley(reg, f"K8.{rel}.28.frontera", rel, True,
+            "`563` breakpoints over `1042` points" in plano,
+            "la frontera tiene 563 breakpoints sobre 1042 puntos")
+    _k8_ley(reg, f"K8.{rel}.28.verificador", rel, True,
+            "`verificar_buneman_aliasing_knapsack_autonomo.py`" in plano
+            and "imports no package" in plano,
+            "el verificador autonomo no importa el paquete")
+    _k8_ley(reg, f"K8.{rel}.28.alcance", rel, True,
+            "is exact for these `229` integer items" in plano,
+            "la frontera se acota a los 229 items medidos")
+
+
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
     ("protocol-core", "anillos10_12"): k8_protocol_anillos,
@@ -13123,6 +13267,11 @@ K8_TEXTOS = {
     ("puente-unificado-obstruccion-v12", "teoria43"): k8_puente_forman,
     ("puente-unificado-obstruccion-v12", "readme44"):
         k8_puente_reisner_eagon,
+    ("puente-unificado-obstruccion-v13", "readme45"):
+        k8_puente_nucleo_fraccionario,
+    ("puente-unificado-obstruccion-v13", "teoria45"):
+        k8_puente_nucleo_fraccionario_teoria,
+    ("exact-lattice-quantiles-v28", "readme28"): k8_elq_readme28,
     ("exact-lattice-quantiles", "readme9"): k8_elq_readme9,
     ("exact-lattice-quantiles", "readme10_11"): k8_elq_readme10_11,
     ("exact-lattice-quantiles", "readme12"): k8_elq_readme12,
@@ -15123,6 +15272,11 @@ _MUTACIONES_EXTERNAS_TEXTO = (
      "Familias de cierre para `3 ≤ n ≤ 8`"),
     ("puente-unificado-obstruccion-v12", "readme44",
      "se rompe exactamente\nen `F_2`"),
+    # Acto 44 · H44_3: una aguja por texto nuevo, atada a una ley que la mide.
+    ("puente-unificado-obstruccion-v13", "readme45", "`7767`"),
+    ("puente-unificado-obstruccion-v13", "teoria45", "**7767**"),
+    ("exact-lattice-quantiles-v28", "readme28",
+     "= 75/1 + 2341463/45045"),
 )
 
 

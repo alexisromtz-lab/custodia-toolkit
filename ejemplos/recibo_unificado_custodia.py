@@ -984,6 +984,429 @@ def nucleolo(deltas: dict[tuple[str, ...], int],
     return _bloque_nucleolo(x, niveles, clases, _g(deltas)(clases))
 
 
+# --------------------------------------------------------------------------
+# H44_1 · Simplex primal-dual exacto y nucleolo para k = 6
+# --------------------------------------------------------------------------
+
+CRITERIO_NUCLEOLO_SIMPLEX = (
+    "cascada de Kohlberg resuelta por Simplex primal-dual exacto: base "
+    "revisada B^-1 = W/D con W entera, regla de Bland y arranque en caliente "
+    "desde la base optima; el certificado dual sale de la base del least core")
+
+
+def _mcd(a: int, b: int) -> int:
+    from math import gcd
+    return gcd(a, b)
+
+
+class _Simplex:
+    """`min c·z` con `A z = b`, `z >= 0` y base factible, en aritmética entera.
+
+    La inversa de la base viaja como `W = D·B^-1` con `W` entera y `D != 0`;
+    cada pivote es un update eta escalado por `δ_sal`, así que no aparece ni
+    un solo `float`. El test de coste reducido usa el signo de `D` porque
+    `rj = (c_j·D − c_B·W·a_j)/D`.
+    """
+
+    def __init__(self, A, b, base):
+        self.A = [list(fila) for fila in A]
+        self.b = [int(v) for v in b]
+        self.base = list(base)
+        self.m = len(self.A)
+        self.n = len(self.A[0])
+        self.W = [[1 if i == j else 0 for j in range(self.m)]
+                  for i in range(self.m)]
+        self.D = 1
+        self.pivotes = 0
+        self.c = [0] * self.n
+
+    def _normalizar(self):
+        g = self.D
+        for fila in self.W:
+            for v in fila:
+                if v:
+                    g = _mcd(g, v)
+        if g > 1:
+            self.D //= g
+            for fila in self.W:
+                for i in range(self.m):
+                    fila[i] //= g
+
+    def valores(self):
+        """Vector `z` completo de la base actual, en `Fraction`."""
+        m, D = self.m, self.D
+        xb = [sum((self.W[i][j] * self.b[j] for j in range(m)), 0)
+              for i in range(m)]
+        z = [Fraction(0)] * self.n
+        for i in range(m):
+            z[self.base[i]] = Fraction(xb[i], D)
+        return z
+
+    def duales(self):
+        """Precios sombra `y = c_B·B^-1` del objetivo vigente."""
+        m, D = self.m, self.D
+        cb = [self.c[self.base[i]] for i in range(m)]
+        yh = [sum((cb[i] * self.W[i][j] for i in range(m)), 0)
+              for j in range(m)]
+        return [Fraction(v, D) for v in yh]
+
+    def resolver(self, c, limite=20000):
+        """Simplex primal con regla de Bland desde la base actual."""
+        self.c = list(c)
+        m, n, A, b = self.m, self.n, self.A, self.b
+        for _ in range(limite):
+            W, D = self.W, self.D
+            G = 1 if D > 0 else -1
+            xb = [sum((W[i][j] * b[j] for j in range(m)), 0)
+                  for i in range(m)]
+            if any(v * G < 0 for v in xb):
+                raise ValueError("simplex: base infactible")
+            cb = [c[self.base[i]] for i in range(m)]
+            yh = [sum((cb[i] * W[i][j] for i in range(m)), 0)
+                  for j in range(m)]
+            dentro = set(self.base)
+            entra = -1
+            for j in range(n):
+                if j in dentro:
+                    continue
+                num = c[j] * D - sum((yh[i] * A[i][j] for i in range(m)), 0)
+                if num * G < 0:
+                    entra = j
+                    break
+            if entra < 0:
+                return "optimo"
+            delta = [sum((W[i][k] * A[k][entra] for k in range(m)), 0)
+                     for i in range(m)]
+            sal = -1
+            for i in range(m):
+                if delta[i] * G <= 0:
+                    continue
+                if sal < 0:
+                    sal = i
+                    continue
+                izq = xb[i] * delta[sal]
+                der = xb[sal] * delta[i]
+                if izq < der or (izq == der
+                                 and self.base[i] < self.base[sal]):
+                    sal = i
+            if sal < 0:
+                return "ilimitado"
+            Ws, ds = W[sal], delta[sal]
+            nuevo = []
+            for i in range(m):
+                if i == sal:
+                    nuevo.append([D * v for v in Ws])
+                else:
+                    di, Wi = delta[i], W[i]
+                    if di:
+                        nuevo.append([ds * Wi[k] - di * Ws[k]
+                                      for k in range(m)])
+                    else:
+                        nuevo.append([ds * v for v in Wi])
+            self.W = nuevo
+            self.D = D * ds
+            self.base[sal] = entra
+            self.pivotes += 1
+            self._normalizar()
+        raise ValueError("simplex: pivotes")
+
+    def pivote_forzado(self, fila, col):
+        """Pivote degenerado sobre una fila con holgura nula."""
+        m = self.m
+        delta = [sum((self.W[i][k] * self.A[k][col] for k in range(m)), 0)
+                 for i in range(m)]
+        if delta[fila] == 0:
+            raise ValueError("simplex: pivote nulo")
+        ds, Ws, D = delta[fila], self.W[fila], self.D
+        nuevo = []
+        for i in range(m):
+            if i == fila:
+                nuevo.append([D * v for v in Ws])
+            else:
+                di, Wi = delta[i], self.W[i]
+                if di:
+                    nuevo.append([ds * Wi[k] - di * Ws[k]
+                                  for k in range(m)])
+                else:
+                    nuevo.append([ds * v for v in Wi])
+        self.W = nuevo
+        self.D = D * ds
+        self.base[fila] = col
+        self.pivotes += 1
+        self._normalizar()
+
+    def quitar_columna(self, j):
+        for fila in self.A:
+            del fila[j]
+        self.n -= 1
+
+
+def _simplex_recalcular(lp: _Simplex) -> _Simplex:
+    """Refactoriza `W`/`D` desde la base actual, con inversa exacta."""
+    m = lp.m
+    B = [[lp.A[i][lp.base[j]] for j in range(m)] for i in range(m)]
+    inv = _inversa_exacta(B)
+    if inv is None:
+        raise ValueError("simplex: base singular")
+    D = 1
+    for fila in inv:
+        for v in fila:
+            D = D * v.denominator // _mcd(D, v.denominator)
+    lp.D = D
+    lp.W = [[int(v * D) for v in fila] for fila in inv]
+    return lp
+
+
+def _simplex_sin_artificiales(lp: _Simplex, nart: int) -> _Simplex:
+    """Saca las artificiales (valen 0) y borra sus columnas.
+
+    Si un artificial queda atrapado en la base es porque su fila es
+    redundante: se elimina la fila y el polítopo no cambia.
+    """
+    limite = lp.n - nart
+    for _j in range(nart - 1, -1, -1):
+        col = lp.n - 1
+        if col in lp.base:
+            fila = lp.base.index(col)
+            dentro = set(lp.base)
+            elegida = None
+            for t in range(limite):
+                if t in dentro:
+                    continue
+                d = sum((lp.W[fila][i] * lp.A[i][t]
+                         for i in range(lp.m)), 0)
+                if d:
+                    elegida = t
+                    break
+            if elegida is None:
+                xb = sum((lp.W[fila][i] * lp.b[i]
+                          for i in range(lp.m)), 0)
+                if xb != 0:
+                    raise ValueError("simplex: artificial atrapada")
+                lp.A.pop(fila)
+                lp.b.pop(fila)
+                lp.base.pop(fila)
+                lp.m -= 1
+                lp.quitar_columna(lp.n - 1)
+                _simplex_recalcular(lp)
+                continue
+            lp.pivote_forzado(fila, elegida)
+        lp.quitar_columna(lp.n - 1)
+    return lp
+
+
+def _lp_cascada(g, clases, idx, k, R, fijas, M, L, tope):
+    """Forma estándar de una ronda: eficiencia, igualdades, holguras y tope.
+
+    Variables: `w = x + M` (k), `t' = ε + L` (1), una holgura por coalición
+    viva y la holgura del tope (no apretado). Cada igualdad lleva su propia
+    artificial, de modo que la base inicial es la identidad.
+    """
+    ncol = k + 1 + len(R) + 1
+    nart = 1 + len(fijas)
+    ntot = ncol + nart
+    filas, rhs = [], []
+    fila = [0] * ntot
+    for j in range(k):
+        fila[j] = 1
+    fila[ncol] = 1
+    filas.append(fila)
+    rhs.append(Fraction(g(clases) + k * M))
+    holgura = {}
+    for i, s in enumerate(R):
+        fila = [0] * ntot
+        for j in idx[s]:
+            fila[j] = 1
+        fila[k] = -1
+        fila[k + 1 + i] = 1
+        filas.append(fila)
+        rhs.append(Fraction(g(s) + len(idx[s]) * M - L))
+        holgura[s] = k + 1 + i
+    fila = [0] * ntot
+    fila[k] = 1
+    fila[ncol - 1] = 1
+    filas.append(fila)
+    rhs.append(Fraction(tope + L))
+    for j, (s, e) in enumerate(fijas):
+        fila = [0] * ntot
+        for t in idx[s]:
+            fila[t] = 1
+        fila[ncol + 1 + j] = 1
+        filas.append(fila)
+        rhs.append(g(s) + e + len(idx[s]) * M)
+    base = ([ncol] + [holgura[s] for s in R] + [ncol - 1]
+            + [ncol + 1 + j for j in range(len(fijas))])
+    lp = _Simplex(filas, [0] * len(rhs), base)
+    q = 1
+    for v in rhs:
+        q = q * v.denominator // _mcd(q, v.denominator)
+    lp.b = [int(v * q) for v in rhs]
+    if q != 1:
+        for i in range(lp.m):
+            lp.A[i] = [q * v for v in lp.A[i]]
+        lp.D = q
+    return lp, holgura, nart, len(R)
+
+
+def cascada_simplex_nucleolo(deltas: dict[tuple[str, ...], int],
+                             clases: tuple[str, ...]) -> dict:
+    """Cascada exacta del nucleolo por Simplex, con certificado dual.
+
+    Cada ronda minimiza `ε` sobre las coaliciones todavía vivas, congela las
+    que están apretadas en toda la cara óptima (test de mínimo exacto con
+    objetivo lexicográfico `peso·t' + Σ w_i`, que fija `ε` sin tocar el tope)
+    y añade su igualdad `x(S) = g(S) + ε` para la ronda siguiente.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if k < 2:
+        raise ValueError("cascada simplex: al menos dos clases")
+    g = _g(deltas)
+    idx = _indices_clases(clases)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    amp = max([1] + [abs(g(s)) for s in propias])
+    M, L = 3 * amp + 1, 2 * amp + 1
+    tope = 4 * amp + 4
+    peso = 2 * (k * (amp + k * M) + 1)
+    fijas: list[tuple[tuple[str, ...], Fraction]] = []
+    rango_filas = [[1] * k]
+    rango = 1
+    congeladas: set[tuple[str, ...]] = set()
+    niveles = []
+    eps = None
+    x = None
+    pivotes = 0
+    certificado = None
+    for ronda in range(2 * k + 4):
+        R = [s for s in propias if s not in congeladas]
+        if not R:
+            break
+        lp, holgura, nart, _nr = _lp_cascada(g, clases, idx, k, R, fijas,
+                                            M, L, tope)
+        costo1 = [0] * lp.n
+        for j in range(nart):
+            costo1[lp.n - nart + j] = 1
+        if lp.resolver(costo1) != "optimo":
+            raise ValueError("cascada simplex: fase uno")
+        z = lp.valores()
+        if sum((z[lp.n - nart + j] for j in range(nart)), Fraction(0)) != 0:
+            raise ValueError("cascada simplex: infactible")
+        lp = _simplex_sin_artificiales(lp, nart)
+        costo = [0] * lp.n
+        costo[k] = 1
+        if lp.resolver(costo) != "optimo":
+            raise ValueError("cascada simplex: nivel")
+        pivotes += lp.pivotes
+        z = lp.valores()
+        eps_n = z[k] - L
+        if eps is not None and eps_n > eps:
+            raise ValueError("cascada simplex: nivel no monotono")
+        x = [z[i] - M for i in range(k)]
+        if ronda == 0:
+            y = lp.duales()
+            pesos = {s: -y[1 + i] for i, s in enumerate(R)}
+            cub = [sum((w for s, w in pesos.items() if i in idx[s]),
+                       Fraction(0)) for i in range(k)]
+            certificado = {
+                "pesos": pesos,
+                "total": sum(pesos.values(), Fraction(0)),
+                "cobertura": cub[0],
+                "balanceada": len(set(cub)) == 1 and cub[0] > 0,
+                "no_negativos": all(w >= 0 for w in pesos.values()),
+                "positivos": sum(1 for w in pesos.values() if w > 0),
+                "complementaria": all(w == 0 for s, w in pesos.items()
+                                      if z[holgura[s]] != 0),
+                "apretadas": all(z[holgura[s]] == 0 for s, w in pesos.items()
+                                 if w > 0),
+            }
+        candidatas = [s for s in R if z[holgura[s]] == 0]
+        E = []
+        for s in candidatas:
+            costo_s = [0] * lp.n
+            for i in idx[s]:
+                costo_s[i] = 1
+            costo_s[k] = peso
+            if lp.resolver(costo_s) != "optimo":
+                raise ValueError("cascada simplex: cara")
+            z2 = lp.valores()
+            if z2[k] - L != eps_n:
+                raise ValueError("cascada simplex: cara fuera de nivel")
+            valor = (sum((z2[i] for i in idx[s]), Fraction(0))
+                     - len(idx[s]) * M)
+            if valor == g(s) + eps_n:
+                E.append(s)
+        for s in E:
+            fila = [1 if i in idx[s] else 0 for i in range(k)]
+            if _rango_entero(rango_filas + [fila]) > rango:
+                fijas.append((s, eps_n))
+                rango_filas.append(fila)
+                rango += 1
+        congeladas.update(E)
+        niveles.append((eps_n, E))
+        eps = eps_n
+        if rango >= k:
+            break
+    exceso = max(sum((x[i] for i in idx[s]), Fraction(0)) - g(s)
+                 for s in propias)
+    dof = k - rango
+    leyes = {
+        "eficiencia": sum(x, Fraction(0)) == g(clases),
+        "niveles_no_crecientes": all(niveles[i][0] >= niveles[i + 1][0]
+                                     for i in range(len(niveles) - 1)),
+        "residuo_nulo": dof == 0,
+        "exceso_maximo_es_epsilon": exceso == niveles[0][0],
+        "certificado_balanceado": bool(certificado["balanceada"]),
+        "pesos_no_negativos": bool(certificado["no_negativos"]),
+        "complementaria": bool(certificado["complementaria"]
+                                and certificado["apretadas"]),
+        "pesos_positivos": certificado["positivos"] > 0,
+    }
+    return {"x": x, "niveles": niveles, "fijas": fijas, "rango": rango,
+            "dof": dof, "pivotes": pivotes, "certificado": certificado,
+            "exceso": exceso, "epsilon": niveles[0][0], "leyes": leyes,
+            "verificado": all(leyes.values())}
+
+
+def nucleolo_simplex_y_dual(deltas: dict[tuple[str, ...], int],
+                            clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Nucleolo por Simplex exacto y certificado dual, listo para el recibo."""
+    clases = tuple(sorted(clases))
+    r = cascada_simplex_nucleolo(deltas, clases)
+    cert = r["certificado"]
+    return {
+        "metodo": "nucleolo-simplex-v1",
+        "criterio": CRITERIO_NUCLEOLO_SIMPLEX,
+        "clases": list(clases),
+        "valores": [{"clase": c, **_racional(r["x"][i])}
+                    for i, c in enumerate(clases)],
+        "suma": _racional(sum(r["x"], Fraction(0))),
+        "niveles": [{"nivel": _racional(eps),
+                    "coaliciones": [list(s) for s in E]}
+                    for eps, E in r["niveles"]],
+        "coaliciones_fijadas": [{"coalicion": list(s),
+                                 "nivel": _racional(e)}
+                                for s, e in r["fijas"]],
+        "certificado_dual": {
+            "balanceada": bool(cert["balanceada"]),
+            "no_negativos": bool(cert["no_negativos"]),
+            "complementaria": bool(cert["complementaria"]),
+            "apretadas": bool(cert["apretadas"]),
+            "positivos": cert["positivos"],
+            "total": _racional(cert["total"]),
+            "cobertura": _racional(cert["cobertura"]),
+            "pesos": [{"coalicion": list(s), "peso": _racional(w)}
+                      for s, w in cert["pesos"].items() if w > 0],
+        },
+        "grados_libertad": {"rango": r["rango"], "residual": r["dof"],
+                            "unico": r["dof"] == 0},
+        "epsilon_least_core": _racional(r["epsilon"]),
+        "exceso_maximo": _racional(r["exceso"]),
+        "pivotes": r["pivotes"],
+        "leyes": dict(r["leyes"]),
+        "verificado": bool(r["verificado"]),
+    }
+
+
 def kohlberg_verificado(deltas: dict[tuple[str, ...], int],
                         x: list[Fraction],
                         clases: tuple[str, ...] = CLASES_K) -> dict:
@@ -5489,6 +5912,9 @@ def acoplamiento_k(raiz: Path, union: dict,
         # balanceado de Kohlberg y triangulacion con Shapley e igualitario.
         bloque["nucleolo_kohlberg_y_shapley"] = (
             nucleolo_kohlberg_y_shapley(deltas, clases))
+        # H44_1 · el mismo nucleolo resuelto por Simplex primal-dual exacto,
+        # con certificado dual balanceado y residuo de grados de libertad.
+        bloque["nucleolo_simplex"] = nucleolo_simplex_y_dual(deltas, clases)
         # H26_1 · la geometría afín y Weber viajan con el recibo.
         bloque["metricas_nucleo"] = _bloque_metricas(
             eps25, verts25, clases, x_nu, delta_union, deltas)
@@ -6528,6 +6954,10 @@ def _self_test() -> int:
         # la cascada (residuo 0), certificado balanceado por etapa y conteo
         # de pertenencia al nucleo de eta y de phi en los 120 juegos.
         fallos42 = []
+        # H44_1 · el Simplex exacto reproduce el peeling sobre el mismo banco
+        # de 120 juegos (k=4) con diferencia 0 en `x` y en los niveles.
+        fallos_sim44 = []
+        etapas_sim44 = 0
         eta_en42 = 0
         phi_en42 = 0
         egal_en42 = 0
@@ -6560,6 +6990,13 @@ def _self_test() -> int:
                                             for i, j in _comb_s(sub, 2)))
                 clases24 = ("a", "b", "c", "d")
                 x24, niv24 = _peeling_nucleolo(juego, clases24)
+                _sim44 = cascada_simplex_nucleolo(juego, clases24)
+                etapas_sim44 += len(_sim44["niveles"])
+                if (_sim44["x"] != x24
+                        or [e for e, _E in _sim44["niveles"]]
+                        != [e for e, _E in niv24]
+                        or not _sim44["verificado"]):
+                    fallos_sim44.append(familia)
                 eps24 = epsilon_least_core(juego, clases24)
                 g24 = _g(juego)
                 idx24 = _indices_clases(clases24)
@@ -8880,6 +9317,76 @@ def _self_test() -> int:
                       f"theta={rk.get('numero_dual_activo')} "
                       f"ahorro={rk.get('comparacion_rayo_clase', {}).get('ahorro_vs_clase', {}).get('texto')}",
                       None))
+        # H44_1 · el Simplex exacto coincide con el peeling en el banco de 120
+        # juegos (k=4) y en un juego k=5 adicional (semilla 202): diferencia 0.
+        # Una sola semilla k=5 basta como oraculo: cada peeling tarda ~100 s y
+        # el contraste k=4 ya cubre 120 juegos.
+        casos.append(("simplex_k4", not fallos_sim44,
+                      f"juegos=120 fallos={len(fallos_sim44)} "
+                      f"etapas={etapas_sim44}", None))
+        fallos_sim5 = []
+        etapas_sim5 = 0
+        for _sem in (202,):
+            _e5 = _sem
+            _j5 = {}
+            for _n in range(1, 6):
+                for _s in _comb_s(("a", "b", "c", "d", "e"), _n):
+                    _e5 = (1103515245 * _e5 + 12345) % (2 ** 31)
+                    _j5[_s] = _e5 % 4
+            _x5, _nv5 = _peeling_nucleolo(_j5, ("a", "b", "c", "d", "e"))
+            _r5 = cascada_simplex_nucleolo(_j5, ("a", "b", "c", "d", "e"))
+            etapas_sim5 += len(_r5["niveles"])
+            if (_r5["x"] != _x5
+                    or [e for e, _E in _r5["niveles"]]
+                    != [e for e, _E in _nv5]):
+                fallos_sim5.append(_sem)
+        casos.append(("simplex_k5", not fallos_sim5,
+                      f"juegos=1 fallos={len(fallos_sim5)} "
+                      f"etapas={etapas_sim5}", None))
+        # H44_1 · k=6, fuera del alcance del peeling: 16 juegos canonicos con
+        # residuo 0, certificado dual balanceado y cota determinista de pivotes
+        # (el coste en segundos se mide fuera del recibo, sin reloj).
+        clases6 = ("a", "b", "c", "d", "e", "f")
+        fallos_sim6 = []
+        pivotes_sim6 = 0
+        etapas_sim6 = 0
+        cert_sim6 = 0
+        _j6 = {}
+        for _t in range(16):
+            _e6 = 20261206 + 7919 * _t
+            _j6 = {}
+            for _n in range(1, 7):
+                for _s in _comb_s(clases6, _n):
+                    _e6 = (1103515245 * _e6 + 12345) % (2 ** 31)
+                    _j6[_s] = _e6 % 9
+            _r6 = cascada_simplex_nucleolo(_j6, clases6)
+            pivotes_sim6 = max(pivotes_sim6, _r6["pivotes"])
+            etapas_sim6 += len(_r6["niveles"])
+            if _r6["certificado"]["balanceada"]:
+                cert_sim6 += 1
+            if not (_r6["verificado"] and _r6["dof"] == 0):
+                fallos_sim6.append(_t)
+        ok_sim6 = (not fallos_sim6 and cert_sim6 == 16
+                   and pivotes_sim6 <= 400)
+        casos.append(("simplex_k6", ok_sim6,
+                      f"juegos=16 fallos={len(fallos_sim6)} "
+                      f"cert={cert_sim6}/16 pivotes_max={pivotes_sim6} "
+                      f"etapas={etapas_sim6}", None))
+        _bl6 = nucleolo_simplex_y_dual(_j6, clases6)
+        ok_bl6 = (_bl6["metodo"] == "nucleolo-simplex-v1"
+                  and _bl6["verificado"] is True
+                  and _bl6["grados_libertad"]["residual"] == 0
+                  and _bl6["grados_libertad"]["unico"] is True
+                  and _bl6["certificado_dual"]["balanceada"] is True
+                  and all(_bl6["leyes"].values())
+                  and len(_bl6["valores"]) == 6
+                  and _de_racional(_bl6["suma"])
+                  == Fraction(_g(_j6)(clases6)))
+        casos.append(("simplex_bloque", ok_bl6,
+                      f"eps={_bl6['epsilon_least_core']['texto']} "
+                      f"dof={_bl6['grados_libertad']['residual']} "
+                      f"pesos={len(_bl6['certificado_dual']['pesos'])} "
+                      f"pivotes={_bl6['pivotes']}", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 

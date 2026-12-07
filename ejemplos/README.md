@@ -3227,3 +3227,80 @@ sistemas por etapa y el dual de colecciones balanceadas enumeraría
 parcial que pudiera sobreestimar `ε*`; queda como frente abierto con la
 condición de cierre: enumerador de colecciones balanceadas minimales
 (`n = 6`) y búsqueda de bases exactas del LP primal, ambos sin `float`.
+
+## Acto 44 · nucleolo por Simplex exacto, propagación y `K8` 2315
+
+El Acto 44 sustituye el oráculo combinatorio de H43_2 por un **Simplex
+primal-dual exacto** que sí llega a `k = 6`, propaga el bloque
+`nucleolo_simplex` al verificador autónomo y añade las leyes externas
+`H_UNI_63`–`H_UNI_67` y `H_ELQ_28`. Kernel: `109/109`; empaquetador:
+`166/166`; corpus externo: `2315/2315`.
+
+**H44_1 · `cascada_simplex_nucleolo`.** El least core se resuelve como el
+programa lineal `max ε` sujeto a `x(S) + ε ≤ c(S)` para toda coalición
+propia y `x(N) = c(N)`, con **base revisada** `B⁻¹ = W/D` en `int`, regla de
+Bland (sin ciclar, sin `float`) y arranque en caliente entre etapas: el
+óptimo de una etapa entra como base factible de la siguiente. Cada etapa
+publica el nivel `ε_r`, las coaliciones apretadas `E_r`, los multiplicadores
+`λ_S` y el certificado dual balanceado `t·Σ_S Z_S = 1_N` con
+`Σ_S λ_S·1_S = 1_N` y `λ_S ≥ 0`. El bloque `nucleolo_simplex` añade
+`grados_libertad`, `verificado`, `pivotes` y las leyes de KKT recomputadas.
+
+El contraste con el peeling de Maschler–Peleg es exacto donde ambos caben:
+`120` juegos canónicos `k = 4` con `x` y niveles idénticos (`fallos = 0`) y un
+juego `k = 5` adicional (semilla `202`, `fallos = 0`). Para `k = 6`, fuera del
+alcance del peeling, `16` juegos deterministas cierran con residuo `0`,
+certificado dual balanceado en `16/16` y `pivotes_max = 112`, muy por debajo
+de la cota declarada de `400`. El canario de bloque sobre el último juego
+`k = 6` publica `ε* = 1/4`, `dof = 0`, `4` pesos y `56` pivotes.
+
+**H44_2 · propagación a plantilla, empaquetador y paquetes.** La plantilla
+`verificar_recibo_cliente.py` reimplementa el mismo Simplex en `_nk_*`
+(`_NkSimplex`, `_nk_cascada_simplex`, `_nk_simplex_bloque`), lo añade a
+`nombres`/`extra` y lo exige en el paquete: un recibo sin `nucleolo_simplex`
+no cierra. El empaquetador añade seis canarios (`cliente_k_simplex`,
+`_valor`, `_epsilon`, `_peso`, `_residual`, `_ausente`). Los tres paquetes se
+regeneran desde los commits fijados (`6323df5`, `8d36465`, `a1fdf91`):
+
+| paquete | digesto | veredicto | RC | `ε*` | pivotes | dual |
+|---|---|---|---:|---:|---:|---|
+| `agent-browser` | `3a58f559c1837af5` | `APTO` | 0 | `0/1` | 11 | balanceada |
+| `formalizacion-monotile` | `db4e4a4e054e4085` | `APTO_CON_FRONTERA` | 0 | `0/1` | 29 | balanceada |
+| `ace-step-ui` | `657f7898c05a9155` | `NO_APTO` | 1 | `0/1` | 19 | balanceada |
+
+Dos emisiones desde la misma raíz de medición son idénticas byte a byte
+(`cmp` en los `12` ficheros), `shasum -a 256 -c` cierra en los tres, los
+verificadores son byte a byte la plantilla (`h16 0534a8d864d7a80d`), `0`
+rutas absolutas y `0` recibos ajenos. Mutar un dígito de un `num` del recibo
+—con el manifiesto sin re-sellar y con el manifiesto re-sellado— devuelve
+`RC 3` en ambos casos: el verificador recalcula `banzhaf` y el `digesto`, no
+solo el sello.
+
+**H44_3 · leyes externas `H_UNI_63–67` y `H_ELQ_28`.** Dos pines nuevos,
+sufijados para no mover ninguna ley ya medida:
+`puente-unificado-obstruccion-v13` (`f94cce6`, textos `README.md` y
+`TEORIA_UNIFICADA.md`) y `exact-lattice-quantiles-v28` (`c6851ba`,
+`README.md`). Se miden `36` leyes nuevas: la identidad núcleo–transversal
+`ε*(K) = 1 − 1/τ*(K)` sobre `v_K(S) = 1 ⇔ S ∉ K`, el certificado
+`t·ΣZ = 1` sin solver, el toro de `7` vértices con `τ* = 7/3` y `ε* = 4/7`,
+el veto `ε* = 0 ⇔ τ* = 1 ⇔ ∩ M(K) ≠ ∅`, la monotonía de la reparación, el
+`1/3` como espejismo del juego de capacidad, el cierre `7767` complejos /
+`486` reparaciones y la optimalidad acotada al par `(x,Z)`, no a una base de
+Simplex concreta; y, en ELQ, el bosque de Buneman (`666` árboles aislados,
+Wiener `0`), el split de Reynolds `3 + 7 + 1 = 11`, `ρ = M1²/M2` exacto, la
+frontera `U*(1041) = 5719838/45045 = 75/1 + 2341463/45045`, el gap `1/6` de
+la codicia en `b = 358` y los `563` breakpoints sobre `1042` puntos. Cada
+texto nuevo lleva una aguja única y su mutante de un dígito; el limpio cierra
+`RC 0` y `2315/2315` leyes conformes, `0` divergencias, `0` `NO_MEDIDO`.
+
+Límites medidos:
+
+- El peeling solo sirve de oráculo hasta `k = 5` (`C(62,4)` sistemas); `k = 6`
+  se mide con Simplex y `16` juegos, no con enumeración exhaustiva.
+- `nucleolo_simplex` se publica hasta `k ≤ 5` en `acoplamiento_k`; los tres
+  paquetes son `k = 4`, así que la plantilla verifica todo lo que se emite.
+- Las leyes de los pines nuevos contrastan aritmética entera y textos de
+  commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
+- Los paquetes se regeneraron desde los commits fijados en sus recibos
+  anteriores; `formalizacion-monotile` sigue avanzando y no se repina.
+- `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.

@@ -230,6 +230,10 @@ CRITERIO_KOHLBERG = (
     "D(eps) = {S : e_x(S) >= eps} contiene una coleccion "
     "balanceada para todo nivel de exceso")
 CRITERIO_DIVERGENCIA = "l1 = suma_i |phi_i - nu_i|; l1 >= 0 siempre"
+CRITERIO_NUCLEOLO_SIMPLEX = (
+    "cascada de Kohlberg resuelta por Simplex primal-dual exacto: base "
+    "revisada B^-1 = W/D con W entera, regla de Bland y arranque en caliente "
+    "desde la base optima; el certificado dual sale de la base del least core")
 
 _NK_INVERSAS = {}
 _NK_MINIMAS = {}
@@ -4387,6 +4391,397 @@ def _nk_bloque_proyeccion(g, clases, x_nu, phi, beta_eficiente):
     }
 
 
+# --------------------------------------------------------------------------
+# H44_2 · Simplex primal-dual exacto para verificar el bloque nucleolo_simplex
+# --------------------------------------------------------------------------
+
+def _nk_mcd(a, b):
+    from math import gcd
+    return gcd(a, b)
+
+
+class _NkSimplex:
+    """`min c·z` con `A z = b`, `z >= 0` y base factible, en aritmetica entera.
+
+    La inversa de la base viaja como `W = D·B^-1` con `W` entera y `D != 0`;
+    cada pivote es un update eta escalado por `delta_sal`, de modo que el
+    verificador reproduce el mismo recorrido sin un solo `float`.
+    """
+
+    def __init__(self, A, b, base):
+        self.A = [list(fila) for fila in A]
+        self.b = [int(v) for v in b]
+        self.base = list(base)
+        self.m = len(self.A)
+        self.n = len(self.A[0])
+        self.W = [[1 if i == j else 0 for j in range(self.m)]
+                  for i in range(self.m)]
+        self.D = 1
+        self.pivotes = 0
+        self.c = [0] * self.n
+
+    def _normalizar(self):
+        g = self.D
+        for fila in self.W:
+            for v in fila:
+                if v:
+                    g = _nk_mcd(g, v)
+        if g > 1:
+            self.D //= g
+            for fila in self.W:
+                for i in range(self.m):
+                    fila[i] //= g
+
+    def valores(self):
+        m, D = self.m, self.D
+        xb = [sum((self.W[i][j] * self.b[j] for j in range(m)), 0)
+              for i in range(m)]
+        z = [Fraction(0)] * self.n
+        for i in range(m):
+            z[self.base[i]] = Fraction(xb[i], D)
+        return z
+
+    def duales(self):
+        m, D = self.m, self.D
+        cb = [self.c[self.base[i]] for i in range(m)]
+        yh = [sum((cb[i] * self.W[i][j] for i in range(m)), 0)
+              for j in range(m)]
+        return [Fraction(v, D) for v in yh]
+
+    def resolver(self, c, limite=20000):
+        self.c = list(c)
+        m, n, A, b = self.m, self.n, self.A, self.b
+        for _ in range(limite):
+            W, D = self.W, self.D
+            G = 1 if D > 0 else -1
+            xb = [sum((W[i][j] * b[j] for j in range(m)), 0)
+                  for i in range(m)]
+            if any(v * G < 0 for v in xb):
+                raise ValueError("simplex: base infactible")
+            cb = [c[self.base[i]] for i in range(m)]
+            yh = [sum((cb[i] * W[i][j] for i in range(m)), 0)
+                  for j in range(m)]
+            dentro = set(self.base)
+            entra = -1
+            for j in range(n):
+                if j in dentro:
+                    continue
+                num = c[j] * D - sum((yh[i] * A[i][j] for i in range(m)), 0)
+                if num * G < 0:
+                    entra = j
+                    break
+            if entra < 0:
+                return "optimo"
+            delta = [sum((W[i][k] * A[k][entra] for k in range(m)), 0)
+                     for i in range(m)]
+            sal = -1
+            for i in range(m):
+                if delta[i] * G <= 0:
+                    continue
+                if sal < 0:
+                    sal = i
+                    continue
+                izq = xb[i] * delta[sal]
+                der = xb[sal] * delta[i]
+                if izq < der or (izq == der
+                                 and self.base[i] < self.base[sal]):
+                    sal = i
+            if sal < 0:
+                return "ilimitado"
+            Ws, ds = W[sal], delta[sal]
+            nuevo = []
+            for i in range(m):
+                if i == sal:
+                    nuevo.append([D * v for v in Ws])
+                else:
+                    di, Wi = delta[i], W[i]
+                    if di:
+                        nuevo.append([ds * Wi[k] - di * Ws[k]
+                                      for k in range(m)])
+                    else:
+                        nuevo.append([ds * v for v in Wi])
+            self.W = nuevo
+            self.D = D * ds
+            self.base[sal] = entra
+            self.pivotes += 1
+            self._normalizar()
+        raise ValueError("simplex: pivotes")
+
+    def pivote_forzado(self, fila, col):
+        m = self.m
+        delta = [sum((self.W[i][k] * self.A[k][col] for k in range(m)), 0)
+                 for i in range(m)]
+        if delta[fila] == 0:
+            raise ValueError("simplex: pivote nulo")
+        ds, Ws, D = delta[fila], self.W[fila], self.D
+        nuevo = []
+        for i in range(m):
+            if i == fila:
+                nuevo.append([D * v for v in Ws])
+            else:
+                di, Wi = delta[i], self.W[i]
+                if di:
+                    nuevo.append([ds * Wi[k] - di * Ws[k]
+                                  for k in range(m)])
+                else:
+                    nuevo.append([ds * v for v in Wi])
+        self.W = nuevo
+        self.D = D * ds
+        self.base[fila] = col
+        self.pivotes += 1
+        self._normalizar()
+
+    def quitar_columna(self, j):
+        for fila in self.A:
+            del fila[j]
+        self.n -= 1
+
+
+def _nk_simplex_recalcular(lp):
+    m = lp.m
+    B = [[lp.A[i][lp.base[j]] for j in range(m)] for i in range(m)]
+    inv = _nk_inversa(B)
+    if inv is None:
+        raise ValueError("simplex: base singular")
+    D = 1
+    for fila in inv:
+        for v in fila:
+            D = D * v.denominator // _nk_mcd(D, v.denominator)
+    lp.D = D
+    lp.W = [[int(v * D) for v in fila] for fila in inv]
+    return lp
+
+
+def _nk_simplex_sin_artificiales(lp, nart):
+    limite = lp.n - nart
+    for _j in range(nart - 1, -1, -1):
+        col = lp.n - 1
+        if col in lp.base:
+            fila = lp.base.index(col)
+            dentro = set(lp.base)
+            elegida = None
+            for t in range(limite):
+                if t in dentro:
+                    continue
+                d = sum((lp.W[fila][i] * lp.A[i][t]
+                         for i in range(lp.m)), 0)
+                if d:
+                    elegida = t
+                    break
+            if elegida is None:
+                xb = sum((lp.W[fila][i] * lp.b[i]
+                          for i in range(lp.m)), 0)
+                if xb != 0:
+                    raise ValueError("simplex: artificial atrapada")
+                lp.A.pop(fila)
+                lp.b.pop(fila)
+                lp.base.pop(fila)
+                lp.m -= 1
+                lp.quitar_columna(lp.n - 1)
+                _nk_simplex_recalcular(lp)
+                continue
+            lp.pivote_forzado(fila, elegida)
+        lp.quitar_columna(lp.n - 1)
+    return lp
+
+
+def _nk_lp_cascada(g, clases, idx, k, R, fijas, M, L, tope):
+    ncol = k + 1 + len(R) + 1
+    nart = 1 + len(fijas)
+    ntot = ncol + nart
+    filas, rhs = [], []
+    fila = [0] * ntot
+    for j in range(k):
+        fila[j] = 1
+    fila[ncol] = 1
+    filas.append(fila)
+    rhs.append(Fraction(g(clases) + k * M))
+    holgura = {}
+    for i, s in enumerate(R):
+        fila = [0] * ntot
+        for j in idx[s]:
+            fila[j] = 1
+        fila[k] = -1
+        fila[k + 1 + i] = 1
+        filas.append(fila)
+        rhs.append(Fraction(g(s) + len(idx[s]) * M - L))
+        holgura[s] = k + 1 + i
+    fila = [0] * ntot
+    fila[k] = 1
+    fila[ncol - 1] = 1
+    filas.append(fila)
+    rhs.append(Fraction(tope + L))
+    for j, (s, e) in enumerate(fijas):
+        fila = [0] * ntot
+        for t in idx[s]:
+            fila[t] = 1
+        fila[ncol + 1 + j] = 1
+        filas.append(fila)
+        rhs.append(Fraction(g(s) + e + len(idx[s]) * M))
+    base = ([ncol] + [holgura[s] for s in R] + [ncol - 1]
+            + [ncol + 1 + j for j in range(len(fijas))])
+    lp = _NkSimplex(filas, [0] * len(rhs), base)
+    q = 1
+    for v in rhs:
+        q = q * v.denominator // _nk_mcd(q, v.denominator)
+    lp.b = [int(v * q) for v in rhs]
+    if q != 1:
+        for i in range(lp.m):
+            lp.A[i] = [q * v for v in lp.A[i]]
+        lp.D = q
+    return lp, holgura, nart, len(R)
+
+
+def _nk_cascada_simplex(g, clases):
+    """Cascada exacta del nucleolo por Simplex, con certificado dual."""
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if k < 2:
+        raise ValueError("cascada simplex: al menos dos clases")
+    idx = _nk_indices(clases)
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    amp = max([1] + [abs(g(s)) for s in propias])
+    M, L = 3 * amp + 1, 2 * amp + 1
+    tope = 4 * amp + 4
+    peso = 2 * (k * (amp + k * M) + 1)
+    fijas = []
+    rango_filas = [[1] * k]
+    rango = 1
+    congeladas = set()
+    niveles = []
+    eps = None
+    x = None
+    pivotes = 0
+    certificado = None
+    for _ronda in range(2 * k + 4):
+        R = [s for s in propias if s not in congeladas]
+        if not R:
+            break
+        lp, holgura, nart, _nr = _nk_lp_cascada(g, clases, idx, k, R, fijas,
+                                                M, L, tope)
+        costo1 = [0] * lp.n
+        for j in range(nart):
+            costo1[lp.n - nart + j] = 1
+        if lp.resolver(costo1) != "optimo":
+            raise ValueError("cascada simplex: fase uno")
+        z = lp.valores()
+        if sum((z[lp.n - nart + j] for j in range(nart)), Fraction(0)) != 0:
+            raise ValueError("cascada simplex: infactible")
+        lp = _nk_simplex_sin_artificiales(lp, nart)
+        costo = [0] * lp.n
+        costo[k] = 1
+        if lp.resolver(costo) != "optimo":
+            raise ValueError("cascada simplex: nivel")
+        pivotes += lp.pivotes
+        z = lp.valores()
+        eps_n = z[k] - L
+        if eps is not None and eps_n > eps:
+            raise ValueError("cascada simplex: nivel no monotono")
+        x = [z[i] - M for i in range(k)]
+        if eps is None:
+            y = lp.duales()
+            pesos = {s: -y[1 + i] for i, s in enumerate(R)}
+            cub = [sum((w for s, w in pesos.items() if i in idx[s]),
+                       Fraction(0)) for i in range(k)]
+            certificado = {
+                "pesos": pesos,
+                "total": sum(pesos.values(), Fraction(0)),
+                "cobertura": cub[0],
+                "balanceada": len(set(cub)) == 1 and cub[0] > 0,
+                "no_negativos": all(w >= 0 for w in pesos.values()),
+                "positivos": sum(1 for w in pesos.values() if w > 0),
+                "complementaria": all(w == 0 for s, w in pesos.items()
+                                      if z[holgura[s]] != 0),
+                "apretadas": all(z[holgura[s]] == 0 for s, w in pesos.items()
+                                 if w > 0),
+            }
+        candidatas = [s for s in R if z[holgura[s]] == 0]
+        E = []
+        for s in candidatas:
+            costo_s = [0] * lp.n
+            for i in idx[s]:
+                costo_s[i] = 1
+            costo_s[k] = peso
+            if lp.resolver(costo_s) != "optimo":
+                raise ValueError("cascada simplex: cara")
+            z2 = lp.valores()
+            if z2[k] - L != eps_n:
+                raise ValueError("cascada simplex: cara fuera de nivel")
+            valor = (sum((z2[i] for i in idx[s]), Fraction(0))
+                     - len(idx[s]) * M)
+            if valor == g(s) + eps_n:
+                E.append(s)
+        for s in E:
+            fila = [1 if i in idx[s] else 0 for i in range(k)]
+            if _nk_rango(rango_filas + [fila]) > rango:
+                fijas.append((s, eps_n))
+                rango_filas.append(fila)
+                rango += 1
+        congeladas.update(E)
+        niveles.append((eps_n, E))
+        eps = eps_n
+        if rango >= k:
+            break
+    exceso = max(sum((x[i] for i in idx[s]), Fraction(0)) - g(s)
+                 for s in propias)
+    dof = k - rango
+    leyes = {
+        "eficiencia": sum(x, Fraction(0)) == g(clases),
+        "niveles_no_crecientes": all(niveles[i][0] >= niveles[i + 1][0]
+                                     for i in range(len(niveles) - 1)),
+        "residuo_nulo": dof == 0,
+        "exceso_maximo_es_epsilon": exceso == niveles[0][0],
+        "certificado_balanceado": bool(certificado["balanceada"]),
+        "pesos_no_negativos": bool(certificado["no_negativos"]),
+        "complementaria": bool(certificado["complementaria"]
+                               and certificado["apretadas"]),
+        "pesos_positivos": certificado["positivos"] > 0,
+    }
+    return {"x": x, "niveles": niveles, "fijas": fijas, "rango": rango,
+            "dof": dof, "pivotes": pivotes, "certificado": certificado,
+            "exceso": exceso, "epsilon": niveles[0][0], "leyes": leyes,
+            "verificado": all(leyes.values())}
+
+
+def _nk_simplex_bloque(g, clases):
+    """Nucleolo por Simplex exacto y certificado dual, bloque del recibo."""
+    clases = tuple(sorted(clases))
+    r = _nk_cascada_simplex(g, clases)
+    cert = r["certificado"]
+    return {
+        "metodo": "nucleolo-simplex-v1",
+        "criterio": CRITERIO_NUCLEOLO_SIMPLEX,
+        "clases": list(clases),
+        "valores": [{"clase": c, **_nk_rat(r["x"][i])}
+                    for i, c in enumerate(clases)],
+        "suma": _nk_rat(sum(r["x"], Fraction(0))),
+        "niveles": [{"nivel": _nk_rat(eps),
+                    "coaliciones": [list(s) for s in E]}
+                    for eps, E in r["niveles"]],
+        "coaliciones_fijadas": [{"coalicion": list(s),
+                                 "nivel": _nk_rat(e)}
+                                for s, e in r["fijas"]],
+        "certificado_dual": {
+            "balanceada": bool(cert["balanceada"]),
+            "no_negativos": bool(cert["no_negativos"]),
+            "complementaria": bool(cert["complementaria"]),
+            "apretadas": bool(cert["apretadas"]),
+            "positivos": cert["positivos"],
+            "total": _nk_rat(cert["total"]),
+            "cobertura": _nk_rat(cert["cobertura"]),
+            "pesos": [{"coalicion": list(s), "peso": _nk_rat(w)}
+                      for s, w in cert["pesos"].items() if w > 0],
+        },
+        "grados_libertad": {"rango": r["rango"], "residual": r["dof"],
+                            "unico": r["dof"] == 0},
+        "epsilon_least_core": _nk_rat(r["epsilon"]),
+        "exceso_maximo": _nk_rat(r["exceso"]),
+        "pivotes": r["pivotes"],
+        "leyes": dict(r["leyes"]),
+        "verificado": bool(r["verificado"]),
+    }
+
+
 def nucleolo_k(ak, g, clases, phi, e):
     """Rehace el nucleolo y exige que los bloques geometricos coincidan."""
     n = len(clases)
@@ -4400,7 +4795,7 @@ def nucleolo_k(ak, g, clases, phi, e):
                "interior_relativo_nucleo", "politopo_extremo_nucleo",
                "regateo_y_centros_nucleo", "equidad_y_holgura_nucleo",
                "estabilidad_y_grados_libertad",
-               "nucleolo_kohlberg_y_shapley")
+               "nucleolo_kohlberg_y_shapley", "nucleolo_simplex")
     if n > 5:
         chk(e, all(ak.get(k) is None
                    for k in nombres + ("proyeccion_nucleo",)),
@@ -4460,6 +4855,8 @@ def nucleolo_k(ak, g, clases, phi, e):
     _nk_estabilidad(g, clases, ak.get("estabilidad_y_grados_libertad"), e)
     _nk_nucleolo_kohlberg(g, clases,
                           ak.get("nucleolo_kohlberg_y_shapley"), e)
+    if ak.get("nucleolo_simplex") != _nk_simplex_bloque(g, clases):
+        e.append("nucleolo_simplex: no coincide")
     if n <= 4:
         beta_ef = {f["clase"]: Fraction(f["valor"]["num"],
                                        f["valor"]["den"])
@@ -4502,7 +4899,7 @@ def acop_k(c, e):
              "interior_relativo_nucleo", "politopo_extremo_nucleo",
              "regateo_y_centros_nucleo", "equidad_y_holgura_nucleo",
              "estabilidad_y_grados_libertad",
-             "nucleolo_kohlberg_y_shapley"}
+             "nucleolo_kohlberg_y_shapley", "nucleolo_simplex"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),
