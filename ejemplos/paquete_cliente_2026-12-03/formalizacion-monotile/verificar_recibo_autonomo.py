@@ -3699,18 +3699,20 @@ CRITERIO_METRICAS = (
 
 
 CRITERIO_HARSANYI_SIGNO = (
-    "caracterizacion de Harsanyi por el signo de los dividendos: g es "
-    "submodular si y solo si todo dividendo de orden >= 2 es no positivo, "
-    "Delta(S) <= 0 para |S| >= 2; g es supermodular (convexa) si y solo si "
-    "todo Delta(S) >= 0 para |S| >= 2. Se contrasta con el defecto medido "
-    "delta = max_{A,B} [g(A|B)+g(A&B)-g(A)-g(B)] y su opuesto "
-    "delta^- = min_{A,B} del mismo corchete: submodular <=> delta <= 0, "
-    "supermodular <=> delta^- >= 0. Las dos equivalencias se verifican, no "
-    "se postulan, y se publica el testigo de orden superior que las rompe")
+    "caracterizacion local de la submodularidad por segundas diferencias: g "
+    "es submodular si y solo si delta_ij(R) = c(R|ij) + c(R) - c(R|i) - "
+    "c(R|j) <= 0 para todo par {i,j} y todo R disjunto, que es equivalente a "
+    "delta = max_{A,B} [g(A|B)+g(A&B)-g(A)-g(B)] <= 0; g es supermodular si y "
+    "solo si delta^- = min del mismo corchete >= 0. El signo de los dividendos "
+    "de Harsanyi NO caracteriza en general: para |S| = 2 es necesario pero no "
+    "suficiente (u_{abc} tiene Delta(ij) = 0 en todo par y no es submodular) y "
+    "para |S| >= 3 un juego submodular puede tener dividendos positivos "
+    "(capacidad truncada k=4: delta = 0 con Delta(N) = 5 > 0). Se publican "
+    "las cuatro banderas medidas, su discrepancia y el testigo")
 
 
 def _nk_defecto_signo(g, clases):
-    """Caracteriza submodularidad/supermodularidad por el signo de `Delta(S)`."""
+    """Mide `delta`, `delta^-` y el signo de los dividendos, sin postular puentes."""
     clases = tuple(sorted(clases))
     pot = _pot(clases)
     delta_max = None
@@ -3733,6 +3735,21 @@ def _nk_defecto_signo(g, clases):
     negativos = [(t, v) for t, v in altos if v < 0]
     sub_signo = not positivos
     sup_signo = not negativos
+    defecto_sub = delta_max <= 0
+    defecto_sup = delta_min >= 0
+    testigo_signo = None
+    if defecto_sub and positivos:
+        t, v = max(positivos, key=lambda x: (abs(x[1]), x[0]))
+        testigo_signo = {
+            "clases": list(t), "orden": len(t), "valor": v,
+            "motivo": "submodular por defecto con dividendo positivo",
+        }
+    elif defecto_sup and negativos:
+        t, v = max(negativos, key=lambda x: (abs(x[1]), x[0]))
+        testigo_signo = {
+            "clases": list(t), "orden": len(t), "valor": v,
+            "motivo": "supermodular por defecto con dividendo negativo",
+        }
     return {
         "criterio": CRITERIO_HARSANYI_SIGNO,
         "delta_max": delta_max,
@@ -3748,10 +3765,164 @@ def _nk_defecto_signo(g, clases):
             for t, v in negativos],
         "submodular_por_signo": sub_signo,
         "supermodular_por_signo": sup_signo,
-        "submodular_por_defecto": delta_max <= 0,
-        "supermodular_por_defecto": delta_min >= 0,
-        "equivalencia_submodular": sub_signo == (delta_max <= 0),
-        "equivalencia_supermodular": sup_signo == (delta_min >= 0),
+        "submodular_por_defecto": defecto_sub,
+        "supermodular_por_defecto": defecto_sup,
+        "equivalencia_submodular": sub_signo == defecto_sub,
+        "equivalencia_supermodular": sup_signo == defecto_sup,
+        "contraejemplo_signo": testigo_signo is not None,
+        "testigo_signo": testigo_signo,
+    }
+
+
+CRITERIO_PERMUTOEDRO = (
+    "permutoedro de Shapley exacto: los k! ordenes de las clases dan k! "
+    "marginales m^p con m^p_i = c(pre_i(p) + i) - c(pre_i(p)); cada marginal "
+    "es eficiente, suma_i m^p_i = c(N); el baricentro (1/k!) sum_p m^p es "
+    "exactamente phi (Shapley), de modo que Shapley es el centro del "
+    "permutoedro y no un punto cualquiera de el; W(c) = conv{m^p} es el "
+    "conjunto de Weber y el nucleo C(c) esta contenido en W(c); para c "
+    "convexo (submodular) W(c) = C(c), luego dim W = dim C, phi cae en el "
+    "nucleo y todo marginal cae en el nucleo; el reciproco tambien es cierto "
+    "(Ichiishi: W = C implica convexidad porque C esta contenido en W) y se "
+    "mide en cada juego con 0 excepciones; grados de libertad = dimension "
+    "afin del cuerpo dentro del hiperplano eficiente, con 0 <= dim <= k-1")
+
+
+def _nk_permutoedro(g, clases):
+    """Permutoedro, conjunto de Weber y nucleo, medidos sin `float`."""
+    from itertools import permutations
+
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("permutoedro requiere entre dos y cinco clases")
+    pot = _nk_subs(clases)
+    indices = _nk_indices(clases)
+    propias = [s for s in pot if s != clases]
+    valor_gran = g(clases)
+
+    ordenes = list(permutations(clases))
+    marginales = _nk_marginales(g, clases)
+    total = len(marginales)
+    phi = _nk_shapley_exacto(g, clases)
+    baricentro = [sum((m[i] for m in marginales), Fraction(0)) / total
+                  for i in range(k)]
+    eficientes = all(sum(m, Fraction(0)) == valor_gran for m in marginales)
+
+    grupos = {}
+    for orden, marginal in zip(ordenes, marginales):
+        clave = tuple(marginal)
+        if clave not in grupos:
+            grupos[clave] = {"marginal": list(clave),
+                             "primer_orden": list(orden),
+                             "ordenes": 0}
+        grupos[clave]["ordenes"] += 1
+
+    def exceso_maximo(marginal):
+        peor = None
+        testigo = ()
+        for sub in propias:
+            carga = sum((marginal[i] for i in indices.get(sub, ())),
+                        Fraction(0))
+            exceso = carga - g(sub)
+            if peor is None or exceso > peor:
+                peor, testigo = exceso, sub
+        assert peor is not None
+        return peor, testigo
+
+    exc_marginales = [exceso_maximo(m) for m in marginales]
+    exc_phi, testigo_phi = exceso_maximo([phi[c] for c in clases])
+    phi_en_nucleo = exc_phi <= 0
+    marginales_en_nucleo = sum(1 for e, _s in exc_marginales if e <= 0)
+    todos_marginales_en_nucleo = marginales_en_nucleo == total
+
+    weber_dim = _nk_rango_afin([[Fraction(x) for x in m] for m in marginales])
+    v0 = _nk_vertices_nivel(g, clases, Fraction(0))
+    nucleo_aplica = bool(v0)
+    nucleo_dim = _nk_rango_afin(v0) if v0 else None
+    vertices_en_weber = sum(1 for v in v0 if _nk_en_conv(marginales, v))
+    nucleo_en_weber = vertices_en_weber == len(v0)
+    weber_igual_nucleo = (nucleo_aplica and todos_marginales_en_nucleo
+                          and nucleo_en_weber)
+
+    signo = _nk_defecto_signo(g, clases)
+    submodular = signo["submodular_por_defecto"]
+
+    leyes = {
+        "baricentro_shapley": all(baricentro[i] == phi[c]
+                                  for i, c in enumerate(clases)),
+        "marginales_eficientes": eficientes,
+        "nucleo_en_weber": nucleo_en_weber,
+        "convexo_implica_weber_igual_nucleo": (not submodular
+                                               or weber_igual_nucleo),
+        "convexo_implica_shapley_en_nucleo": (not submodular
+                                              or phi_en_nucleo),
+        "weber_igual_nucleo_implica_convexo": (not weber_igual_nucleo
+                                               or submodular),
+        "dimensiones_coherentes": (weber_dim <= k - 1
+                                   and (nucleo_dim is None
+                                        or nucleo_dim <= weber_dim)),
+        "grados_libertad_en_rango": 0 <= weber_dim <= k - 1,
+    }
+
+    return {
+        "metodo": "permutoedro-weber-v1",
+        "criterio": CRITERIO_PERMUTOEDRO,
+        "clases": list(clases),
+        "ordenes": total,
+        "marginales": {
+            "total": total,
+            "distintos": len(grupos),
+            "grupos": list(grupos.values()),
+            "eficientes": eficientes,
+            "suma": valor_gran,
+            "en_nucleo": marginales_en_nucleo,
+            "fuera_nucleo": total - marginales_en_nucleo,
+            "exceso_max": _nk_rat(max(e for e, _s in exc_marginales)),
+            "testigo_exceso": list(max(exc_marginales)[1]),
+        },
+        "baricentro": [{"clase": c, "valor": _nk_rat(baricentro[i])}
+                       for i, c in enumerate(clases)],
+        "shapley": {
+            "baricentro_cierra": leyes["baricentro_shapley"],
+            "discrepancias": sum(1 for i, c in enumerate(clases)
+                                 if baricentro[i] != phi[c]),
+            "en_nucleo": phi_en_nucleo,
+            "exceso_max": _nk_rat(exc_phi),
+            "testigo_exceso": list(testigo_phi),
+        },
+        "weber": {
+            "vertices_marginales": total,
+            "distintos": len(grupos),
+            "dimension_afin": weber_dim,
+            "grados_libertad": weber_dim,
+            "hiperplano_eficiente": k - 1,
+        },
+        "nucleo": {
+            "aplica": nucleo_aplica,
+            "vertices": len(v0),
+            "dimension_afin": nucleo_dim,
+            "grados_libertad": nucleo_dim,
+            "vertices_en_weber": vertices_en_weber,
+            "contenido_en_weber": nucleo_en_weber,
+            "marginales_en_nucleo": marginales_en_nucleo,
+            "convexo_implica_igualdad": (not submodular
+                                         or weber_igual_nucleo),
+        },
+        "convexidad": {
+            "submodular": submodular,
+            "supermodular": signo["supermodular_por_defecto"],
+            "delta_max": signo["delta_max"],
+            "delta_min": signo["delta_min"],
+            "signo_coincide": (signo["equivalencia_submodular"]
+                               and signo["equivalencia_supermodular"]),
+            "contraejemplo_signo": signo["contraejemplo_signo"],
+        },
+        "weber_igual_nucleo": weber_igual_nucleo,
+        "reciproco_excepciones": int(weber_igual_nucleo and not submodular),
+        "reciproco_observado": weber_igual_nucleo and not submodular,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
     }
 
 
@@ -5041,7 +5212,8 @@ def nucleolo_k(ak, g, clases, phi, e):
     nombres = ("nucleolo", "epsilon_least_core", "kohlberg",
                "divergencia_shapley_nucleolo", "nucleo_vertices",
                "intervalos_nucleo", "valor_tau", "tau_triangulacion",
-               "metricas_nucleo", "dividendos_harsanyi", "dualidad_bondareva",
+               "metricas_nucleo", "dividendos_harsanyi",
+               "permutoedro_exacto", "dualidad_bondareva",
                "sensibilidad_dual", "transicion_camara",
                "reparacion_nucleo", "reparacion_canonica_l2",
                "nucleo_restaurado_canonico", "margen_chebyshev",
@@ -5085,6 +5257,8 @@ def nucleolo_k(ak, g, clases, phi, e):
     if ak.get("dividendos_harsanyi") != _nk_bloque_dividendos(
             g, clases, phi):
         e.append("dividendos_harsanyi: no coincide")
+    if ak.get("permutoedro_exacto") != _nk_permutoedro(g, clases):
+        e.append("permutoedro_exacto: no coincide")
     if ak.get("dualidad_bondareva") != _nk_dualidad(g, clases):
         e.append("dualidad_bondareva: no coincide")
     if ak.get("sensibilidad_dual") != _nk_sensibilidad(g, clases):
@@ -5154,7 +5328,8 @@ def acop_k(c, e):
              "interior_relativo_nucleo", "politopo_extremo_nucleo",
              "regateo_y_centros_nucleo", "equidad_y_holgura_nucleo",
              "estabilidad_y_grados_libertad",
-             "nucleolo_kohlberg_y_shapley", "nucleolo_simplex"}
+             "nucleolo_kohlberg_y_shapley", "nucleolo_simplex",
+             "permutoedro_exacto"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),

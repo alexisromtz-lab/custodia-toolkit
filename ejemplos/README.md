@@ -3499,3 +3499,111 @@ Límites medidos:
 - Las leyes de los pines nuevos contrastan aritmética entera y textos de
   commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
 - `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.
+
+## Acto 47 · permutoedro de Shapley, conjunto de Weber y `K8` 3059
+
+Acto 47 formaliza el permutoedro de Shapley: los `k!` órdenes de las clases
+producen `k!` marginales eficientes, su baricentro es exactamente `φ` y su
+casco convexo `W(c)` —el conjunto de Weber— contiene al núcleo, con igualdad
+si y solo si el juego es convexo. Propaga el bloque a plantilla, empaquetador
+y paquetes, corrige la caracterización por signo del Acto 46 y suma tres
+pines externos. Aritmética `int` y `Fraction`; cero `float`, cero red, cero
+reloj.
+
+**H47_1 · permutoedro exacto y recíproco de Ichiishi.** `permutoedro_exacto`
+recorre los `k!` órdenes de las `k` clases, acumula el valor de cada prefijo
+y emite el marginal `m^p_i = c(pre_i(p)+i) − c(pre_i(p))`; el baricentro
+`(1/k!) Σ_p m^p` se compara con `φ` término a término y el casco `W(c)` se
+obtiene como `conv{m^p}` agrupando marginales repetidos. El núcleo se
+recomputa con `_vertices_nivel` sobre los deltas y se contrastan las ocho
+leyes: marginales eficientes (`Σ_i m^p_i = c(N)`), baricentro igual a
+Shapley, `C ⊆ W`, `W = C ⟹ φ ∈ C`, `W = C ⟹ dim W = dim C`,
+`0 ≤ dim ≤ k−1`, dimensiones coherentes y el recíproco
+`W = C ⟹ convexo` (Ichiishi), medido en cada juego con `0` excepciones.
+Sobre `49` juegos (`k=3,4,5`; siete familias) kernel y plantilla coinciden
+sin una sola discrepancia; una sonda de `63` juegos no produce fallos y las
+dimensiones se reparten `10×0` y `11×2` en `k=3`, `7×0` y `14×3` en `k=4`,
+`7×0` y `14×4` en `k=5`.
+
+**Corrección del Acto 46.** El «contraejemplo del recíproco» que se había
+anotado era un artefacto de `submodular_por_signo`: la función `cubierta` es
+submodular y su `δ⁻` era falso. `_defecto_signo` y `CRITERIO_HARSANYI_SIGNO`
+se corrigen en kernel y plantilla, y el bloque publica `testigo_signo` y
+`contraejemplo_signo`; los `36` juegos del self-test de H46 siguen verdes.
+`permutoedro_exacto` decide la convexidad con `submodular_por_defecto`, no
+con el signo agregado.
+
+**H47_2 · propagación a plantilla, empaquetador y paquetes.** La plantilla
+reimplementa `_nk_permutoedro` (idéntico al kernel, comparado con `!=`) y
+exige el bloque en `nucleolo_k` y `acoplamiento_k`: un recibo sin
+`permutoedro_exacto` no cierra. El empaquetador añade tres canarios
+(`cliente_k_permutoedro_weber`, `_baricentro`, `_nucleo`), cada uno con
+re-sellado y `RC 3` esperado, y una sección
+`### Permutoedro de Shapley y conjunto de Weber` en el dictamen. Los tres
+paquetes se regeneran desde los commits fijados (`6323df5`, `8d36465`,
+`a1fdf91`):
+
+| paquete | digesto | veredicto | RC | `k!` | marginales | `dim W` | `W = C` |
+|---|---|---|---:|---:|---:|---:|---|
+| `agent-browser` | `3c74de13603ea496` | `APTO` | 0 | 24 | 3 | 2 | no |
+| `formalizacion-monotile` | `a6dccc3ed755598d` | `APTO_CON_FRONTERA` | 0 | 24 | 4 | 2 | sí |
+| `ace-step-ui` | `dfc5f5305ccebf69` | `NO_APTO` | 1 | 24 | 2 | 1 | sí |
+
+Dos emisiones desde la misma raíz son idénticas byte a byte (`cmp` en los
+`12` ficheros), `shasum -a 256 -c` cierra en los tres, `0` rutas absolutas y
+`0` recibos ajenos. Mutar un dígito de un `num` del recibo —con el manifiesto
+sin re-sellar y con el manifiesto re-sellado— devuelve `RC 3` en ambos casos.
+
+**H47_3 · leyes externas: H40, circuitos v2.3.0 y corpus v3.13.0.** Tres
+pines nuevos, sufijados para no mover ninguna ley ya medida:
+
+- `formalizacion-monotile-h40` (`1c549fc`, `LAYOUT_H40_Z12.json` y
+  `README.md`): layout de `77` vértices y `5 852` polígonos sin solape
+  (`494 494` pares, poda numérica y proyectiva `491 886`, `1 988`
+  contactos); unidad bilateral `μ = 2+2z−z³ = 2+√3` y `μ̄ = 2−2z+z³ = 2−√3`
+  con `μ·μ̄ = 1` y `μⁿ·μ̄ⁿ = 1` en `9` potencias; Cassini bilateral
+  `a_{n+2}a_n − a_{n+1}² = 3` y `b_{n+2}b_n − b_{n+1}² = −1` en `9` términos
+  (`7` comprobaciones); potencia cerrada `μⁿ = a_n + 2b_n z − b_n z³`; norma
+  maestra con `det G_H = 9 = 3²`, `det G_K = 1` y
+  `4N(v) = (vᵀG_H v)² − 3(vᵀG_K v)²` recomputada en los `625 = 5⁴` puntos de
+  `[−2,2]⁴` con determinante `4×4` exacto; cono acíclico en `225` ternas y
+  preimágenes `(0,y)`, `z`, `0` (`56` leyes).
+- `auditoria-circuitos-fp-v23` (`3a7d0da`, `RECIBO_CIRCUITO_FP.json`,
+  `README.md` y `TEORIA_CIRCUITOS_FP.md`): H_ZK_47 flujos sin ceros de
+  Tutte en `6` grafos con `K₄ → k³−6k²+11k−6` y `W → k²−3k+2`, dualidad
+  planar `P_K4(k) = k·F_K4(k)` con evaluaciones `0, 0, 24, 120` para
+  `k = 2..5`; H_ZK_48 flujo mod `4` sin ceros en R1CS binario: `29` cables,
+  `38` restricciones y `0` flujos con cero en la variante sellada frente a
+  `32` restricciones y `6` flujos con cero en la forjable; fiabilidad de
+  Tutte en `1/4, 1/2, 3/4` con `T_{K4}(1/2) = 19/32` y la identidad del
+  medio `T(1/2)·2^E`; conectividad de Tutte con su versión forjable (`183`
+  leyes).
+- `sintesis-corpus-b2b-v313` (`20d8bc7`, `RECIBO_MAESTRO_CORPUS.json` y
+  `SINTESIS_TEORICA_CORPUS.md`): corpus v3.13.0 con `5` dominios, `37`
+  medidas, `17` orígenes sellados y `5` sellos; Banzhaf frente a
+  convexidad en `6` juegos (`B₅`, `B₄` y sus variantes de coste y ahorro):
+  `1 024` parejas en `B₅`, `256` en `B₄`, `l1_banzhaf_nu` y `l1_banzhaf_phi`
+  recomputados desde `marginal`, `vector`, `nu` y `phi`, con
+  `aditivo ⟺ modular` en las dos direcciones (`B₄`: `8` violaciones de
+  submodularidad, `24` de supermodularidad); transporte con `74` ciclos,
+  `15` curvos y energía `15/4`, `60/60` triángulos que cierran; retículo
+  distributivo con `27` ternas, adjunción de Heyting `27` ternas y Galois
+  `54` muestras / `162` pares (`129` leyes).
+
+Se miden `368` leyes nuevas: el corpus externo pasa de `2691` a `3059`, con
+`0` divergencias, `0` `NO_MEDIDO` y `0` `NO_APLICA`. Cada texto nuevo lleva
+una aguja única y su mutante de un dígito; el limpio cierra `RC 0` y el
+canario externo exige `156/156`.
+
+Límites medidos:
+
+- `permutoedro_exacto` vive en el gate `k≤5` y exige `2 ≤ k`; los tres
+  paquetes son `k=4`, así que el camino `k=5` solo lo ejercita el self-test.
+- El coste crece con `k!`: `k=4` tarda entre `0,03` y `0,11 s` por juego y
+  `k=5` entre `1,9` y `8,4 s`; el bloque no se emite fuera del gate.
+- La convexidad se decide con `submodular_por_defecto` sobre las
+  `2^k × 2^k` parejas; el signo de los dividendos se publica como testigo,
+  no como sustituto.
+- Las leyes de los pines nuevos contrastan aritmética entera y textos de
+  commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
+- `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.

@@ -709,6 +709,42 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
                 f"{fila['suma_absoluta']} | {fila['positivos']} | "
                 f"{fila['negativos']} | {fila['maximo']} | "
                 f"{fila['minimo']} |")
+    pe = ak.get("permutoedro_exacto") or {}
+    if pe:
+        mgp = pe.get("marginales") or {}
+        wbp = pe.get("weber") or {}
+        nup = pe.get("nucleo") or {}
+        shp = pe.get("shapley") or {}
+        cvp = pe.get("convexidad") or {}
+        dim_w = wbp.get("dimension_afin")
+        dim_c = nup.get("dimension_afin")
+        lineas += [
+            "",
+            "### Permutoedro de Shapley y conjunto de Weber",
+            "",
+            "Los `k!` órdenes de las clases producen `k!` marginales eficientes",
+            "y su baricentro es exactamente `φ`. El casco convexo `W(c)` de los",
+            "marginales contiene al núcleo y coincide con él si y solo si el",
+            "juego es convexo (Weber–Ichiishi): la dirección directa y la",
+            "recíproca se miden, no se postulan.",
+            "",
+            f"- órdenes: {pe.get('ordenes')} · marginales distintos: "
+            f"{mgp.get('distintos')} · eficientes: "
+            f"{'sí' if mgp.get('eficientes') else 'no'} · en el núcleo: "
+            f"{mgp.get('en_nucleo')}/{mgp.get('total')}",
+            f"- baricentro = Shapley: "
+            f"{'sí' if shp.get('baricentro_cierra') else 'no'} · "
+            f"φ en el núcleo: {'sí' if shp.get('en_nucleo') else 'no'} · "
+            f"δ de segundo orden: "
+            f"{cvp.get('delta_max')}/{cvp.get('delta_min')} · "
+            f"submodular: {'sí' if cvp.get('submodular') else 'no'}",
+            f"- dim W: {dim_w} · dim C: "
+            f"{'∅' if dim_c is None else dim_c} · hiperplano eficiente: "
+            f"{wbp.get('hiperplano_eficiente')} · C ⊆ W: "
+            f"{'sí' if nup.get('contenido_en_weber') else 'no'} · "
+            f"W = C: {'sí' if pe.get('weber_igual_nucleo') else 'no'}",
+            "",
+        ]
     bz = ak.get("banzhaf") or {}
     if bz:
         idt = bz.get("identidades") or {}
@@ -3318,6 +3354,34 @@ def _self_test() -> int:
                       _resellar(doc_d46, raiz / "cliente-k-h46-deta-bz")
                       == 3,
                       "distancia eta-Banzhaf incoherente -> rc 3"))
+
+        # --- H47_2 · permutoedro exacto: tres canarios, uno por capa —
+        # dimension afin de Weber, coordenada del baricentro de Shapley y
+        # bandera de contencion del nucleo en Weber— re-sellando el paquete
+        # y exigiendo rc 3 en cada caso.
+        doc_w47 = _copy.deepcopy(res_k["rec"])
+        fila = doc_w47["acoplamiento_k"]["permutoedro_exacto"]["weber"]
+        fila["dimension_afin"] += 1
+        casos.append(("cliente_k_permutoedro_weber",
+                      _resellar(doc_w47, raiz / "cliente-k-h47-weber")
+                      == 3,
+                      "dimension afin de Weber incoherente -> rc 3"))
+        doc_b47 = _copy.deepcopy(res_k["rec"])
+        fila = doc_b47["acoplamiento_k"]["permutoedro_exacto"][
+            "baricentro"][0]["valor"]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_permutoedro_baricentro",
+                      _resellar(doc_b47, raiz / "cliente-k-h47-bar")
+                      == 3,
+                      "baricentro de Shapley incoherente -> rc 3"))
+        doc_c47 = _copy.deepcopy(res_k["rec"])
+        fila = doc_c47["acoplamiento_k"]["permutoedro_exacto"]["nucleo"]
+        fila["contenido_en_weber"] = not fila["contenido_en_weber"]
+        casos.append(("cliente_k_permutoedro_nucleo",
+                      _resellar(doc_c47, raiz / "cliente-k-h47-nucleo")
+                      == 3,
+                      "contencion nucleo-Weber incoherente -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

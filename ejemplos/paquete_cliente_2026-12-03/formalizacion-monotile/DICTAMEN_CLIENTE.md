@@ -258,6 +258,19 @@ submodular.
 | 3 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 4 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
 
+### Permutoedro de Shapley y conjunto de Weber
+
+Los `k!` órdenes de las clases producen `k!` marginales eficientes
+y su baricentro es exactamente `φ`. El casco convexo `W(c)` de los
+marginales contiene al núcleo y coincide con él si y solo si el
+juego es convexo (Weber–Ichiishi): la dirección directa y la
+recíproca se miden, no se postulan.
+
+- órdenes: 24 · marginales distintos: 4 · eficientes: sí · en el núcleo: 24/24
+- baricentro = Shapley: sí · φ en el núcleo: sí · δ de segundo orden: 0/-35 · submodular: sí
+- dim W: 2 · dim C: 2 · hiperplano eficiente: 3 · C ⊆ W: sí · W = C: sí
+
+
 ### Índice de Banzhaf y proyección eficiente
 
 El índice de Banzhaf mide el poder por diferencias marginales

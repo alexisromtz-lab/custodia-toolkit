@@ -2324,6 +2324,9 @@ RAICES_K8_EXTERNAS = {
     "formalizacion-monotile-h39": "~/formalizacion-monotile",
     "auditoria-circuitos-fp-v21": "~/auditoria-circuitos-fp",
     "sintesis-corpus-b2b-v310": "~/sintesis-corpus-b2b",
+    "formalizacion-monotile-h40": "~/formalizacion-monotile",
+    "auditoria-circuitos-fp-v23": "~/auditoria-circuitos-fp",
+    "sintesis-corpus-b2b-v313": "~/sintesis-corpus-b2b",
 }
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
@@ -2680,6 +2683,24 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "commit": "386bf23",
         "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
         "textos": {"scb310": "SINTESIS_TEORICA_CORPUS.md"},
+    },
+    # Acto 47 · H47_3: norma maestra H40, flujos sin ceros v2.3.0 y
+    # Banzhaf / Galois v3.13.0, en pines sufijados.
+    "formalizacion-monotile-h40": {
+        "commit": "1c549fc",
+        "artefactos": {"layout40": "LAYOUT_H40_Z12.json"},
+        "textos": {"readme40": "README.md"},
+    },
+    "auditoria-circuitos-fp-v23": {
+        "commit": "3a7d0da",
+        "artefactos": {"recibo23": "RECIBO_CIRCUITO_FP.json"},
+        "textos": {"readme47": "README.md",
+                   "teoria47": "TEORIA_CIRCUITOS_FP.md"},
+    },
+    "sintesis-corpus-b2b-v313": {
+        "commit": "20d8bc7",
+        "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
+        "textos": {"scb313": "SINTESIS_TEORICA_CORPUS.md"},
     },
 }
 
@@ -13826,6 +13847,129 @@ def _shapley_exacto(m: list[Fraction]) -> list[Fraction]:
     return phi
 
 
+def _zeta12_mul(x: list[int], y: list[int]) -> list[int]:
+    """Producto exacto en Z[zeta12] = Z[z]/(z^4 - z^2 + 1)."""
+    c = [0] * 7
+    for i in range(4):
+        for j in range(4):
+            c[i + j] += x[i] * y[j]
+    # z^6 = -1, z^5 = z^3 - z, z^4 = z^2 - 1; se reduce de grado alto a bajo.
+    for k in (6, 5, 4):
+        coef = c[k]
+        if coef:
+            if k == 6:
+                c[0] -= coef
+            elif k == 5:
+                c[3] += coef
+                c[1] -= coef
+            else:
+                c[2] += coef
+                c[0] -= coef
+            c[k] = 0
+    return c[:4]
+
+
+def _zeta12_mult_matriz(v: list[int]) -> list[list[int]]:
+    """Matriz de multiplicar por `v` en la base 1, z, z^2, z^3."""
+    columnas = []
+    for j in range(4):
+        base = [0, 0, 0, 0]
+        base[j] = 1
+        columnas.append(_zeta12_mul(v, base))
+    return [[columnas[j][i] for j in range(4)] for i in range(4)]
+
+
+def _juego_fracciones(valores: object) -> list[Fraction]:
+    if not isinstance(valores, list):
+        return []
+    fuera: list[Fraction] = []
+    for v in valores:
+        f = _racional(v)
+        if f is None:
+            return []
+        fuera.append(f)
+    return fuera
+
+
+def _banzhaf_marginal(valores: list[Fraction], n: int) -> list[Fraction]:
+    """beta_i = 2^{1-n} sum_{S sin i} (w(S+i) - w(S))."""
+    escala = Fraction(1, 2 ** (n - 1))
+    fuera = []
+    for i in range(n):
+        total = Fraction(0)
+        for s in range(1 << n):
+            if s >> i & 1:
+                continue
+            total += valores[s | (1 << i)] - valores[s]
+        fuera.append(total * escala)
+    return fuera
+
+
+def _mobius_fraccion(valores: list[Fraction]) -> list[Fraction]:
+    """Inversion de Mobius exacta sobre las partes de n = log2(len)."""
+    m: list[Fraction] = []
+    for s in range(len(valores)):
+        total = Fraction(0)
+        t = s
+        while True:
+            signo = (-1) ** (bin(s).count("1") - bin(t).count("1"))
+            total += signo * valores[t]
+            if t == 0:
+                break
+            t = (t - 1) & s
+        m.append(total)
+    return m
+
+
+def _banzhaf_por_dividendos(d: list[Fraction], n: int) -> list[Fraction]:
+    """Via dual: beta_i = sum_{S ni i} d_S / 2^{|S|-1}."""
+    fuera = []
+    for i in range(n):
+        total = Fraction(0)
+        for s, valor in enumerate(d):
+            k = bin(s).count("1")
+            if k == 0 or not (s >> i & 1):
+                continue
+            total += valor / Fraction(2 ** (k - 1))
+        fuera.append(total)
+    return fuera
+
+
+def _banzhaf_recomputa(juego: dict) -> dict | None:
+    """Recomputa las dos vias de Banzhaf, phi, distancias y convexidad."""
+    valores = _juego_fracciones(juego.get("valores"))
+    n = _entero(juego.get("n"))
+    if not valores or n is None or len(valores) != (1 << n):
+        return None
+    marginal = _banzhaf_marginal(valores, n)
+    dividendos = _mobius_fraccion(valores)
+    por_div = _banzhaf_por_dividendos(dividendos, n)
+    phi = _shapley_exacto(dividendos)
+    suma = sum(marginal, Fraction(0))
+    norm = [x / suma for x in marginal] if suma else marginal
+    dmin = dmax = None
+    viola_sub = viola_sup = 0
+    for a in range(1 << n):
+        for b in range(1 << n):
+            delta = (valores[a | b] + valores[a & b]
+                     - valores[a] - valores[b])
+            if dmax is None or delta > dmax:
+                dmax = delta
+            if dmin is None or delta < dmin:
+                dmin = delta
+            if delta > 0:
+                viola_sub += 1
+            elif delta < 0:
+                viola_sup += 1
+    return {"valores": valores, "marginal": marginal,
+            "dividendos": dividendos, "por_div": por_div, "phi": phi,
+            "suma": suma, "norm": norm, "dmin": dmin, "dmax": dmax,
+            "viola_sub": viola_sub, "viola_sup": viola_sup,
+            "aditivo": all(d == 0 for s, d in enumerate(dividendos)
+                           if bin(s).count("1") >= 2),
+            "pares": 1 << (2 * n)}
+
+
 def k8_fm_h39_layout(reg: Registro, rel: str, doc: dict) -> None:
     """`LAYOUT_H39_Z12`: retículo hermítico, acoplamiento por sqrt3 y cono."""
     cuerpo = {k: v for k, v in doc.items() if k != "sha256"}
@@ -14672,6 +14816,833 @@ def k8_scb_v310_teoria(reg: Registro, rel: str, texto: str) -> None:
             "las seis leyes se miden en 27 triples")
 
 
+def k8_fm_h40_layout(reg: Registro, rel: str, doc: dict) -> None:
+    """`LAYOUT_H40_Z12`: norma maestra, Cassini bilateral y cono."""
+    cuerpo = {k: v for k, v in doc.items() if k != "sha256"}
+    _k8_ley(reg, f"K8.{rel}.40.sello", rel, doc.get("sha256"),
+            _sha256(_canon(cuerpo)),
+            "el layout se sella sobre su cuerpo sin sha256")
+    _k8_ley(reg, f"K8.{rel}.40.esquema", rel, "b2b-layout-v1",
+            doc.get("esquema"), "el layout usa el esquema v1")
+    _k8_ley(reg, f"K8.{rel}.40.caso", rel,
+            "h40-unificacion-maestra", doc.get("caso"),
+            "el layout declara el caso H40")
+    _k8_ley(reg, f"K8.{rel}.40.n", rel, 77, doc.get("n"),
+            "el layout fija n = 77")
+    _k8_ley(reg, f"K8.{rel}.40.vertices", rel, 1001, doc.get("vertices"),
+            "el layout fija 1001 vertices")
+    _k8_ley(reg, f"K8.{rel}.40.escala", rel, 2, doc.get("escala"),
+            "la escala declarada es 2")
+    _k8_ley(reg, f"K8.{rel}.40.veredicto", rel, "SIN_COLISION",
+            doc.get("veredicto"), "la geometria cierra sin colision")
+    _k8_ley(reg, f"K8.{rel}.40.conteo", rel,
+            {"COLISION_INTERIOR": 0, "SIN_SOLAPE": 5852}, doc.get("conteo"),
+            "5852 poligonos sin solape y cero colisiones interiores")
+    _k8_ley(reg, f"K8.{rel}.40.pares", rel, 5852,
+            doc.get("pares_ordenados"), "se declaran 5852 pares ordenados")
+    _k8_ley(reg, f"K8.{rel}.40.aristas", rel,
+            {"contactos": 1988, "pares": 494494, "poda_num": 491886,
+             "poda_proj1": 491886},
+            doc.get("aristas") if isinstance(doc.get("aristas"),
+                                             dict) else {},
+            "la poda proj1 coincide con la poda numerica")
+
+    bloque = (doc.get("unificacion_maestra_h40")
+              if isinstance(doc.get("unificacion_maestra_h40"), dict) else {})
+    bil = (bloque.get("bilateral")
+           if isinstance(bloque.get("bilateral"), dict) else {})
+    identidad = [1, 0, 0, 0]
+    mu = bil.get("mu") if isinstance(bil.get("mu"), list) else []
+    bar = bil.get("muBar") if isinstance(bil.get("muBar"), list) else []
+    _k8_ley(reg, f"K8.{rel}.40.mu", rel, [2, 2, 0, -1], mu,
+            "mu = 2 + 2z - z^3 = 2 + sqrt3")
+    _k8_ley(reg, f"K8.{rel}.40.mubar", rel, [2, -2, 0, 1], bar,
+            "muBar = 2 - 2z + z^3 = 2 - sqrt3")
+    if len(mu) == 4 and len(bar) == 4:
+        _k8_ley(reg, f"K8.{rel}.40.producto", rel, identidad,
+                _zeta12_mul(mu, bar), "mu muBar = 1 en Z[zeta12]")
+        potencias = []
+        pm = list(identidad)
+        pb = list(identidad)
+        for _n in range(9):
+            potencias.append(_zeta12_mul(pm, pb))
+            pm = _zeta12_mul(pm, mu)
+            pb = _zeta12_mul(pb, bar)
+        _k8_ley(reg, f"K8.{rel}.40.bilateral", rel,
+                [identidad] * 9, potencias,
+                "mu^n muBar^n = 1 en las nueve potencias")
+    _k8_ley(reg, f"K8.{rel}.40.bil_n", rel, 9, bil.get("n"),
+            "la unidad bilateral se mide en 9 potencias")
+    _k8_ley(reg, f"K8.{rel}.40.bil_comp", rel, 9,
+            bil.get("comprobaciones"),
+            "la unidad bilateral acumula 9 comprobaciones")
+    _k8_ley(reg, f"K8.{rel}.40.bil_flags", rel, [True, True],
+            [bil.get("producto"), bil.get("norma")],
+            "el producto y la norma de mu se declaran")
+
+    cas = (bloque.get("cassini")
+           if isinstance(bloque.get("cassini"), dict) else {})
+    sa = cas.get("sucesion_a") if isinstance(cas.get("sucesion_a"),
+                                              list) else []
+    sb = cas.get("sucesion_b") if isinstance(cas.get("sucesion_b"),
+                                              list) else []
+    _k8_ley(reg, f"K8.{rel}.40.cas_a", rel,
+            [3] * (len(sa) - 2),
+            [sa[i + 2] * sa[i] - sa[i + 1] ** 2 for i in range(len(sa) - 2)],
+            "a_{n+2} a_n - a_{n+1}^2 = 3")
+    _k8_ley(reg, f"K8.{rel}.40.cas_b", rel,
+            [-1] * (len(sb) - 2),
+            [sb[i + 2] * sb[i] - sb[i + 1] ** 2 for i in range(len(sb) - 2)],
+            "b_{n+2} b_n - b_{n+1}^2 = -1")
+    _k8_ley(reg, f"K8.{rel}.40.cas_const", rel, [3, -1],
+            cas.get("constantes"),
+            "las dos constantes de Cassini son 3 y -1")
+    _k8_ley(reg, f"K8.{rel}.40.cas_n", rel, 9, cas.get("n"),
+            "Cassini se mide en 9 terminos")
+    _k8_ley(reg, f"K8.{rel}.40.cas_comp", rel, 7,
+            cas.get("comprobaciones"),
+            "Cassini acumula 7 comprobaciones")
+    _k8_ley(reg, f"K8.{rel}.40.cas_flags", rel, [True, True],
+            [cas.get("a"), cas.get("b")],
+            "las dos identidades de Cassini se declaran")
+    if len(mu) == 4 and len(sa) == len(sb) and len(sa) >= 2:
+        potencias = [list(identidad)]
+        for _n in range(len(sa) - 1):
+            potencias.append(_zeta12_mul(potencias[-1], mu))
+        esperado = [[sa[n], 2 * sb[n], 0, -sb[n]] for n in range(len(sa))]
+        _k8_ley(reg, f"K8.{rel}.40.potencias", rel, esperado, potencias,
+                "mu^n = a_n + 2 b_n z - b_n z^3 en la base 1, z, z^2, z^3")
+
+    nor = (bloque.get("norma")
+           if isinstance(bloque.get("norma"), dict) else {})
+    GH = nor.get("GH") if isinstance(nor.get("GH"), list) else []
+    GK = nor.get("GK") if isinstance(nor.get("GK"), list) else []
+    _k8_ley(reg, f"K8.{rel}.40.det_gh", rel, 9, _h39_det(GH),
+            "det G_H = 3^2 = 9")
+    _k8_ley(reg, f"K8.{rel}.40.det_gk", rel, 1, _h39_det(GK),
+            "det G_K = 1")
+    _k8_ley(reg, f"K8.{rel}.40.dets", rel, [9, 1], nor.get("determinantes"),
+            "el layout publica los dos determinantes")
+    _k8_ley(reg, f"K8.{rel}.40.gram_flags", rel, [True, True],
+            [nor.get("gram_H"), nor.get("gram_K")],
+            "G_H y G_K son matrices de Gram")
+    _k8_ley(reg, f"K8.{rel}.40.norma_comp", rel, 625,
+            nor.get("comprobaciones"),
+            "la identidad maestra se mide en 625 = 5^4 puntos")
+    _k8_ley(reg, f"K8.{rel}.40.simbolico", rel,
+            "4N = (v^T G_H v)^2 - 3 (v^T G_K v)^2",
+            nor.get("simbolico"),
+            "la identidad maestra se publica simbolica")
+    _k8_ley(reg, f"K8.{rel}.40.norma_flags", rel, [True, True],
+            [nor.get("maestra"), nor.get("pell")],
+            "la norma maestra y la identidad de Pell se declaran")
+    if _h39_det(GH) == 9 and _h39_det(GK) == 1:
+        fallos = 0
+        for a0 in range(-2, 3):
+            for b0 in range(-2, 3):
+                for c0 in range(-2, 3):
+                    for d0 in range(-2, 3):
+                        v = [a0, b0, c0, d0]
+                        N = _h39_det(_zeta12_mult_matriz(v))
+                        qh = sum(v[i] * GH[i][j] * v[j]
+                                 for i in range(4) for j in range(4))
+                        qk = sum(v[i] * GK[i][j] * v[j]
+                                 for i in range(4) for j in range(4))
+                        if N is None or 4 * N != qh * qh - 3 * qk * qk:
+                            fallos += 1
+        _k8_ley(reg, f"K8.{rel}.40.identidad", rel, 0, fallos,
+                "4N(v) = (v^T G_H v)^2 - 3 (v^T G_K v)^2 en 625 puntos")
+
+    cono = (bloque.get("cono")
+            if isinstance(bloque.get("cono"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.40.cono_grados", rel, [1, 2, 3],
+            cono.get("grados"), "el cono se mide en grados 1, 2 y 3")
+    _k8_ley(reg, f"K8.{rel}.40.cono_flags", rel, [True, True, True],
+            [cono.get("grado1"), cono.get("grado2"), cono.get("grado3")],
+            "los tres grados del cono se declaran exactos")
+    _k8_ley(reg, f"K8.{rel}.40.cono_comp", rel, 225,
+            cono.get("comprobaciones"),
+            "la aciclicidad del cono se mide en 225 ternas")
+    _k8_ley(reg, f"K8.{rel}.40.cono_pre", rel, ["(0,y)", "z", "0"],
+            cono.get("preimagenes"),
+            "las tres preimagenes del cono son (0,y), z y 0")
+    _k8_ley(reg, f"K8.{rel}.40.cono_general", rel, True,
+            cono.get("general"), "la exactitud del cono es general")
+    _k8_ley(reg, f"K8.{rel}.40.cierre", rel, True, bloque.get("cierre"),
+            "el bloque H40 cierra el ciclo")
+    _k8_ley(reg, f"K8.{rel}.40.bloque_simbolico", rel, True,
+            bloque.get("simbolico"),
+            "el bloque H40 se declara simbolico")
+
+
+def k8_fm_h40_readme(reg: Registro, rel: str, texto: str) -> None:
+    """README H40: norma maestra, Cassini bilateral y cono de la identidad."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.40r.titulo", rel, True,
+            "## 52. `H40`: norma maestra, Cassini bilateral y cono de la "
+            "identidad" in texto, "el README abre H40")
+    _k8_ley(reg, f"K8.{rel}.40r.maestra", rel, True,
+            "4·N(v) = (vᵀG_H v)² − 3·(vᵀG_K v)²" in texto,
+            "el README publica la identidad maestra")
+    _k8_ley(reg, f"K8.{rel}.40r.det", rel, True,
+            "det G_H = 9 = 3²" in plano and "det G_K = 1" in plano,
+            "las dos Gram publican sus determinantes")
+    _k8_ley(reg, f"K8.{rel}.40r.cassini", rel, True,
+            "a_{n+2}·a_n − a_{n+1}² = 3" in texto,
+            "el README publica la primera identidad de Cassini")
+    _k8_ley(reg, f"K8.{rel}.40r.mu", rel, True,
+            "μ̄ = 2 − √3 = (2,−2,0,1)" in texto,
+            "muBar se publica como (2,-2,0,1)")
+    _k8_ley(reg, f"K8.{rel}.40r.lean", rel, True,
+            "`UnificacionMaestraH40.lean` (386 líneas, 15 365 bytes)"
+            in plano, "el Lean H40 declara 386 lineas y 15 365 bytes")
+    _k8_ley(reg, f"K8.{rel}.40r.teoremas", rel, True,
+            "prueba 26 teoremas" in plano,
+            "el Lean H40 prueba 26 teoremas")
+    _k8_ley(reg, f"K8.{rel}.40r.axiomas", rel, True,
+            "3 sin axioma alguno" in plano
+            and "12 con `[propext, Classical.choice, Quot.sound]`" in plano,
+            "el Lean reparte 3 teoremas sin axioma y 12 con propext")
+    _k8_ley(reg, f"K8.{rel}.40r.ciclo", rel, True,
+            "cierra el ciclo H30–H40" in texto,
+            "H40 cierra el ciclo H30-H40")
+    _k8_ley(reg, f"K8.{rel}.40r.puntos", rel, True,
+            "la identidad maestra en `625` puntos de `[−2,2]⁴`" in plano,
+            "el verificador recorre 625 puntos")
+    _k8_ley(reg, f"K8.{rel}.40r.potencias", rel, True,
+            "la unidad bilateral en `9` potencias" in plano,
+            "la unidad bilateral se mide en 9 potencias")
+    _k8_ley(reg, f"K8.{rel}.40r.ternas", rel, True,
+            "aciclicidad exacta del cono en `225` ternas de "
+            "diferenciales/cadenas" in plano,
+            "el cono se mide en 225 ternas")
+    _k8_ley(reg, f"K8.{rel}.40r.terminos", rel, True,
+            "las dos identidades de Cassini en `9` términos" in plano,
+            "Cassini se mide en 9 terminos")
+    _k8_ley(reg, f"K8.{rel}.40r.layout", rel, True,
+            "13 190 bytes" in plano and "278bd9fc" in plano,
+            "LAYOUT_H40_Z12 publica sus bytes y su sha256")
+    _k8_ley(reg, f"K8.{rel}.40r.publicacion", rel, True,
+            "`PUBLICACION_H40.json`" in texto,
+            "el manifiesto de publicacion sella el payload")
+    _k8_ley(reg, f"K8.{rel}.40r.indice", rel, True,
+            "45 módulos y 527 teoremas" in plano,
+            "el indice progresivo cierra con 45 modulos y 527 teoremas")
+    _k8_ley(reg, f"K8.{rel}.40r.artefactos", rel, True,
+            "80 artefactos" in plano,
+            "el estado declara 80 artefactos frescos")
+
+
+def k8_acfp_v23_recibo(reg: Registro, rel: str, doc: dict) -> None:
+    """v2.3.0: flujos sin ceros, R1CS mod 4 y fiabilidad terminal."""
+    _k8_ley(reg, f"K8.{rel}.23.version", rel, "2.3.0", doc.get("version"),
+            "el pin mide la version 2.3.0")
+    _k8_ley(reg, f"K8.{rel}.23.esquema", rel,
+            "auditoria-circuitos-fp/recibo-v23", doc.get("esquema"),
+            "el recibo usa el esquema v23")
+    _k8_ley(reg, f"K8.{rel}.23.p", rel, 101, doc.get("p"),
+            "la aritmetica del recibo es mod 101")
+    _k8_ley(reg, f"K8.{rel}.23.sha", rel,
+            "0a45dc0b3818a758e7a1b5239cd7b009457de7bd9513ef631bde7fa646267556",
+            doc.get("sha256"), "el recibo v2.3.0 conserva su sello")
+
+    tut = (doc.get("tutte_flujos_sin_ceros")
+           if isinstance(doc.get("tutte_flujos_sin_ceros"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.23.metodo", rel, "tutte_flujos_sin_ceros",
+            tut.get("metodo"), "el flujo se mide por especializacion de Tutte")
+    _k8_ley(reg, f"K8.{rel}.23.variable", rel, "k", tut.get("variable"),
+            "la variable del polinomio de flujos es k")
+    _k8_ley(reg, f"K8.{rel}.23.valores", rel, [2, 3, 4, 5],
+            tut.get("valores"), "se evalua k en 2, 3, 4 y 5")
+    _k8_ley(reg, f"K8.{rel}.23.verificado", rel, True, tut.get("verificado"),
+            "el bloque de flujos se declara verificado")
+    grafos = tut.get("grafos") if isinstance(tut.get("grafos"),
+                                             dict) else {}
+    _k8_ley(reg, f"K8.{rel}.23.grafos", rel, 6, len(grafos),
+            "seis grafos publican su polinomio de flujos")
+    for nombre, g in sorted(grafos.items()):
+        if not isinstance(g, dict):
+            continue
+        pol = g.get("flujos") if isinstance(g.get("flujos"), list) else []
+        for k in (2, 3, 4, 5):
+            valor = _poli_entero(pol, k)
+            _k8_ley(reg, f"K8.{rel}.23.f.{nombre}.{k}", rel,
+                    (g.get("evaluaciones") or {}).get(str(k)), valor,
+                    f"{nombre}: la tabla coincide con el polinomio")
+            _k8_ley(reg, f"K8.{rel}.23.fp.{nombre}.{k}", rel,
+                    (g.get("evaluaciones_polinomio") or {}).get(str(k)),
+                    valor, f"{nombre}: el polinomio se evalua exacto")
+            _k8_ley(reg, f"K8.{rel}.23.ft.{nombre}.{k}", rel,
+                    (g.get("evaluaciones_tutte") or {}).get(str(k)), valor,
+                    f"{nombre}: Tutte y la enumeracion coinciden")
+        _k8_ley(reg, f"K8.{rel}.23.fid.{nombre}", rel, [True, True],
+                [g.get("identidad_bruta"), g.get("identidad_tutte")],
+                f"{nombre}: las dos vias de identidad se declaran")
+    dual = (tut.get("dualidad_k4")
+            if isinstance(tut.get("dualidad_k4"), dict) else {})
+    P = dual.get("P_K4") if isinstance(dual.get("P_K4"), list) else []
+    _k8_ley(reg, f"K8.{rel}.23.dual_eq", rel, P, dual.get("k_F_K4"),
+            "P_K4 y k_F_K4 son el mismo polinomio")
+    _k8_ley(reg, f"K8.{rel}.23.dual_eval", rel,
+            {"2": 0, "3": 0, "4": 24, "5": 120},
+            {str(k): _poli_entero(P, k) for k in (2, 3, 4, 5)},
+            "el polinomio dual evalua 0, 0, 24 y 120")
+    _k8_ley(reg, f"K8.{rel}.23.dual_id", rel, True, dual.get("identidad"),
+            "la dualidad de Whitney se declara")
+
+    r1 = (doc.get("tutte_flujo_sin_ceros_r1cs")
+          if isinstance(doc.get("tutte_flujo_sin_ceros_r1cs"), list) else [])
+    sold = next((e for e in r1 if isinstance(e, dict)
+                 and e.get("blindada") is True), None)
+    forj = next((e for e in r1 if isinstance(e, dict)
+                 and e.get("blindada") is False), None)
+    _k8_ley(reg, f"K8.{rel}.23.r1_casos", rel, 2, len(r1),
+            "el circuito mod 4 publica dos casos")
+    if isinstance(sold, dict):
+        r = sold.get("resultado") if isinstance(sold.get("resultado"),
+                                                dict) else {}
+        _k8_ley(reg, f"K8.{rel}.23.r1_s_verif", rel, True,
+                sold.get("verificado"), "el caso sellado se declara verificado")
+        _k8_ley(reg, f"K8.{rel}.23.r1_s_nc", rel, 38, r.get("n_constraints"),
+                "el caso sellado usa 38 restricciones")
+        _k8_ley(reg, f"K8.{rel}.23.r1_s_nw", rel, 29, r.get("n_wires"),
+                "el caso sellado usa 29 cables")
+        _k8_ley(reg, f"K8.{rel}.23.r1_s_rc", rel, 0, r.get("rc"),
+                "el caso sellado retorna RC 0")
+        _k8_ley(reg, f"K8.{rel}.23.r1_s_cero", rel, 0,
+                r.get("num_flujos_cero"),
+                "el caso sellado no admite flujos cero")
+        _k8_ley(reg, f"K8.{rel}.23.r1_s_sellos", rel, True,
+                r.get("sellos_presentes"), "los seis sellos estan presentes")
+        _k8_ley(reg, f"K8.{rel}.23.r1_s_cert", rel, True,
+                r.get("certificado_flujo_sin_ceros"),
+                "el flujo mod 4 se certifica sin ceros")
+        _k8_ley(reg, f"K8.{rel}.23.r1_s_flujos", rel, [1, 2, 1, 3, 2, 1],
+                r.get("flujos_originales"),
+                "los seis flujos originales no tienen ceros")
+        _k8_ley(reg, f"K8.{rel}.23.r1_s_clas", rel,
+                "flujo_mod4_sin_ceros_certificado", r.get("clasificacion"),
+                "el caso sellado se clasifica certificado")
+        _k8_ley(reg, f"K8.{rel}.23.r1_s_kcl", rel, [0, 0, 0, 0],
+                [x.get("mod4") for x in (r.get("kcl") or [])
+                 if isinstance(x, dict)],
+                "los cuatro balances son cero mod 4")
+        _k8_ley(reg, f"K8.{rel}.23.r1_s_forja", rel, False,
+                r.get("hay_forja"), "el caso sellado no es forjable")
+    if isinstance(forj, dict):
+        r = forj.get("resultado") if isinstance(forj.get("resultado"),
+                                                dict) else {}
+        _k8_ley(reg, f"K8.{rel}.23.r1_f_verif", rel, True,
+                forj.get("verificado"),
+                "el caso forjable se declara verificado")
+        _k8_ley(reg, f"K8.{rel}.23.r1_f_nc", rel, 32,
+                r.get("n_constraints"),
+                "el caso forjable solo exige 32 restricciones")
+        _k8_ley(reg, f"K8.{rel}.23.r1_f_rc", rel, 2, r.get("rc"),
+                "el caso forjable retorna RC 2")
+        _k8_ley(reg, f"K8.{rel}.23.r1_f_cero", rel, 6,
+                r.get("num_flujos_cero"),
+                "el caso forjable admite seis flujos cero")
+        _k8_ley(reg, f"K8.{rel}.23.r1_f_forja", rel, True,
+                r.get("hay_forja"), "el caso forjable produce forja")
+        _k8_ley(reg, f"K8.{rel}.23.r1_f_sat", rel, True,
+                r.get("forjado_satisface_r1cs"),
+                "el testigo forjado satisface el R1CS")
+        _k8_ley(reg, f"K8.{rel}.23.r1_f_rep", rel, True,
+                r.get("forjado_reparsea"),
+                "el testigo forjado reparsea")
+        _k8_ley(reg, f"K8.{rel}.23.r1_f_clas", rel,
+                "vulnerable_flujo_mod4_con_ceros", r.get("clasificacion"),
+                "el caso forjable se clasifica vulnerable")
+        _k8_ley(reg, f"K8.{rel}.23.r1_f_testigo", rel, 29,
+                len(r.get("testigo_forjado") or []),
+                "el testigo forjado tiene 29 entradas")
+
+    fiab = (doc.get("tutte_fiabilidad")
+            if isinstance(doc.get("tutte_fiabilidad"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.23.fiab_metodo", rel,
+            "tutte_fiabilidad_terminales", fiab.get("metodo"),
+            "la fiabilidad se mide por terminales")
+    _k8_ley(reg, f"K8.{rel}.23.fiab_var", rel, "p", fiab.get("variable"),
+            "la variable de fiabilidad es p")
+    _k8_ley(reg, f"K8.{rel}.23.fiab_puntos", rel, ["1/4", "1/2", "3/4"],
+            fiab.get("puntos"), "la fiabilidad se evalua en 1/4, 1/2 y 3/4")
+    _k8_ley(reg, f"K8.{rel}.23.fiab_verif", rel, True,
+            fiab.get("verificado"), "la fiabilidad se declara verificada")
+    fgrafos = (fiab.get("grafos") if isinstance(fiab.get("grafos"),
+                                               dict) else {})
+    _k8_ley(reg, f"K8.{rel}.23.fiab_grafos", rel, 6, len(fgrafos),
+            "seis grafos publican su polinomio de fiabilidad")
+    for nombre, g in sorted(fgrafos.items()):
+        if not isinstance(g, dict):
+            continue
+        pol = g.get("fiabilidad") if isinstance(g.get("fiabilidad"),
+                                                list) else []
+        for pt in ("1/4", "1/2", "3/4"):
+            valor = sum(Fraction(int(c)) * Fraction(pt) ** int(e)
+                        for e, c in pol)
+            par = (g.get("evaluaciones") or {}).get(pt)
+            _k8_ley(reg, f"K8.{rel}.23.r.{nombre}.{pt}", rel,
+                    par, [valor.numerator, valor.denominator],
+                    f"{nombre}: la fiabilidad evalua exacto en {pt}")
+        medio = (g.get("identidad_medio")
+                 if isinstance(g.get("identidad_medio"), dict) else {})
+        par = (g.get("evaluaciones") or {}).get("1/2") or [None, None]
+        if par[1]:
+            _k8_ley(reg, f"K8.{rel}.23.r.{nombre}.medio", rel,
+                    Fraction(par[0], par[1]),
+                    Fraction(_entero(medio.get("T_1_2")) or 0,
+                             _entero(medio.get("dos_E")) or 1),
+                    f"{nombre}: T(1/2) = dos_E * R(1/2)")
+        _k8_ley(reg, f"K8.{rel}.23.r.{nombre}.flags", rel,
+                [True, True, True],
+                [medio.get("identidad"), g.get("identidad_tutte"),
+                 g.get("monotono")],
+                f"{nombre}: la identidad de medio y la monotonia se declaran")
+        _k8_ley(reg, f"K8.{rel}.23.r.{nombre}.bordes", rel,
+                [[0, 1], [1, 1]], [g.get("R_0"), g.get("R_1")],
+                f"{nombre}: R(0) = 0 y R(1) = 1")
+
+    con = (doc.get("tutte_conectividad")
+           if isinstance(doc.get("tutte_conectividad"), list) else [])
+    cs = next((e for e in con if isinstance(e, dict)
+               and e.get("blindada") is True), None)
+    cf = next((e for e in con if isinstance(e, dict)
+               and e.get("blindada") is False), None)
+    _k8_ley(reg, f"K8.{rel}.23.con_casos", rel, 2, len(con),
+            "la conectividad publica dos casos")
+    if isinstance(cs, dict):
+        r = cs.get("resultado") if isinstance(cs.get("resultado"),
+                                              dict) else {}
+        _k8_ley(reg, f"K8.{rel}.23.con_s", rel, (16, 13, 0, 1),
+                (r.get("n_constraints"), r.get("n_wires"), r.get("rc"),
+                 r.get("componentes")),
+                "el caso sellado certifica una componente")
+        _k8_ley(reg, f"K8.{rel}.23.con_s_clas", rel,
+                "conectividad_certificada", r.get("clasificacion"),
+                "el caso sellado se clasifica certificado")
+        _k8_ley(reg, f"K8.{rel}.23.con_s_forja", rel, False,
+                r.get("hay_forja"), "el caso sellado no es forjable")
+    if isinstance(cf, dict):
+        r = cf.get("resultado") if isinstance(cf.get("resultado"),
+                                              dict) else {}
+        _k8_ley(reg, f"K8.{rel}.23.con_f", rel, (10, 13, 2, True),
+                (r.get("n_constraints"), r.get("n_wires"), r.get("rc"),
+                 r.get("hay_forja")),
+                "el caso forjable usa 10 restricciones y retorna RC 2")
+        _k8_ley(reg, f"K8.{rel}.23.con_f_clas", rel,
+                "vulnerable_conectividad_forjada", r.get("clasificacion"),
+                "el caso forjable se clasifica vulnerable")
+        _k8_ley(reg, f"K8.{rel}.23.con_f_testigo", rel, 13,
+                len(r.get("testigo_forjado") or []),
+                "el testigo de conectividad tiene 13 entradas")
+
+    yfl = (doc.get("tutte_y_flujos_fp")
+           if isinstance(doc.get("tutte_y_flujos_fp"), dict) else {})
+    yl = (yfl.get("r1cs") if isinstance(yfl.get("r1cs"), list) else [])
+    ys = next((e for e in yl if isinstance(e, dict)
+               and e.get("blindada") is True), None)
+    yf = next((e for e in yl if isinstance(e, dict)
+               and e.get("blindada") is False), None)
+    _k8_ley(reg, f"K8.{rel}.23.yf_casos", rel, 2, len(yl),
+            "la seccion de flujos F_p publica dos casos")
+    if isinstance(ys, dict):
+        r = ys.get("resultado") if isinstance(ys.get("resultado"),
+                                              dict) else {}
+        _k8_ley(reg, f"K8.{rel}.23.yf_s", rel, (10, 13, 0, 0),
+                (r.get("n_constraints"), r.get("n_wires"), r.get("rc"),
+                 r.get("num_aristas_muertas")),
+                "el flujo F_p sellado no tiene aristas muertas")
+        _k8_ley(reg, f"K8.{rel}.23.yf_s_clas", rel,
+                "flujo_valido_sin_ceros", r.get("clasificacion"),
+                "el caso sellado se clasifica valido sin ceros")
+    if isinstance(yf, dict):
+        r = yf.get("resultado") if isinstance(yf.get("resultado"),
+                                              dict) else {}
+        _k8_ley(reg, f"K8.{rel}.23.yf_f", rel, (4, 13, 2, 1),
+                (r.get("n_constraints"), r.get("n_wires"), r.get("rc"),
+                 r.get("num_aristas_muertas")),
+                "el caso forjable deja una arista muerta y RC 2")
+        _k8_ley(reg, f"K8.{rel}.23.yf_f_clas", rel,
+                "vulnerable_flujo_con_ceros", r.get("clasificacion"),
+                "el caso forjable se clasifica vulnerable")
+
+
+def k8_acfp_v23_readme(reg: Registro, rel: str, texto: str) -> None:
+    """README v2.3.0: flujos sin ceros, R1CS mod 4 y kit B2B."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.47r.titulo", rel, True,
+            "## Flujos sin ceros `v2.3.0`: H_ZK_47" in texto,
+            "el README abre los flujos sin ceros")
+    _k8_ley(reg, f"K8.{rel}.47r.k4", rel, True,
+            "| \\(K_4\\) | \\(k^3-6k^2+11k-6\\) | 0 | 0 | 6 | 24 |"
+            in texto, "K4 publica su polinomio y sus cuatro evaluaciones")
+    _k8_ley(reg, f"K8.{rel}.47r.w", rel, True,
+            "| \\(W\\) | \\(k^2-3k+2\\) | 0 | 2 | 6 | 12 |" in texto,
+            "W publica su polinomio y sus cuatro evaluaciones")
+    _k8_ley(reg, f"K8.{rel}.47r.r1cs", rel, True,
+            "## Flujo sin ceros en R1CS `v2.3.0`: H_ZK_48" in texto,
+            "el README abre el flujo mod 4 en R1CS")
+    _k8_ley(reg, f"K8.{rel}.47r.cables", rel, True,
+            "usa veintinueve cables" in plano,
+            "el circuito sellado usa 29 cables")
+    _k8_ley(reg, f"K8.{rel}.47r.bool", rel, True,
+            "veintiocho restricciones booleanas" in plano,
+            "el circuito sellado usa 28 restricciones booleanas")
+    _k8_ley(reg, f"K8.{rel}.47r.restricciones", rel, True,
+            "satisface las 38" in plano,
+            "el circuito sellado satisface las 38 restricciones")
+    _k8_ley(reg, f"K8.{rel}.47r.sellos", rel, True,
+            "seis sellos de no cero" in plano,
+            "el circuito sellado lleva seis sellos de no cero")
+    _k8_ley(reg, f"K8.{rel}.47r.fixtures", rel, True,
+            "las seis fixtures" in plano,
+            "las seis fixtures se verifican")
+    _k8_ley(reg, f"K8.{rel}.47r.kit", rel, True,
+            "## Kit portátil de auditoría `v2.3.0`: H_ZK_49" in texto,
+            "el README abre el kit portatil")
+    _k8_ley(reg, f"K8.{rel}.47r.export", rel, True,
+            "Dos exportaciones seguidas son idénticas" in plano,
+            "la exportacion es determinista")
+    _k8_ley(reg, f"K8.{rel}.47r.rc", rel, True,
+            "`RC 1`" in texto, "el kit distingue el rechazo con RC 1")
+
+
+def k8_acfp_v23_teoria(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA v2.3.0: secciones 50, 51 y 52."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.47t.s50", rel, True,
+            "## 50. Flujos sin ceros sobre" in texto,
+            "la teoria abre la seccion 50")
+    _k8_ley(reg, f"K8.{rel}.47t.s51", rel, True,
+            "## 51. Flujo mod 4 sin ceros en R1CS binario (H_ZK_48)"
+            in texto, "la teoria abre la seccion 51")
+    _k8_ley(reg, f"K8.{rel}.47t.s52", rel, True,
+            "## 52. Kit portátil de auditoría B2B (H_ZK_49)" in texto,
+            "la teoria abre la seccion 52")
+    _k8_ley(reg, f"K8.{rel}.47t.cables", rel, True,
+            "El módulo usa veintinueve cables sobre" in plano,
+            "el modulo usa 29 cables")
+    _k8_ley(reg, f"K8.{rel}.47t.restricciones", rel, True,
+            "quedan 32 restricciones" in plano,
+            "al quitar los sellos quedan 32 restricciones")
+    _k8_ley(reg, f"K8.{rel}.47t.cuenta", rel, True,
+            "29+4+6-1=38" in plano,
+            "la cuenta 29+4+6-1 = 38 cierra")
+    _k8_ley(reg, f"K8.{rel}.47t.fixtures", rel, True,
+            "las seis fixtures" in plano,
+            "la teoria mide las seis fixtures")
+
+
+def k8_scb_v313(reg: Registro, rel: str, doc: dict) -> None:
+    """`RECIBO_MAESTRO_CORPUS` v3.13.0: Banzhaf, Galois y transporte."""
+    _k8_ley(reg, f"K8.{rel}.313.version", rel, "3.13.0",
+            doc.get("version"), "el pin mide la version 3.13.0")
+    _k8_ley(reg, f"K8.{rel}.313.esquema", rel, "recibo-maestro-corpus-v2",
+            doc.get("esquema"), "el maestro usa el esquema v2")
+    _k8_ley(reg, f"K8.{rel}.313.sha", rel,
+            "28f8a209f8b4791a9a351de1252855e2ac0ea779c60e40c3f9d4e3921b20f854",
+            doc.get("sha256"), "el maestro v3.13.0 conserva su sello")
+    res = (doc.get("resumen") if isinstance(doc.get("resumen"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.313.resumen", rel,
+            {"dominios": 5, "medidas": 37, "origenes": 17,
+             "origenes_verificados": 17, "sellados": 5, "en_curso": 0},
+            {k: res.get(k) for k in ("dominios", "medidas", "origenes",
+                                     "origenes_verificados", "sellados",
+                                     "en_curso")},
+            "el resumen de v3.13.0 cierra sus seis conteos")
+    _k8_ley(reg, f"K8.{rel}.313.leyes", rel, 4,
+            len(doc.get("leyes") or []), "el corpus declara cuatro leyes")
+    _k8_ley(reg, f"K8.{rel}.313.dominios", rel, 5,
+            len(doc.get("dominios") or []),
+            "la lista de dominios publica cinco entradas")
+
+    mob = (doc.get("mobius") if isinstance(doc.get("mobius"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.313.mob_esquema", rel, "mobius-b5-v1",
+            mob.get("esquema"), "la inversion usa el esquema b5")
+    _k8_ley(reg, f"K8.{rel}.313.mob_sub", rel, 31, mob.get("subconjuntos"),
+            "el reticulo de B5 tiene 31 subconjuntos")
+    _k8_ley(reg, f"K8.{rel}.313.mob_disc", rel, 0,
+            mob.get("discrepancias"), "no hay discrepancias de Mobius")
+    _k8_ley(reg, f"K8.{rel}.313.mob_fallos", rel, 0, mob.get("fallos"),
+            "la inversion no declara fallos")
+    mt = (mob.get("testigo") if isinstance(mob.get("testigo"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.313.mob_t", rel, (-2, 2, 15),
+            (mt.get("kappa_total"), mt.get("sinergia_orden_superior"),
+             mt.get("subconjuntos")),
+            "el testigo B4 publica kappa -2, sinergia 2 y 15 subconjuntos")
+    _k8_ley(reg, f"K8.{rel}.313.mob_clases", rel,
+            ["cli_ejemplos", "documentacion", "nucleo", "pruebas"],
+            mt.get("clases"), "el testigo declara sus cuatro clases")
+    if isinstance(mt.get("g"), list) and isinstance(mt.get("m"), list):
+        _k8_ley(reg, f"K8.{rel}.313.mob_m", rel, mt.get("m"),
+                _mobius_exacto([int(x) for x in mt["g"]]),
+                "el testigo B4 recompone sus dividendos")
+
+    sh = (doc.get("shapley") if isinstance(doc.get("shapley"),
+                                          dict) else {})
+    _k8_ley(reg, f"K8.{rel}.313.sh_esquema", rel, "shapley-nucleo-b5-v1",
+            sh.get("esquema"), "Shapley usa el esquema b5")
+    _k8_ley(reg, f"K8.{rel}.313.sh_sub", rel, 31, sh.get("subconjuntos"),
+            "Shapley recorre 31 subconjuntos")
+    _k8_ley(reg, f"K8.{rel}.313.sh_flags", rel, [True, True, 0],
+            [sh.get("submodular"), sh.get("nucleo"),
+             (sh.get("defecto_submodularidad") or {}).get("valor")],
+            "el juego nulo es submodular, esta en el nucleo y tiene defecto 0")
+    m5 = sh.get("m") if isinstance(sh.get("m"), list) else []
+    if m5 and all(isinstance(v, int) for v in m5):
+        phi = _shapley_exacto([Fraction(v) for v in m5])
+        declarado = [_racional(p.get("texto"))
+                     for p in sh.get("phi_marginal") or []
+                     if isinstance(p, dict)]
+        _k8_ley(reg, f"K8.{rel}.313.sh_phi", rel, phi, declarado,
+                "phi se recomputa desde los dividendos del juego nulo")
+        _k8_ley(reg, f"K8.{rel}.313.sh_exc", rel, Fraction(0),
+                _racional((sh.get("exceso_max") or {}).get("texto")),
+                "el exceso maximo del juego nulo es 0/1")
+    t4 = (sh.get("testigo_b4")
+          if isinstance(sh.get("testigo_b4"), dict) else {})
+    if isinstance(t4.get("g"), list) and isinstance(t4.get("m"), list):
+        _k8_ley(reg, f"K8.{rel}.313.sh_t4m", rel, t4.get("m"),
+                _mobius_exacto([int(x) for x in t4["g"]]),
+                "el testigo B4 recompone sus dividendos")
+        phi4 = _shapley_exacto([Fraction(v) for v in t4["m"]])
+        dec4 = [_racional(p.get("texto"))
+                for p in t4.get("phi_marginal") or []
+                if isinstance(p, dict)]
+        _k8_ley(reg, f"K8.{rel}.313.sh_t4phi", rel, phi4, dec4,
+                "phi del testigo B4 se recomputa")
+    _k8_ley(reg, f"K8.{rel}.313.sh_t4flags", rel, [False, False, True],
+            [t4.get("nucleo"), t4.get("submodular"), t4.get("coincide")],
+            "el testigo B4 no es submodular ni esta en el nucleo")
+    _k8_ley(reg, f"K8.{rel}.313.sh_t4exc", rel, Fraction(1, 3),
+            _racional((t4.get("exceso_max") or {}).get("texto")),
+            "el exceso maximo del testigo B4 es 1/3")
+    _k8_ley(reg, f"K8.{rel}.313.sh_t4def", rel, 2,
+            (t4.get("defecto_submodularidad") or {}).get("valor"),
+            "el defecto de submodularidad del testigo B4 es 2")
+
+    bz = ((doc.get("nucleolo") or {}).get("banzhaf_convexidad")
+          if isinstance(doc.get("nucleolo"), dict) else {})
+    bz = bz if isinstance(bz, dict) else {}
+    _k8_ley(reg, f"K8.{rel}.313.bz_esquema", rel, "banzhaf-convexidad-v1",
+            bz.get("esquema"), "Banzhaf usa el esquema de convexidad")
+    contraste = (bz.get("contraste")
+                 if isinstance(bz.get("contraste"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.313.bz_contraste", rel, [True, True],
+            [contraste.get("aditivo_si_y_solo_si_modular"),
+             contraste.get("todas_dos_vias")],
+            "la modularidad y las dos vias de Banzhaf se contrastan")
+    juegos = (bz.get("juegos") if isinstance(bz.get("juegos"), list)
+              else [])
+    _k8_ley(reg, f"K8.{rel}.313.bz_juegos", rel, 6, len(juegos),
+            "Banzhaf recorre seis juegos")
+    recomps = [_banzhaf_recomputa(j) if isinstance(j, dict) else None
+               for j in juegos]
+    aditivos = [j.get("juego") for j, r in zip(juegos, recomps)
+                if r is not None and r["aditivo"]]
+    indefinidos = [j.get("juego") for j, r in zip(juegos, recomps)
+                   if r is not None and r["viola_sub"] and r["viola_sup"]]
+    _k8_ley(reg, f"K8.{rel}.313.bz_modulares", rel,
+            contraste.get("modulares"), aditivos,
+            "los tres juegos aditivos son exactamente los modulares")
+    _k8_ley(reg, f"K8.{rel}.313.bz_indefinidos", rel,
+            contraste.get("indefinidos"), indefinidos,
+            "solo los tres testigos B4 violan ambas desigualdades")
+    for juego, r in zip(juegos, recomps):
+        if not isinstance(juego, dict) or r is None:
+            continue
+        nm = str(juego.get("juego"))
+        _k8_ley(reg, f"K8.{rel}.313.bz.{nm}.marg", rel,
+                [_racional(x) for x in juego.get("marginal") or []],
+                r["marginal"], f"{nm}: el Banzhaf marginal se recomputa")
+        _k8_ley(reg, f"K8.{rel}.313.bz.{nm}.div", rel,
+                [_racional(x) for x in juego.get("dividendos") or []],
+                r["por_div"], f"{nm}: la via de dividendos coincide")
+        _k8_ley(reg, f"K8.{rel}.313.bz.{nm}.phi", rel,
+                [_racional(x) for x in juego.get("phi") or []],
+                r["phi"], f"{nm}: el Shapley se recomputa")
+        _k8_ley(reg, f"K8.{rel}.313.bz.{nm}.suma", rel,
+                _racional(juego.get("suma")), r["suma"],
+                f"{nm}: la suma de Banzhaf se publica")
+        _k8_ley(reg, f"K8.{rel}.313.bz.{nm}.vec", rel,
+                [_racional(x) for x in juego.get("vector") or []],
+                r["norm"], f"{nm}: el vector normalizado se recomputa")
+        _k8_ley(reg, f"K8.{rel}.313.bz.{nm}.norm", rel,
+                juego.get("normalizado"), r["suma"] != 0,
+                f"{nm}: la normalizacion depende de la suma")
+        nu = [_racional(x) for x in juego.get("nu") or []]
+        _k8_ley(reg, f"K8.{rel}.313.bz.{nm}.l1nu", rel,
+                _racional(juego.get("l1_banzhaf_nu")),
+                sum((abs(a - b) for a, b in zip(r["norm"], nu)),
+                    Fraction(0)),
+                f"{nm}: la distancia l1 a nu se recomputa")
+        _k8_ley(reg, f"K8.{rel}.313.bz.{nm}.l1phi", rel,
+                _racional(juego.get("l1_banzhaf_phi")),
+                sum((abs(a - b) for a, b in zip(r["norm"], r["phi"])),
+                    Fraction(0)),
+                f"{nm}: la distancia l1 a phi se recomputa")
+        _k8_ley(reg, f"K8.{rel}.313.bz.{nm}.pares", rel,
+                juego.get("pares"), r["pares"],
+                f"{nm}: los pares de coaliciones son 4^n")
+        _k8_ley(reg, f"K8.{rel}.313.bz.{nm}.viola", rel,
+                (juego.get("viola_supermodular"),
+                 juego.get("viola_submodular")),
+                (r["viola_sup"], r["viola_sub"]),
+                f"{nm}: las violaciones de ambas desigualdades se cuentan")
+        _k8_ley(reg, f"K8.{rel}.313.bz.{nm}.delta", rel,
+                (_racional(juego.get("delta_minimo")),
+                 _racional(juego.get("delta_maximo"))),
+                (r["dmin"], r["dmax"]),
+                f"{nm}: el delta minimo y maximo se recomputan")
+        _k8_ley(reg, f"K8.{rel}.313.bz.{nm}.clases", rel,
+                (juego.get("aditivo"), juego.get("submodular"),
+                 juego.get("supermodular")),
+                (r["aditivo"], r["viola_sub"] == 0, r["viola_sup"] == 0),
+                f"{nm}: aditivo, submodular y supermodular se recomputan")
+
+    trans = (doc.get("transporte")
+             if isinstance(doc.get("transporte"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.313.tr_ciclos", rel, 74,
+            trans.get("ciclos"), "el transporte cierra sobre 74 ciclos")
+    _k8_ley(reg, f"K8.{rel}.313.tr_puro", rel, True,
+            trans.get("calibre_puro"), "la conexion es de calibre puro")
+    cech = (trans.get("cech") if isinstance(trans.get("cech"),
+                                            dict) else {})
+    particion = (cech.get("particion")
+                 if isinstance(cech.get("particion"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.313.cech_par", rel, (74, 15, 59),
+            (particion.get("ciclos"), particion.get("curvos"),
+             particion.get("planos")),
+            "la particion de Cech reparte 74 en 15 y 59")
+    _k8_ley(reg, f"K8.{rel}.313.cech_energia", rel, Fraction(15, 4),
+            _racional(particion.get("energia")),
+            "la energia de curvatura vale 15/4")
+    tri = (cech.get("triangulos_ordenados")
+           if isinstance(cech.get("triangulos_ordenados"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.313.cech_tri", rel, (60, 60),
+            (tri.get("total"), tri.get("cierran")),
+            "los 60 triangulos ordenados cierran")
+    d10 = (cech.get("delta1_delta0")
+           if isinstance(cech.get("delta1_delta0"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.313.cech_d10", rel, (74, 74),
+            (d10.get("ciclos"), d10.get("cierran")),
+            "delta1 o delta0 cierra los 74 ciclos")
+
+    ret = (doc.get("reticulo") if isinstance(doc.get("reticulo"),
+                                             dict) else {})
+    _k8_ley(reg, f"K8.{rel}.313.ret", rel, (3, 5, 17, "INTEGRO"),
+            (ret.get("dimension"), ret.get("n_dominios"),
+             ret.get("n_origenes"), ret.get("join_global")),
+            "el reticulo tiene dimension 3 y agrega 5 dominios y 17 origenes")
+    _k8_ley(reg, f"K8.{rel}.313.ret_rango", rel,
+            {"INTEGRO": 0, "DRIFT_AVANCE_HEAD": 1,
+             "CORRUPCION_ARTEFACTO": 2}, ret.get("rango"),
+            "la cadena de gravedad ordena INTEGRO < DRIFT < CORRUPCION")
+    _k8_ley(reg, f"K8.{rel}.313.ret_leyes", rel, [True] * 6,
+            [ret.get("leyes", {}).get(k) for k in
+             ("absorcion", "asociativa", "conmutativa", "idempotente",
+              "identidad", "monotonia")],
+            "las seis leyes del reticulo se declaran")
+    di = (ret.get("distributividad")
+          if isinstance(ret.get("distributividad"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.313.ret_dist", rel, [True, True, True, 27],
+            [di.get("join_sobre_meet"), di.get("meet_sobre_join"),
+             di.get("reticulo_distributivo"), di.get("ternas")],
+            "el reticulo es distributivo en 27 ternas")
+    hg = (ret.get("heyting_galois")
+          if isinstance(ret.get("heyting_galois"), dict) else {})
+    adj = (hg.get("adjuncion") if isinstance(hg.get("adjuncion"),
+                                             dict) else {})
+    _k8_ley(reg, f"K8.{rel}.313.hg_adj", rel, (27, 27, True),
+            (adj.get("pares"), adj.get("ternas"), adj.get("verificada")),
+            "la adjuncion de Heyting cierra en 27 pares y 27 ternas")
+    gal = (hg.get("galois") if isinstance(hg.get("galois"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.313.hg_gal", rel, (54, 162, True),
+            (gal.get("muestras"), gal.get("pares"), gal.get("verificada")),
+            "la conexion de Galois mide 54 muestras y 162 pares")
+    dn = (hg.get("doble_negacion")
+          if isinstance(hg.get("doble_negacion"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.313.hg_dn", rel,
+            (["DRIFT_AVANCE_HEAD"], False),
+            (dn.get("falla_en"), dn.get("verificado")),
+            "la doble negacion falla en DRIFT")
+    _k8_ley(reg, f"K8.{rel}.313.hg_fondo", rel, "INTEGRO",
+            hg.get("fondo"), "el fondo de la conexion es INTEGRO")
+    _k8_ley(reg, f"K8.{rel}.313.hg_orden", rel,
+            ["INTEGRO", "DRIFT_AVANCE_HEAD", "CORRUPCION_ARTEFACTO"],
+            hg.get("orden"), "la cadena de Heyting es la de gravedad")
+    imp = (hg.get("implicacion") if isinstance(hg.get("implicacion"),
+                                               dict) else {})
+    orden = hg.get("orden") if isinstance(hg.get("orden"), list) else []
+    if len(orden) == 3:
+        idx = {e: i for i, e in enumerate(orden)}
+        esperado = {}
+        for a in orden:
+            esperado[a] = {}
+            for b in orden:
+                esperado[a][b] = max(
+                    (c for c in orden if min(idx[a], idx[c]) <= idx[b]),
+                    key=lambda c: idx[c])
+        _k8_ley(reg, f"K8.{rel}.313.hg_imp", rel, esperado, imp,
+                "a => b = max{x : a & x <= b} en la cadena de tres")
+    neg = (hg.get("negacion") if isinstance(hg.get("negacion"),
+                                           dict) else {})
+    if len(orden) == 3:
+        _k8_ley(reg, f"K8.{rel}.313.hg_neg", rel,
+                {a: (orden[2] if a == orden[0] else orden[0])
+                 for a in orden}, neg,
+                "neg a = a => INTEGRO")
+    ter = (hg.get("tercero_excluido")
+           if isinstance(hg.get("tercero_excluido"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.313.hg_ter", rel,
+            (False, ["DRIFT_AVANCE_HEAD"]),
+            (ter.get("verificado"), ter.get("falla_en")),
+            "el tercero excluido falla en DRIFT")
+
+
+def k8_scb_v313_teoria(reg: Registro, rel: str, texto: str) -> None:
+    """SINTESIS v3.13.0: seccion 4.14 (interferencia, Banzhaf y Galois)."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.313t.seccion", rel, True,
+            "### 4.14 Interferencia incidente, Banzhaf y conexión de Galois "
+            "— H_SINT_36, H_SINT_37 y H_SINT_38" in texto,
+            "la sintesis abre la seccion 4.14")
+    _k8_ley(reg, f"K8.{rel}.313t.particion", rel, True,
+            "particionan los `74` ciclos de $K_5$ en `10` que recorren sólo "
+            "la primera" in plano,
+            "la interferencia incidente reparte los 74 ciclos")
+    _k8_ley(reg, f"K8.{rel}.313t.segunda", rel, True,
+            "`10` que recorren sólo la segunda" in plano
+            and "`5` que recorren ambas" in plano
+            and "`49` neutros" in plano,
+            "la particion publica 10, 10, 5 y 49")
+    _k8_ley(reg, f"K8.{rel}.313t.energia", rel, True,
+            "`205/16` con `25` ciclos no triviales" in plano,
+            "en (3/2,3/2) la energia es 205/16")
+    _k8_ley(reg, f"K8.{rel}.313t.reciproco", rel, True,
+            "da `65/18` con `20` activos" in plano,
+            "en el regimen reciproco la energia es 65/18")
+    _k8_ley(reg, f"K8.{rel}.313t.orbita", rel, True,
+            "las `380` parejas ordenadas" in plano,
+            "se clasifican las 380 parejas ordenadas")
+    _k8_ley(reg, f"K8.{rel}.313t.viola_sup", rel, True,
+            "`24` violaciones de supermodularidad" in plano,
+            "el testigo B4 viola 24 veces la supermodularidad")
+    _k8_ley(reg, f"K8.{rel}.313t.viola_sub", rel, True,
+            "`8` de submodularidad" in plano,
+            "el testigo B4 viola 8 veces la submodularidad")
+    _k8_ley(reg, f"K8.{rel}.313t.galois", rel, True,
+            "`54` muestras y `162` pares" in plano,
+            "la conexion de Galois mide 54 muestras y 162 pares")
+    _k8_ley(reg, f"K8.{rel}.313t.ternas", rel, True,
+            "`27` ternas" in plano,
+            "la adjuncion se mide en 27 ternas")
+    _k8_ley(reg, f"K8.{rel}.313t.distancia", rel, True,
+            "13/3" in plano,
+            "la distancia l1 de Banzhaf a phi vale 13/3")
+
+
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
     ("protocol-core", "anillos10_12"): k8_protocol_anillos,
@@ -14805,6 +15776,12 @@ K8_TEXTOS = {
     ("auditoria-circuitos-fp-v21", "readme21"): k8_acfp_readme46,
     ("auditoria-circuitos-fp-v21", "teoria21"): k8_acfp_teoria46,
     ("sintesis-corpus-b2b-v310", "scb310"): k8_scb_v310_teoria,
+    # Acto 47 · H47_3: H40 (norma maestra), v2.3.0 (flujos sin ceros)
+    # y v3.13.0 (Banzhaf, Galois y transporte).
+    ("formalizacion-monotile-h40", "readme40"): k8_fm_h40_readme,
+    ("auditoria-circuitos-fp-v23", "readme47"): k8_acfp_v23_readme,
+    ("auditoria-circuitos-fp-v23", "teoria47"): k8_acfp_v23_teoria,
+    ("sintesis-corpus-b2b-v313", "scb313"): k8_scb_v313_teoria,
 }
 
 
@@ -14871,6 +15848,12 @@ def auditar_externos(raices: dict[str, Path],
             k8_acfp_recibo21(reg, rel, doc)
         elif nombre == "sintesis-corpus-b2b-v310" and clave == "maestro":
             k8_scb_v310(reg, rel, doc)
+        elif nombre == "formalizacion-monotile-h40" and clave == "layout40":
+            k8_fm_h40_layout(reg, rel, doc)
+        elif nombre == "auditoria-circuitos-fp-v23" and clave == "recibo23":
+            k8_acfp_v23_recibo(reg, rel, doc)
+        elif nombre == "sintesis-corpus-b2b-v313" and clave == "maestro":
+            k8_scb_v313(reg, rel, doc)
         elif nombre == "protocol-core" and clave == "recibo":
             k8_protocol_nodal(reg, rel, doc)
         elif nombre == "auditoria-circuitos-fp" and clave == "recibo":
@@ -16566,6 +17549,19 @@ _MUTACIONES_EXTERNAS = (
      ("transporte", "cech", "particion", "curvos")),
     ("sintesis-corpus-b2b-v310", "maestro",
      ("mobius", "testigo", "kappa_total")),
+    # Acto 47 · H47_3: norma maestra H40, flujos sin ceros v2.3.0 y
+    # Banzhaf / Galois v3.13.0.
+    ("formalizacion-monotile-h40", "layout40",
+     ("unificacion_maestra_h40", "norma", "comprobaciones")),
+    ("formalizacion-monotile-h40", "layout40", ("vertices",)),
+    ("auditoria-circuitos-fp-v23", "recibo23",
+     ("tutte_flujos_sin_ceros", "dualidad_k4", "P_K4", 0, 1)),
+    ("auditoria-circuitos-fp-v23", "recibo23",
+     ("tutte_fiabilidad", "grafos", "K4", "evaluaciones", "1/2", 0)),
+    ("sintesis-corpus-b2b-v313", "maestro",
+     ("nucleolo", "banzhaf_convexidad", "juegos", 1, "pares")),
+    ("sintesis-corpus-b2b-v313", "maestro",
+     ("reticulo", "heyting_galois", "adjuncion", "ternas")),
 )
 
 
@@ -16772,6 +17768,15 @@ _MUTACIONES_EXTERNAS_TEXTO = (
      "## 47. Coloración propia en R1CS binario (H_ZK_42)"),
     ("sintesis-corpus-b2b-v310", "scb310",
      "el espectro pasa a `{1/1: 59, 3/2: 15}` y $E=15/4$"),
+    # Acto 47 · H47_3: una aguja por texto nuevo, atada a una ley que la mide.
+    ("formalizacion-monotile-h40", "readme40",
+     "4·N(v) = (vᵀG_H v)² − 3·(vᵀG_K v)²"),
+    ("auditoria-circuitos-fp-v23", "readme47",
+     "| \\(K_4\\) | \\(k^3-6k^2+11k-6\\) | 0 | 0 | 6 | 24 |"),
+    ("auditoria-circuitos-fp-v23", "teoria47",
+     "## 51. Flujo mod 4 sin ceros en R1CS binario (H_ZK_48)"),
+    ("sintesis-corpus-b2b-v313", "scb313",
+     "`205/16` con `25` ciclos no triviales"),
 )
 
 
