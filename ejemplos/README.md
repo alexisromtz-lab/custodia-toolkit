@@ -3304,3 +3304,92 @@ Límites medidos:
 - Los paquetes se regeneraron desde los commits fijados en sus recibos
   anteriores; `formalizacion-monotile` sigue avanzando y no se repina.
 - `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.
+
+## Acto 45 · τ de Tijs en `k=7`, propagación y `K8` 2425
+
+Acto 45 escala la cascada Simplex a `k=7`, triangula el valor de Tijs `τ` con
+el nucleolo `η` y el valor de Shapley `φ`, propaga el bloque a plantilla,
+empaquetador y paquetes, y añade cuatro pines externos nuevos. Aritmética
+`int` y `Fraction`; cero `float`, cero red, cero reloj.
+
+**H45_1 · cascada `k=7` y triangulación `η–τ–φ`.** `cascada_simplex_nucleolo`
+resuelve `12` juegos canónicos `k=7` (`126` coaliciones, `8` variables) con
+`fallos=0`, `dof=0`, certificado dual balanceado `12/12` y `τ` definido
+`12/12`; `pivotes_max=107` y `etapas=23`, muy por debajo de la cota `400`.
+La función nueva `tau_triangulacion(deltas, clases)` (método
+`tau-triangulacion-v1`) publica `η`, `τ` y `φ`, la bandera
+`tau_cuasi_balanceado = (ε* ≤ 0)`, la pertenencia medida al núcleo de los
+tres vectores y las distancias `l1`/`linf` de los tres pares. No se postula
+`τ ∈ N`: se mide con los excesos de `τ` y se publica `tau_en_nucleo`. Sobre
+los juegos cuasi-balanceados `k=3..6` se comprueban eficiencia, simetría,
+covarianza estratégica, coincidencia `η=φ=τ` en `k=2` y la comparación
+`||η−τ||∞` vs `||η−φ||∞`. El canario `k=7` mide `dEτ=1609/400`. El bloque
+`tau_triangulacion` entra en el gate `k≤5` del recibo, junto a
+`nucleolo_simplex`, sin ampliar el resto del gate.
+
+**H45_2 · propagación a plantilla, empaquetador y paquetes.** La plantilla
+`verificar_recibo_cliente.py` reimplementa el bloque en `_nk_tau_triangulacion`
+(idéntico al kernel, comparado con `!=`), lo añade a `nombres`/`extra` y lo
+exige en el paquete: un recibo sin `tau_triangulacion` no cierra. El
+empaquetador añade cinco canarios (`cliente_k_tau_triangulacion`,
+`_tau_en_nucleo`, `_tau_distancia`, `_tau_ausente`, `cliente_k7_simplex_tau`).
+Los tres paquetes se regeneran desde los commits fijados (`6323df5`,
+`8d36465`, `a1fdf91`):
+
+| paquete | digesto | veredicto | RC | `ε*` | pivotes | dual | `dEτ` |
+|---|---|---|---:|---:|---:|---|---|
+| `agent-browser` | `afa2db0cb9416218` | `APTO` | 0 | `0/1` | 11 | balanceada | `0/1` |
+| `formalizacion-monotile` | `afc4c85710cdee8d` | `APTO_CON_FRONTERA` | 0 | `0/1` | 29 | balanceada | `35/4` |
+| `ace-step-ui` | `18b13ba982dcb497` | `NO_APTO` | 1 | `0/1` | 19 | balanceada | `1/1` |
+
+Dos emisiones desde la misma raíz son idénticas byte a byte (`cmp` en los
+`12` ficheros), `shasum -a 256 -c` cierra en los tres, los verificadores son
+byte a byte la plantilla (`h16 0534a8d864d7a80d`), `0` rutas absolutas y `0`
+recibos ajenos. Mutar un dígito de un `num` del recibo —con el manifiesto sin
+re-sellar y con el manifiesto re-sellado— devuelve `RC 3` en ambos casos.
+
+**H45_3 · leyes externas: anillo 34, H_ZK_39–40, transporte v3.8.0 y H37.**
+Cuatro pines nuevos, sufijados para no mover ninguna ley ya medida:
+
+- `protocol-core-a34` (`1ed4a79`, `COMPOSICION.md`): anillo 34, energía de
+  Kirchhoff por arista (`E_e = Σ i² = n_C d²_biharm`, `Σ E_e = K_f = n_C T₁`,
+  `η_e = E_e/K_f`), particiones exactas (`K4` `1/6` en las seis, `K_f=3`,
+  `T₁=3/4`), impedancia multiterminal por KKT (`R_eff(A,B)=α−β`), monotonía de
+  Rayleigh, corte resistivo de Cheeger, sándwich `1/|∂S| ≤ R_eff(S,S̄) ≤ …`,
+  constantes `2,1,1/2,1` y `66 495` comparaciones sin violación (`18` leyes).
+- `auditoria-circuitos-fp-v18` (`949a25b`, `README.md` y
+  `TEORIA_CIRCUITOS_FP.md`): Tutte bivariado por contracción–delección,
+  `T_{K4}=x³+3x²+2x+4xy+2y+3y²+y³`, evaluaciones `16,38,38,24,24`, dualidad
+  de Whitney, flujos `F_G(p)=(−1)^{|E|−|V|+c}T_G(0,1−p)`, `24` flujos en
+  `K4` y `4` en `C3`; R1CS con `13` cables, `10` restricciones, testigo
+  `f=(3,−1,−2,4,−1,3)`, forja `f=(3,−1,−2,1,2,0)` con `RC 2` (`13+19` leyes).
+- `sintesis-corpus-b2b-v38` (`1cfdeee`, `RECIBO_MAESTRO_CORPUS.json` y
+  `SINTESIS_TEORICA_CORPUS.md`): transporte v3.8.0 con `74` ciclos
+  (`20/30/24` por longitud `3/4/5`), holonomía unidad `74/74`, desviación
+  `0/1`, `60` triángulos triviales, ley `g_ij=d_j/d_i`; pre-núcleolo de coste
+  con `ν` eficiente, dos niveles balanceados, dual de Kohlberg y divergencia
+  `l1=4/3`; falsador de torsión `3/2` que rompe `15` ciclos (`22+8` leyes).
+- `formalizacion-monotile-h37` (`e6406aa`, `LAYOUT_H37_Z12.json` y
+  `README.md`): entrelazamiento `A2` (`m=C_A2 k`, `2Q=3kᵀCk`, adjunta y no
+  Cartan), `μ²=(7,8,0,−4)` con `(μ²)²−14μ²+1=0`, `M_Spec²=[[11,8],[4,3]]`,
+  `M_pop=[[7,1],[6,1]]` unimodular, poblaciones `(1,0),(7,6),(55,48),…`,
+  Euler–Poincaré de `6` términos `C=(14,26,30,20,6,1)`, Betti
+  `(1,1,8,8,3,0)`, `χ=3`, Mayer–Vietoris `0+1−1=0`, corpus truncado `χ=2` y
+  Lean `427` líneas sin `sorry` (`13+17` leyes). El sello del layout se
+  recalcula sobre su cuerpo sin `sha256` y coincide (`9cc9f972…b663a182`).
+
+Se miden `110` leyes nuevas: el corpus externo pasa de `2315` a `2425`, con
+`0` divergencias, `0` `NO_MEDIDO` y `0` `NO_APLICA`. Cada texto nuevo lleva
+una aguja única y su mutante de un dígito; el limpio cierra `RC 0` y el
+canario externo exige `136/136`.
+
+Límites medidos:
+
+- La cascada Simplex cubre `k≤7`; el peeling solo sirve de oráculo hasta
+  `k=5`.
+- `tau_triangulacion` se publica en el gate `k≤5`; los tres paquetes son
+  `k=4`, así que la plantilla verifica todo lo que se emite.
+- No se afirma `τ ∈ N` por cuasi-balanceo: se publica la bandera medida.
+- Las leyes de los pines nuevos contrastan aritmética entera y textos de
+  commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
+- `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.

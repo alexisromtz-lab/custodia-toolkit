@@ -3203,6 +3203,76 @@ def _self_test() -> int:
                       == 3,
                       "paquete de Acto 43 sin nucleolo-simplex -> rc 3"))
 
+        # --- H45_2 · triangulacion tau/eta/phi: el verificador autonomo
+        # recompone el bloque exacto, refuta las banderas y la distancia
+        # manipuladas, y un paquete sin el bloque no cierra.
+        tau45 = unificado.tau_triangulacion(juego_rep, ("a", "b"))
+        bl_tau45 = vk._nk_tau_triangulacion(g_rep, ("a", "b"))
+        ok_tau45 = (
+            bl_tau45 == tau45
+            and tau45["metodo"] == "tau-triangulacion-v1"
+            and tau45["verificado"] is True
+            and tau45["coincidencia_k2"] is True
+            and tau45["tau_definido"] is True
+            and tau45["tau_cuasi_balanceado"] is False
+            and tau45["dist_inf_eta_tau"]["texto"] == "0/1")
+        casos.append(("cliente_k_tau_triangulacion", ok_tau45,
+                      f"eps={tau45['epsilon_least_core']['texto']} "
+                      f"cuasi={tau45['tau_cuasi_balanceado']} "
+                      f"tau_en_nucleo={tau45['tau_en_nucleo']} "
+                      f"dEt={tau45['dist_inf_eta_tau']['texto']} "
+                      f"dEp={tau45['dist_inf_eta_phi']['texto']}"))
+        tau45f = _copy.deepcopy(tau45)
+        tau45f["tau_en_nucleo"] = not tau45f["tau_en_nucleo"]
+        casos.append(("cliente_k_tau_en_nucleo",
+                      vk._nk_tau_triangulacion(g_rep, ("a", "b"))
+                      != tau45f,
+                      "bandera tau_en_nucleo movida -> detectada"))
+        tau45d = _copy.deepcopy(tau45)
+        fila45d = tau45d["dist_inf_eta_tau"]
+        fila45d["num"] += fila45d["den"]
+        fila45d["texto"] = f"{fila45d['num']}/{fila45d['den']}"
+        casos.append(("cliente_k_tau_distancia",
+                      vk._nk_tau_triangulacion(g_rep, ("a", "b"))
+                      != tau45d,
+                      "dist_inf_eta_tau movida -> detectada"))
+        doc_tau45 = _copy.deepcopy(res_k["rec"])
+        del doc_tau45["acoplamiento_k"]["tau_triangulacion"]
+        casos.append(("cliente_k_tau_ausente",
+                      _resellar(doc_tau45, raiz / "cliente-k-tau-ausente")
+                      == 3,
+                      "paquete de Acto 44 sin tau-triangulacion -> rc 3"))
+        # Canario k=7: cascada Simplex y triangulacion tau cruzan kernel y
+        # plantilla sin divergencia, con residuo 0 y certificado balanceado.
+        from itertools import combinations as _comb45
+        _cl45k7 = ("a", "b", "c", "d", "e", "f", "g")
+        _j45k7 = {}
+        _e45k7 = 20261206
+        for _n45 in range(1, 8):
+            for _s45 in _comb45(_cl45k7, _n45):
+                _e45k7 = (1103515245 * _e45k7 + 12345) % (2 ** 31)
+                _j45k7[_s45] = _e45k7 % 9
+
+        def _g45k7(s, _j=_j45k7):
+            s = tuple(sorted(s))
+            return _Fr(0) if not s else _Fr(_j[s])
+
+        _r45k7 = unificado.cascada_simplex_nucleolo(_j45k7, _cl45k7)
+        _v45k7 = vk._nk_cascada_simplex(_g45k7, _cl45k7)
+        _t45k7 = unificado.tau_triangulacion(_j45k7, _cl45k7)
+        _vt45k7 = vk._nk_tau_triangulacion(_g45k7, _cl45k7)
+        ok_k745 = (
+            _r45k7 == _v45k7 and _t45k7 == _vt45k7
+            and _r45k7["dof"] == 0 and _r45k7["verificado"] is True
+            and _r45k7["certificado"]["balanceada"] is True
+            and _t45k7["verificado"] is True
+            and _t45k7["tau_definido"] is True)
+        casos.append(("cliente_k7_simplex_tau", ok_k745,
+                      f"dof={_r45k7['dof']} piv={_r45k7['pivotes']} "
+                      f"etap={len(_r45k7['niveles'])} "
+                      f"cert={_r45k7['certificado']['balanceada']} "
+                      f"dEt={_t45k7['dist_inf_eta_tau']['texto']}"))
+
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,
                                       "2026-12-03")

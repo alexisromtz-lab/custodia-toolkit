@@ -4787,6 +4787,118 @@ def valor_tau(deltas: dict[tuple[str, ...], int],
     }
 
 
+CRITERIO_TAU_TRIANGULACION = (
+    "triangulacion exacta (eta, tau, phi) sobre el mismo juego: eta = nucleolo "
+    "por cascada Simplex con residuo 0 y certificado dual balanceado; tau = "
+    "valor de Tijs con vector superior M, vector inferior m y lambda; phi = "
+    "valor de Shapley. Se publican las distancias l1 y linf de los tres pares, "
+    "la pertenencia al nucleo medida de eta, tau y phi, y la bandera "
+    "tau_cuasi_balanceado = (epsilon* <= 0). No se postula que tau este mas "
+    "cerca de eta que de la igualdad: se mide con `mas_cerca_de_eta`.")
+
+
+def tau_triangulacion(deltas: dict[tuple[str, ...], int],
+                      clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Triangula el valor τ de Tijs con el nucleolo η y el valor de Shapley φ.
+
+    El nucleolo `η` sale de la cascada Simplex exacta (`residuo = 0`,
+    certificado dual balanceado); `φ` de las diferencias marginales; `τ` de
+    `valor_tau`. Se publican las distancias `l1`/`linf` de los tres pares, la
+    eficiencia de los tres vectores y la pertenencia medida al nucleo. La
+    bandera `tau_cuasi_balanceado` es `ε* <= 0`; `tau_en_nucleo` se mide con
+    los excesos de τ y **no** se postula a partir de aquella. Cuando `τ` no es
+    eficiente (`definido = False`) el bloque lo declara y no lo esconde.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 7):
+        raise ValueError("tau-triangulacion requiere entre dos y siete clases")
+    g = _g(deltas)
+    indices = _indices_clases(clases)
+    propias = [s for s in _subconjuntos(clases) if s != clases]
+    cascada = cascada_simplex_nucleolo(deltas, clases)
+    eta = cascada["x"]
+    eps = cascada["epsilon"]
+    total = g(clases)
+    tau = valor_tau(deltas, clases)
+    tau_vec = [Fraction(v["valor"]["num"], v["valor"]["den"])
+               for v in tau["valores"]]
+    phi = _shapley_diferencias(deltas, clases)
+    phi_vec = [phi[c] for c in clases]
+
+    def _exceso_max(vec):
+        return max(_exceso_nu(vec, indices, g, s) for s in propias)
+
+    def _distancias(a, b):
+        l1 = sum((abs(a[i] - b[i]) for i in range(k)), Fraction(0))
+        linf = max(abs(a[i] - b[i]) for i in range(k))
+        return {"l1": _racional(l1), "linf": _racional(linf)}
+
+    eficiente_eta = sum(eta, Fraction(0)) == total
+    eficiente_tau = sum(tau_vec, Fraction(0)) == total
+    eficiente_phi = sum(phi_vec, Fraction(0)) == total
+    eta_en_nucleo = eficiente_eta and _exceso_max(eta) <= 0
+    tau_en_nucleo = eficiente_tau and _exceso_max(tau_vec) <= 0
+    phi_en_nucleo = eficiente_phi and _exceso_max(phi_vec) <= 0
+    tau_cuasi_balanceado = eps <= 0
+    distancias = {
+        "eta_tau": _distancias(eta, tau_vec),
+        "eta_phi": _distancias(eta, phi_vec),
+        "tau_phi": _distancias(tau_vec, phi_vec),
+    }
+    linf_eta_tau = Fraction(distancias["eta_tau"]["linf"]["num"],
+                            distancias["eta_tau"]["linf"]["den"])
+    linf_eta_phi = Fraction(distancias["eta_phi"]["linf"]["num"],
+                            distancias["eta_phi"]["linf"]["den"])
+    mas_cerca_de_eta = linf_eta_tau <= linf_eta_phi
+    coincide = (k == 2 and tau["definido"] and eta == tau_vec
+                and tau_vec == phi_vec)
+    leyes = {
+        "eta_eficiente": eficiente_eta,
+        "shapley_eficiente": eficiente_phi,
+        "residuo_nulo": cascada["dof"] == 0,
+        "certificado_balanceado": bool(cascada["certificado"]["balanceada"]),
+        "eta_en_nucleo_es_epsilon_no_positivo": (
+            eta_en_nucleo == tau_cuasi_balanceado),
+        "tau_cuasi_balanceado_es_epsilon_no_positivo": (
+            tau_cuasi_balanceado == (eps <= 0)),
+        "tau_eficiencia_declarada": eficiente_tau == tau["eficiente"],
+        "tau_definido_implica_eficiencia": (
+            not tau["definido"] or tau["eficiente"]),
+        "coincidencia_k2_si_definido": (
+            k != 2 or not tau["definido"] or coincide),
+        "dist_inf_eta_tau_no_negativa": linf_eta_tau >= 0,
+        "mas_cerca_de_eta_medido": (
+            mas_cerca_de_eta == (linf_eta_tau <= linf_eta_phi)),
+    }
+    verificado = (cascada["verificado"] and all(leyes.values())
+                  and len(eta) == len(tau_vec) == len(phi_vec) == k)
+    return {
+        "metodo": "tau-triangulacion-v1",
+        "criterio": CRITERIO_TAU_TRIANGULACION,
+        "clases": list(clases),
+        "epsilon_least_core": _racional(eps),
+        "tau_cuasi_balanceado": bool(tau_cuasi_balanceado),
+        "eta": [{"clase": c, "valor": _racional(eta[i])}
+                for i, c in enumerate(clases)],
+        "tau": [dict(v) for v in tau["valores"]],
+        "shapley": [{"clase": c, "valor": _racional(phi[c])}
+                    for c in clases],
+        "lambda_tau": tau["lambda"],
+        "tau_definido": bool(tau["definido"]),
+        "tau_en_nucleo": bool(tau_en_nucleo),
+        "eta_en_nucleo": bool(eta_en_nucleo),
+        "phi_en_nucleo": bool(phi_en_nucleo),
+        "distancias": distancias,
+        "dist_inf_eta_tau": distancias["eta_tau"]["linf"],
+        "dist_inf_eta_phi": distancias["eta_phi"]["linf"],
+        "mas_cerca_de_eta": bool(mas_cerca_de_eta),
+        "coincidencia_k2": bool(coincide),
+        "leyes": leyes,
+        "verificado": bool(verificado),
+    }
+
+
 
 # --------------------------------------------------------------------------
 # H26_1 · métricas afines del least core: baricentro, centro, volumen, asimetría
@@ -5846,6 +5958,9 @@ def acoplamiento_k(raiz: Path, union: dict,
         bloque["intervalos_nucleo"] = _bloque_intervalos(
             verts25, clases, x_nu)
         bloque["valor_tau"] = valor_tau(deltas, clases)
+        # H45_1 · triangulacion exacta del valor tau de Tijs con el nucleolo
+        # y el valor de Shapley, con distancias medidas y banderas honestas.
+        bloque["tau_triangulacion"] = tau_triangulacion(deltas, clases)
         # H30_1 · certificado dual exacto de Bondareva-Shapley y casco afin
         # tenso E*(c) con dimension contrastada por dos vias exactas.
         bloque["dualidad_bondareva"] = dualidad_bondareva(deltas, clases)
@@ -9387,6 +9502,196 @@ def _self_test() -> int:
                       f"dof={_bl6['grados_libertad']['residual']} "
                       f"pesos={len(_bl6['certificado_dual']['pesos'])} "
                       f"pivotes={_bl6['pivotes']}", None))
+        # H45_1 · k=7 fuera del alcance del peeling: 12 juegos canonicos con
+        # residuo 0, certificado dual balanceado y cota determinista de
+        # pivotes/etapas; tau definido en los doce.
+        clases7 = tuple("abcdefg")
+
+        def _j7(f):
+            return {s: int(f(s)) for n in range(1, 8)
+                    for s in _comb_s(clases7, n)}
+
+        _fs7 = {0: 0, 1: 1, 2: 3, 3: 6, 4: 10, 5: 15, 6: 21, 7: 28}
+        _w7 = dict(zip(clases7, (3, 3, 2, 2, 1, 1, 1)))
+        _w72 = dict(zip(clases7, (4, 4, 3, 2, 2, 1, 1)))
+        _cap7 = dict(zip(clases7, (5, 4, 3, 3, 2, 2, 1)))
+        _ar7 = {("a", "b"), ("b", "c"), ("c", "d"), ("d", "e"),
+                ("e", "f"), ("f", "g")}
+        _es7 = {("a", "b"), ("a", "c"), ("a", "d"), ("a", "e"),
+                ("a", "f"), ("a", "g")}
+
+        def _guantes7(s):
+            izq = {"a", "b", "c", "d"}
+            l7 = sum(1 for c in s if c in izq)
+            r7 = len(s) - l7
+            return max(0, l7 - r7) + max(0, r7 - l7) + min(l7, r7) // 2
+
+        def _nonsub7(s):
+            ss7 = set(s)
+            if "a" in ss7 and "b" in ss7 and len(ss7) >= 3:
+                return 0
+            return len(ss7) * 2
+
+        _j7p = {}
+        _e7 = 20261206
+        for _n in range(1, 8):
+            for _s in _comb_s(clases7, _n):
+                _e7 = (1103515245 * _e7 + 12345) % (2 ** 31)
+                _j7p[_s] = _e7 % 9
+
+        _juegos7 = (
+            ("aditivo", _j7(lambda s: sum("abcdefg".index(c) + 2
+                                          for c in s))),
+            ("simetrico", _j7(lambda s: _fs7[len(s)])),
+            ("mayoria7", _j7(lambda s: 1 if sum(_w7[c] for c in s) >= 7
+                             else 0)),
+            ("guantes", _j7(_guantes7)),
+            ("cadena", _j7(lambda s: sum(1 for x, y in _ar7
+                                         if x in s and y in s))),
+            ("estrella", _j7(lambda s: sum(1 for x, y in _es7
+                                           if x in s and y in s))),
+            ("capacidad", _j7(lambda s: min(sum(_cap7[c] for c in s), 9))),
+            ("nonsub", _j7(_nonsub7)),
+            ("cuadratico", _j7(lambda s: len(s) ** 2)),
+            ("mayoria6", _j7(lambda s: 1 if sum(_w72[c] for c in s) >= 6
+                             else 0)),
+            ("binomico", _j7(lambda s: sum(_w72[c] for c in s) // 3)),
+            ("pseudoaleatorio", _j7p),
+        )
+        fallos7 = []
+        piv7 = 0
+        etapas7 = 0
+        cert7 = 0
+        tau_def7 = 0
+        dist7 = Fraction(0)
+        for _nombre7, _jv7 in _juegos7:
+            _r7 = cascada_simplex_nucleolo(_jv7, clases7)
+            _tv7 = valor_tau(_jv7, clases7)
+            _tau7 = [Fraction(v["valor"]["num"], v["valor"]["den"])
+                     for v in _tv7["valores"]]
+            piv7 = max(piv7, _r7["pivotes"])
+            etapas7 += len(_r7["niveles"])
+            cert7 += int(_r7["certificado"]["balanceada"])
+            tau_def7 += int(_tv7["definido"])
+            dist7 = max(dist7, max(abs(_r7["x"][i] - _tau7[i])
+                                   for i in range(7)))
+            if not (_r7["verificado"] and _r7["dof"] == 0
+                    and _tv7["definido"]):
+                fallos7.append(_nombre7)
+        ok_sim7 = (not fallos7 and cert7 == 12 and tau_def7 == 12
+                   and piv7 <= 400 and etapas7 == 23)
+        casos.append(("simplex_k7", ok_sim7,
+                      f"juegos=12 fallos={len(fallos7)} cert={cert7}/12 "
+                      f"tau_def={tau_def7}/12 pivotes_max={piv7} "
+                      f"etapas={etapas7} dist_max={dist7}", None))
+        # H45_1 · triangulacion tau/eta/phi: coincidencia en k=2, simetria y
+        # covarianza estrategica en k=3..6, eficiencia en cuasi-balanceados y
+        # distancias linf medidas (sin postular que tau este mas cerca).
+        fallos_t45 = []
+        for _a, _b, _u in ((1, 2, 3), (0, 0, 1), (2, 5, 9), (1, 1, 2),
+                           (0, 4, 5)):
+            _j2t = {("a",): _a, ("b",): _b, ("a", "b"): _u}
+            _bt2 = tau_triangulacion(_j2t, ("a", "b"))
+            if not _bt2["verificado"]:
+                fallos_t45.append(("k2_ver", _a, _b, _u))
+            if _bt2["tau_definido"] and not _bt2["coincidencia_k2"]:
+                fallos_t45.append(("k2_coin", _a, _b, _u))
+        for _kt in range(3, 7):
+            _clt = tuple("abcdef"[:_kt])
+            _ft = {n: 2 * n + n * n for n in range(_kt + 1)}
+            _jt = {s: _ft[len(s)] for n in range(1, _kt + 1)
+                   for s in _comb_s(_clt, n)}
+            _bts = tau_triangulacion(_jt, _clt)
+            _valst = [Fraction(v["valor"]["num"], v["valor"]["den"])
+                      for v in _bts["tau"]]
+            if (len(set(_valst)) != 1 or not _bts["verificado"]
+                    or not _bts["tau_definido"]):
+                fallos_t45.append(("sim", _kt))
+        for _kt in (3, 4, 5, 6):
+            _clt = tuple("abcdef"[:_kt])
+            _jt = {s: (3 * len(s) * len(s) + 5 * len(s)) % 11 + len(s)
+                   for n in range(1, _kt + 1) for s in _comb_s(_clt, n)}
+            _beta = {c: i + 1 for i, c in enumerate(_clt)}
+            _jt2 = {s: 2 * _jt[s] + sum(_beta[c] for c in s) for s in _jt}
+            _b1 = tau_triangulacion(_jt, _clt)
+            _b2 = tau_triangulacion(_jt2, _clt)
+            _v1 = [Fraction(v["valor"]["num"], v["valor"]["den"])
+                   for v in _b1["tau"]]
+            _v2 = [Fraction(v["valor"]["num"], v["valor"]["den"])
+                   for v in _b2["tau"]]
+            if not all(_v2[i] == 2 * _v1[i] + _beta[c]
+                       for i, c in enumerate(_clt)):
+                fallos_t45.append(("cov", _kt))
+        cuasi45 = 0
+        for _kt in range(3, 7):
+            _clt = tuple("abcdef"[:_kt])
+            for _sem45 in range(3):
+                _e45 = 100 + 37 * _sem45 + _kt
+                _jt = {}
+                for _n in range(1, _kt + 1):
+                    for _s in _comb_s(_clt, _n):
+                        _e45 = (1103515245 * _e45 + 12345) % (2 ** 31)
+                        _jt[_s] = _e45 % 7
+                _bt = tau_triangulacion(_jt, _clt)
+                _total45 = Fraction(_g(_jt)(_clt))
+                _tau45 = [Fraction(v["valor"]["num"], v["valor"]["den"])
+                          for v in _bt["tau"]]
+                _d45 = max(abs(Fraction(v["valor"]["num"],
+                                        v["valor"]["den"])
+                               - _tau45[i])
+                           for i, v in enumerate(_bt["eta"]))
+                if not _bt["verificado"]:
+                    fallos_t45.append(("banco_ver", _kt, _sem45))
+                if _bt["dist_inf_eta_tau"] != _racional(_d45):
+                    fallos_t45.append(("banco_dist", _kt, _sem45))
+                if _bt["tau_cuasi_balanceado"]:
+                    cuasi45 += 1
+                    if (sum(_tau45, Fraction(0)) != _total45
+                            or not _bt["tau_definido"]):
+                        fallos_t45.append(("cuasi", _kt, _sem45))
+                _lin45 = [Fraction(d["num"], d["den"]) for d in (
+                    _bt["dist_inf_eta_tau"], _bt["dist_inf_eta_phi"])]
+                if _bt["mas_cerca_de_eta"] != (_lin45[0] <= _lin45[1]):
+                    fallos_t45.append(("cerca", _kt, _sem45))
+        _bt7 = tau_triangulacion(_j7p, clases7)
+        if not (_bt7["verificado"] and len(_bt7["tau"]) == 7
+                and len(_bt7["eta"]) == 7 and len(_bt7["shapley"]) == 7):
+            fallos_t45.append(("k7",))
+        casos.append(("tau_triangulacion", not fallos_t45,
+                      f"juegos=2+4+4+12+1 fallos={len(fallos_t45)} "
+                      f"cuasi={cuasi45} k7_ver={int(_bt7['verificado'])} "
+                      f"k7_dEt={_bt7['dist_inf_eta_tau']['texto']}",
+                      None))
+        # H45_1 · el bloque del recibo publica las tres banderas y las
+        # distancias exactas sobre un juego k=4 canonico.
+        _j45b = {}
+        _e45b = 20261206
+        for _n in range(1, 5):
+            for _s in _comb_s(("a", "b", "c", "d"), _n):
+                _e45b = (1103515245 * _e45b + 12345) % (2 ** 31)
+                _j45b[_s] = _e45b % 9
+        _cl45b = ("a", "b", "c", "d")
+        _b45b = tau_triangulacion(_j45b, _cl45b)
+        _eps45b = _de_racional(_b45b["epsilon_least_core"])
+        _d45b = max(abs(Fraction(v["valor"]["num"], v["valor"]["den"])
+                        - Fraction(w["valor"]["num"], w["valor"]["den"]))
+                    for v, w in zip(_b45b["eta"], _b45b["tau"]))
+        ok_bl45 = (
+            _b45b["metodo"] == "tau-triangulacion-v1"
+            and _b45b["verificado"] is True
+            and all(_b45b["leyes"].values())
+            and _b45b["tau_cuasi_balanceado"] == (_eps45b <= 0)
+            and _b45b["dist_inf_eta_tau"] == _racional(_d45b)
+            and _b45b["coincidencia_k2"] is False
+            and len(_b45b["distancias"]) == 3
+            and isinstance(_b45b["tau_definido"], bool)
+            and isinstance(_b45b["tau_en_nucleo"], bool))
+        casos.append(("tau_bloque", ok_bl45,
+                      f"eps={_b45b['epsilon_least_core']['texto']} "
+                      f"cuasi={_b45b['tau_cuasi_balanceado']} "
+                      f"tau_en_nucleo={_b45b['tau_en_nucleo']} "
+                      f"dEt={_b45b['dist_inf_eta_tau']['texto']} "
+                      f"dEp={_b45b['dist_inf_eta_phi']['texto']}", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 

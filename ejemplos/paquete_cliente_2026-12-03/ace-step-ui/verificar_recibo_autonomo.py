@@ -564,6 +564,14 @@ CRITERIO_TAU = (
     "tau de Tijs: M_i=c(N)-c(N\\{i}), "
     "m_i=max_{S con i}(c(S)-sum_{j en S\\{i}} M_j), "
     "tau=m+lambda(M-m), lambda=(c(N)-sum m)/(sum M-sum m)")
+CRITERIO_TAU_TRIANGULACION = (
+    "triangulacion exacta (eta, tau, phi) sobre el mismo juego: eta = nucleolo "
+    "por cascada Simplex con residuo 0 y certificado dual balanceado; tau = "
+    "valor de Tijs con vector superior M, vector inferior m y lambda; phi = "
+    "valor de Shapley. Se publican las distancias l1 y linf de los tres pares, "
+    "la pertenencia al nucleo medida de eta, tau y phi, y la bandera "
+    "tau_cuasi_balanceado = (epsilon* <= 0). No se postula que tau este mas "
+    "cerca de eta que de la igualdad: se mide con `mas_cerca_de_eta`.")
 
 
 def _nk_vertices(g, clases):
@@ -3546,6 +3554,97 @@ def _nk_tau(g, clases):
     }
 
 
+def _nk_tau_triangulacion(g, clases):
+    """Triangula tau con el nucleolo Simplex y el valor de Shapley."""
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 7):
+        raise ValueError("tau-triangulacion requiere entre dos y siete clases")
+    idx = _nk_indices(clases)
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    cascada = _nk_cascada_simplex(g, clases)
+    eta = cascada["x"]
+    eps = cascada["epsilon"]
+    total = g(clases)
+    tau = _nk_tau(g, clases)
+    tau_vec = [Fraction(v["valor"]["num"], v["valor"]["den"])
+               for v in tau["valores"]]
+    phi = _nk_shapley_exacto(g, clases)
+    phi_vec = [phi[c] for c in clases]
+
+    def _exceso_max(vec):
+        return max(_nk_exceso(vec, idx, g, s) for s in propias)
+
+    def _distancias(a, b):
+        l1 = sum((abs(a[i] - b[i]) for i in range(k)), Fraction(0))
+        linf = max(abs(a[i] - b[i]) for i in range(k))
+        return {"l1": _nk_rat(l1), "linf": _nk_rat(linf)}
+
+    eficiente_eta = sum(eta, Fraction(0)) == total
+    eficiente_tau = sum(tau_vec, Fraction(0)) == total
+    eficiente_phi = sum(phi_vec, Fraction(0)) == total
+    eta_en_nucleo = eficiente_eta and _exceso_max(eta) <= 0
+    tau_en_nucleo = eficiente_tau and _exceso_max(tau_vec) <= 0
+    phi_en_nucleo = eficiente_phi and _exceso_max(phi_vec) <= 0
+    tau_cuasi_balanceado = eps <= 0
+    distancias = {
+        "eta_tau": _distancias(eta, tau_vec),
+        "eta_phi": _distancias(eta, phi_vec),
+        "tau_phi": _distancias(tau_vec, phi_vec),
+    }
+    linf_eta_tau = Fraction(distancias["eta_tau"]["linf"]["num"],
+                            distancias["eta_tau"]["linf"]["den"])
+    linf_eta_phi = Fraction(distancias["eta_phi"]["linf"]["num"],
+                            distancias["eta_phi"]["linf"]["den"])
+    mas_cerca_de_eta = linf_eta_tau <= linf_eta_phi
+    coincide = (k == 2 and tau["definido"] and eta == tau_vec
+                and tau_vec == phi_vec)
+    leyes = {
+        "eta_eficiente": eficiente_eta,
+        "shapley_eficiente": eficiente_phi,
+        "residuo_nulo": cascada["dof"] == 0,
+        "certificado_balanceado": bool(cascada["certificado"]["balanceada"]),
+        "eta_en_nucleo_es_epsilon_no_positivo": (
+            eta_en_nucleo == tau_cuasi_balanceado),
+        "tau_cuasi_balanceado_es_epsilon_no_positivo": (
+            tau_cuasi_balanceado == (eps <= 0)),
+        "tau_eficiencia_declarada": eficiente_tau == tau["eficiente"],
+        "tau_definido_implica_eficiencia": (
+            not tau["definido"] or tau["eficiente"]),
+        "coincidencia_k2_si_definido": (
+            k != 2 or not tau["definido"] or coincide),
+        "dist_inf_eta_tau_no_negativa": linf_eta_tau >= 0,
+        "mas_cerca_de_eta_medido": (
+            mas_cerca_de_eta == (linf_eta_tau <= linf_eta_phi)),
+    }
+    verificado = (cascada["verificado"] and all(leyes.values())
+                  and len(eta) == len(tau_vec) == len(phi_vec) == k)
+    return {
+        "metodo": "tau-triangulacion-v1",
+        "criterio": CRITERIO_TAU_TRIANGULACION,
+        "clases": list(clases),
+        "epsilon_least_core": _nk_rat(eps),
+        "tau_cuasi_balanceado": bool(tau_cuasi_balanceado),
+        "eta": [{"clase": c, "valor": _nk_rat(eta[i])}
+                for i, c in enumerate(clases)],
+        "tau": [dict(v) for v in tau["valores"]],
+        "shapley": [{"clase": c, "valor": _nk_rat(phi[c])}
+                    for c in clases],
+        "lambda_tau": tau["lambda"],
+        "tau_definido": bool(tau["definido"]),
+        "tau_en_nucleo": bool(tau_en_nucleo),
+        "eta_en_nucleo": bool(eta_en_nucleo),
+        "phi_en_nucleo": bool(phi_en_nucleo),
+        "distancias": distancias,
+        "dist_inf_eta_tau": distancias["eta_tau"]["linf"],
+        "dist_inf_eta_phi": distancias["eta_phi"]["linf"],
+        "mas_cerca_de_eta": bool(mas_cerca_de_eta),
+        "coincidencia_k2": bool(coincide),
+        "leyes": leyes,
+        "verificado": bool(verificado),
+    }
+
+
 CRITERIO_METRICAS = (
     "geometria afin del least core sobre los vertices exactos: baricentro = "
     "media de vertices; centro del cuerpo por triangulacion en la dimension "
@@ -4787,8 +4886,8 @@ def nucleolo_k(ak, g, clases, phi, e):
     n = len(clases)
     nombres = ("nucleolo", "epsilon_least_core", "kohlberg",
                "divergencia_shapley_nucleolo", "nucleo_vertices",
-               "intervalos_nucleo", "valor_tau", "metricas_nucleo",
-               "dividendos_harsanyi", "dualidad_bondareva",
+               "intervalos_nucleo", "valor_tau", "tau_triangulacion",
+               "metricas_nucleo", "dividendos_harsanyi", "dualidad_bondareva",
                "sensibilidad_dual", "transicion_camara",
                "reparacion_nucleo", "reparacion_canonica_l2",
                "nucleo_restaurado_canonico", "margen_chebyshev",
@@ -4824,6 +4923,8 @@ def nucleolo_k(ak, g, clases, phi, e):
         e.append("intervalos_nucleo: no coincide")
     if ak.get("valor_tau") != _nk_tau(g, clases):
         e.append("valor_tau: no coincide")
+    if ak.get("tau_triangulacion") != _nk_tau_triangulacion(g, clases):
+        e.append("tau_triangulacion: no coincide")
     if ak.get("metricas_nucleo") != _nk_metricas(
             g, clases, x, vertices, eps, g(clases)):
         e.append("metricas_nucleo: no coincide")
@@ -4891,8 +4992,8 @@ def acop_k(c, e):
     chk(e, clases == sorted(clases), "acoplamiento_k: orden de clases")
     extra = {"nucleolo", "epsilon_least_core", "kohlberg",
              "divergencia_shapley_nucleolo", "nucleo_vertices",
-             "intervalos_nucleo", "valor_tau", "metricas_nucleo",
-             "dividendos_harsanyi", "dualidad_bondareva",
+             "intervalos_nucleo", "valor_tau", "tau_triangulacion",
+             "metricas_nucleo", "dividendos_harsanyi", "dualidad_bondareva",
              "sensibilidad_dual", "transicion_camara",
              "reparacion_nucleo", "reparacion_canonica_l2",
              "nucleo_restaurado_canonico", "margen_chebyshev",

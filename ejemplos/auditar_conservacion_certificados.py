@@ -2317,6 +2317,10 @@ RAICES_K8_EXTERNAS = {
     "puente-unificado-obstruccion-v12": "~/puente-unificado-obstruccion",
     "puente-unificado-obstruccion-v13": "~/puente-unificado-obstruccion",
     "exact-lattice-quantiles-v28": "~/exact-lattice-quantiles",
+    "protocol-core-a34": "~/protocol-core",
+    "auditoria-circuitos-fp-v18": "~/auditoria-circuitos-fp",
+    "sintesis-corpus-b2b-v38": "~/sintesis-corpus-b2b",
+    "formalizacion-monotile-h37": "~/formalizacion-monotile",
 }
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
@@ -2627,6 +2631,33 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "commit": "c6851bacbcbafc9aa496d44d5935c85d2ca1f3fe",
         "artefactos": {},
         "textos": {"readme28": "README.md"},
+    },
+    # Acto 45 · H45_3: anillo 34 (energia de Kirchhoff, impedancia
+    # multiterminal y corte resistivo), H_ZK_39-40 (Tutte bivariado,
+    # dualidad de Whitney y flujos F_p en R1CS), transporte v3.8.0
+    # (74 ciclos, 60 triangulos y pre-nucleolo de coste con dual
+    # balanceado) y H37 (entrelazamiento A2, area mu^2 y Euler-Poincare
+    # en 6 terminos) en pines sufijados, sin mover ninguna ley ya medida.
+    "protocol-core-a34": {
+        "commit": "1ed4a79",
+        "artefactos": {},
+        "textos": {"anillos34": "COMPOSICION.md"},
+    },
+    "auditoria-circuitos-fp-v18": {
+        "commit": "949a25b",
+        "artefactos": {},
+        "textos": {"readme34": "README.md",
+                   "teoria34": "TEORIA_CIRCUITOS_FP.md"},
+    },
+    "sintesis-corpus-b2b-v38": {
+        "commit": "1cfdeee",
+        "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
+        "textos": {"scb34": "SINTESIS_TEORICA_CORPUS.md"},
+    },
+    "formalizacion-monotile-h37": {
+        "commit": "e6406aa",
+        "artefactos": {"layout37": "LAYOUT_H37_Z12.json"},
+        "textos": {"readme37": "README.md"},
     },
 }
 
@@ -13234,6 +13265,488 @@ def k8_elq_readme28(reg: Registro, rel: str, texto: str) -> None:
             "la frontera se acota a los 229 items medidos")
 
 
+def k8_protocol_anillos34(reg: Registro, rel: str, texto: str) -> None:
+    """Anillo 34: energia de Kirchhoff, impedancia multiterminal y Cheeger."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.34.titulo", rel, True,
+            "### Atribución de energía de Kirchhoff, impedancia "
+            "multiterminal y corte resistivo" in texto,
+            "el anillo 34 abre la atribucion de energia")
+    _k8_ley(reg, f"K8.{rel}.34.banderas", rel, True,
+            all(f in plano for f in (
+                "`atribucion_energia_kirchhoff` (exige "
+                "`sensibilidad_kirchhoff_braess`)",
+                "`impedancia_multiterminal` (exige "
+                "`atribucion_energia_kirchhoff`)",
+                "`cheeger_resistivo_corte` (exige "
+                "`impedancia_multiterminal`)")),
+            "la cascada opt-in encadena las tres banderas")
+    _k8_ley(reg, f"K8.{rel}.34.energia", rel, True,
+            "E_e = Σ_{s<t} (i_e^{s,t})² = n_C · d_biharm²(e)" in plano,
+            "la energia por arista es la corriente al cuadrado")
+    _k8_ley(reg, f"K8.{rel}.34.particion", rel, True,
+            "η_e = E_e / K_f(C)" in plano
+            and "d_biharm²(e) / T₁(C)" in plano,
+            "la particion divide la energia entre la traza")
+    _k8_ley(reg, f"K8.{rel}.34.tabla", rel, True,
+            "| K4 | `1/6` en las seis | `3` | `3/4` |" in plano
+            and "| pata | `(8/57, 11/57, 11/57, 9/19)` | `19/3` | `19/12` |"
+            in plano,
+            "las ocho particiones exactas se publican")
+    _k8_ley(reg, f"K8.{rel}.34.kkt", rel, True,
+            "R_eff(A, B) = α − β, C_eff(A, B) = 1 / R_eff(A, B)." in plano,
+            "la impedancia multiterminal resuelve el KKT exacto")
+    _k8_ley(reg, f"K8.{rel}.34.carga", rel, True,
+            "la carga de `A` suma `1` y la de `B` suma `−1`" in plano,
+            "las cargas de los terminales suman uno y menos uno")
+    _k8_ley(reg, f"K8.{rel}.34.singletons", rel, True,
+            "R_eff({u}, {v}) = R_uv" in plano,
+            "para singletons se recupera la resistencia ordinaria")
+    _k8_ley(reg, f"K8.{rel}.34.rayleigh", rel, True,
+            "La **monotonía de Rayleigh** exige que ampliar los terminales "
+            "no aumente la resistencia" in plano
+            and "R_eff(A', B') ≤ R_eff(A, B)" in plano,
+            "ampliar terminales no aumenta la resistencia")
+    _k8_ley(reg, f"K8.{rel}.34.k4", rel, True,
+            "En K4 todo par de hojas vale `1/2` y los cortes bipartitos "
+            "`1/4`; en C4 son `1` y `1/2`" in plano,
+            "K4 y C4 publican sus resistencias bipartitas")
+    _k8_ley(reg, f"K8.{rel}.34.exhaustivo", rel, True,
+            "66 495 comparaciones sin una sola violación" in plano,
+            "la comprobacion exhaustiva cubre 66 495 pares")
+    _k8_ley(reg, f"K8.{rel}.34.cheeger", rel, True,
+            "h(C) = min { |∂S| / |S| : ∅ ≠ S ⊂ C, |S| ≤ |C|/2 }" in plano,
+            "la constante de Cheeger minimiza el corte relativo")
+    _k8_ley(reg, f"K8.{rel}.34.sandwich", rel, True,
+            "1/|∂S| ≤ R_eff(S, S̄) ≤ (1/(|S||S̄|)) Σ_{u∈S, v∈S̄} R_uv"
+            in plano,
+            "el sandwich resistivo acota cada corte")
+    _k8_ley(reg, f"K8.{rel}.34.constantes", rel, True,
+            "Los valores exactos de la constante son `2` en K4 y K3, `1` "
+            "en C4, `1/2` en P4, y `1` en `K_{1,3}`, la pata, P3 y K2"
+            in plano,
+            "la constante vale 2, 1, 1/2 y 1 segun el grafo")
+    _k8_ley(reg, f"K8.{rel}.34.equipotencia", rel, True,
+            "el criterio de equipotencia es, por tanto, "
+            "`R_eff(S, S̄) = 1/|∂S|`" in plano,
+            "equipotencia equivale a la cota inferior")
+    _k8_ley(reg, f"K8.{rel}.34.forma", rel, True,
+            "sin ellas no se emite ningún campo del 34 y los digests de "
+            "los anillos 5 a 33 son idénticos byte a byte" in plano,
+            "sin banderas el digest de 5 a 33 queda byte a byte")
+    _k8_ley(reg, f"K8.{rel}.34.campos", rel, True,
+            "refuta cada uno de los 33 campos movidos a mano" in plano,
+            "el verificador refuta los 33 campos movidos")
+    _k8_ley(reg, f"K8.{rel}.34.marcas", rel, True,
+            all(f"P-341{c}" in plano for c in "abcdefghij"),
+            "el anillo 34 cita P-341a a P-341j")
+
+
+def _k8_acfp_v20(reg: Registro, rel: str, texto: str,
+                 teoria: bool) -> None:
+    """H_ZK_39 y H_ZK_40 (v2.0.0): Tutte bivariado y flujos en R1CS."""
+    plano = re.sub(r"\s+", " ", texto)
+    if teoria:
+        _k8_ley(reg, f"K8.{rel}.34t.titulo", rel, True,
+                "## 44. Polinomio de Tutte, dualidad de Whitney y flujos "
+                "sobre \\(\\mathbb F_p\\) (H_ZK_39)" in texto,
+                "la teoria abre la seccion 44")
+        _k8_ley(reg, f"K8.{rel}.34t.formula", rel, True,
+                "T_G(x,y)=\\sum_{A\\subseteq E}(x-1)^{c(A)-c(G)} "
+                "(y-1)^{|A|-|V|+c(A)}" in plano,
+                "Tutte suma sobre los subconjuntos de aristas")
+        _k8_ley(reg, f"K8.{rel}.34t.recurrencia", rel, True,
+                "para un puente, \\(T_G=x\\,T_{G/e}\\); para un lazo, "
+                "\\(T_G=y\\,T_{G\\setminus e}\\)" in plano,
+                "la recurrencia trata puentes y lazos")
+        _k8_ley(reg, f"K8.{rel}.34t.polinomio", rel, True,
+                "T_{K_4}(x,y)=x^3+3x^2+2x+4xy+2y+3y^2+y^3," in plano,
+                "el tetraedro publica su polinomio bivariado")
+        _k8_ley(reg, f"K8.{rel}.34t.evaluaciones", rel, True,
+                all(f in plano for f in (
+                    "T_G(1,1)&=\\#\\{\\text{árboles abarcadores}\\}",
+                    "T_G(2,1)&=\\#\\{\\text{bosques abarcadores}\\}",
+                    "T_G(2,0)&=\\#\\{\\text{orientaciones acíclicas}\\}")),
+                "las evaluaciones estructurales se certifican")
+        _k8_ley(reg, f"K8.{rel}.34t.valores", rel, True,
+                "Para \\(K_4\\) valen \\(16,38,38,24,24\\)" in plano,
+                "K4 publica 16, 38, 38, 24 y 24")
+        _k8_ley(reg, f"K8.{rel}.34t.dualidad", rel, True,
+                "\\(T_{G^*}(x,y)=T_G(y,x)\\)" in plano
+                and "\\(K_4\\sim K_4^*\\) (autodual, 4 caras y grado 3)"
+                in plano,
+                "Whitney certifica el dual y K4 autodual")
+        _k8_ley(reg, f"K8.{rel}.34t.flujos", rel, True,
+                "F_G(p)=(-1)^{|E|-|V|+c(G)}\\,T_G(0,1-p)" in plano,
+                "los flujos nulos evaluan Tutte en (0, 1-p)")
+        _k8_ley(reg, f"K8.{rel}.34t.conteo", rel, True,
+                "En \\(K_4\\) y \\(p=5\\) hay 24 flujos sin ceros; en "
+                "\\(C_3\\) hay 4." in plano,
+                "K4 publica 24 flujos y C3 publica 4")
+        _k8_ley(reg, f"K8.{rel}.34t.tabla", rel, True,
+                "| \\(K_4\\) | \\(x^3+3x^2+2x+4xy+2y+3y^2+y^3\\) | 16 | 38 "
+                "| 38 | 24 | 24 | 24 |" in plano,
+                "la tabla de Tutte y F_G(5) se publica")
+        _k8_ley(reg, f"K8.{rel}.34t.titulo40", rel, True,
+                "## 45. Flujos nulos en ningún lugar en R1CS binario "
+                "(H_ZK_40)" in texto,
+                "la teoria abre la seccion 45")
+        _k8_ley(reg, f"K8.{rel}.34t.kcl", rel, True,
+                "f_{01}+f_{02}+f_{03}&=0" in plano,
+                "las cuatro KCL se publican")
+        _k8_ley(reg, f"K8.{rel}.34t.testigo", rel, True,
+                "f=(3,-1,-2,4,-1,3),\\qquad \\nu_e=f_e^{-1}" in plano,
+                "el testigo valido no tiene ceros")
+        _k8_ley(reg, f"K8.{rel}.34t.sellado", rel, True,
+                "el modelo sellado tiene 10 restricciones" in plano,
+                "el modelo sellado impone 10 restricciones")
+        _k8_ley(reg, f"K8.{rel}.34t.forja", rel, True,
+                "f=(3,-1,-2,1,2,0)" in plano
+                and "El auditor sintetiza ese testigo" in plano,
+                "la forja mata la arista f_23")
+        _k8_ley(reg, f"K8.{rel}.34t.dimension", rel, True,
+                "el espacio de ciclos tiene dimensión \\(6-3=3\\)" in plano,
+                "K4 tiene tres ciclos independientes")
+        _k8_ley(reg, f"K8.{rel}.34t.tabla40", rel, True,
+                "| `tutte_flujos_sellada_bn254` | 10 | sí | 0 | no | "
+                "`flujo_valido_sin_ceros` | 0 |" in plano,
+                "las dos variantes publican restricciones y RC")
+        _k8_ley(reg, f"K8.{rel}.34t.verificador", rel, True,
+                "Es una comprobación suficiente, no una base de Gröbner de "
+                "trece variables." in plano,
+                "la pertenencia se decide sin base de Grobner")
+        _k8_ley(reg, f"K8.{rel}.34t.puente", rel, True,
+                "Un puente forzaría el mismo desenlace que una arista "
+                "muerta" in plano,
+                "un puente anula todo flujo")
+        return
+    _k8_ley(reg, f"K8.{rel}.34r.titulo39", rel, True,
+            "## Polinomio de Tutte y flujos `v2.0.0`: H_ZK_39" in texto,
+            "el README abre H_ZK_39")
+    _k8_ley(reg, f"K8.{rel}.34r.recurrencia", rel, True,
+            "una arista regular aporta" in plano
+            and "un puente" in plano and "un lazo" in plano,
+            "la recurrencia contrae, poda puentes y borra lazos")
+    _k8_ley(reg, f"K8.{rel}.34r.polinomio", rel, True,
+            "T_{K_4}(x,y)=x^3+3x^2+2x+4xy+2y+3y^2+y^3 ." in plano,
+            "el tetraedro publica su polinomio")
+    _k8_ley(reg, f"K8.{rel}.34r.tabla", rel, True,
+            "| \\(K_4\\) | \\(x^3+3x^2+2x+4xy+2y+3y^2+y^3\\) | 16 | 38 | "
+            "38 | 24 | 24 | 24 |" in plano,
+            "la tabla contrasta Tutte con conteos brutos")
+    _k8_ley(reg, f"K8.{rel}.34r.dualidad", rel, True,
+            "\\(T_{G^*}(x,y)=T_G(y,x)\\)" in plano
+            and "\\(K_{1,3}\\sim L_3\\)" in plano,
+            "el dual de Whitney intercambia x e y")
+    _k8_ley(reg, f"K8.{rel}.34r.flujos", rel, True,
+            "\\(F_G(p)=(-1)^{|E|-|V|+c}T_G(0,1-p)\\)" in plano,
+            "F_G evalua Tutte en (0, 1-p)")
+    _k8_ley(reg, f"K8.{rel}.34r.pata", rel, True,
+            "La pata anula \\(F_G(p)\\) porque ningún ciclo atraviesa su "
+            "puente." in plano,
+            "la pata anula F_G por su puente")
+    _k8_ley(reg, f"K8.{rel}.34r.titulo40", rel, True,
+            "## Flujos en R1CS `v2.0.0`: H_ZK_40" in texto,
+            "el README abre H_ZK_40")
+    _k8_ley(reg, f"K8.{rel}.34r.cables", rel, True,
+            "usa trece cables" in plano
+            and "10 restricciones en total" in plano,
+            "trece cables y diez restricciones")
+    _k8_ley(reg, f"K8.{rel}.34r.testigo", rel, True,
+            "\\(f=(3,-1,-2,4,-1,3)\\)" in plano
+            and "`flujo_valido_sin_ceros` con `RC 0`" in plano,
+            "el testigo sin ceros clasifica con RC 0")
+    _k8_ley(reg, f"K8.{rel}.34r.forja", rel, True,
+            "\\(f=(3,-1,-2,1,2,0)\\)" in plano
+            and "`vulnerable_flujo_con_ceros` y devuelve `RC 2`" in plano,
+            "la forja clasifica vulnerable con RC 2")
+    _k8_ley(reg, f"K8.{rel}.34r.dimension", rel, True,
+            "La incidencia de \\(K_4\\) tiene rango 3" in plano,
+            "K4 tiene rango 3 y tres ciclos")
+    _k8_ley(reg, f"K8.{rel}.34r.tabla40", rel, True,
+            "| `tutte_flujos_sellada_bn254` | 10 | sí | 0 | no | "
+            "`flujo_valido_sin_ceros` | 0 |" in plano,
+            "las dos variantes publican restricciones y RC")
+
+
+def k8_acfp_readme34(reg: Registro, rel: str, texto: str) -> None:
+    """README v2.0.0: H_ZK_39 y H_ZK_40."""
+    _k8_acfp_v20(reg, rel, texto, False)
+
+
+def k8_acfp_teoria34(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA v2.0.0: secciones 44 y 45."""
+    _k8_acfp_v20(reg, rel, texto, True)
+
+
+def k8_scb_v38(reg: Registro, rel: str, doc: dict) -> None:
+    """`RECIBO_MAESTRO_CORPUS` v3.8.0: transporte y pre-nucleolo de coste."""
+    _k8_ley(reg, f"K8.{rel}.v38.version", rel, "3.8.0", doc.get("version"),
+            "el pin mide la version 3.8.0")
+    transporte = (doc.get("transporte")
+                  if isinstance(doc.get("transporte"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.v38.ciclos", rel, 74,
+            transporte.get("ciclos"), "hay 74 ciclos simples dirigidos")
+    _k8_ley(reg, f"K8.{rel}.v38.longitudes", rel,
+            {"3": 20, "4": 30, "5": 24}, transporte.get("por_longitud"),
+            "los ciclos se reparten 20, 30 y 24 por longitud")
+    _k8_ley(reg, f"K8.{rel}.v38.holonomia", rel, "1/1",
+            transporte.get("holonomia_maxima"),
+            "la holonomia maxima es la unidad")
+    _k8_ley(reg, f"K8.{rel}.v38.unidad", rel, 74,
+            transporte.get("holonomia_unidad"),
+            "los 74 ciclos tienen holonomia 1/1")
+    _k8_ley(reg, f"K8.{rel}.v38.desviacion", rel, "0/1",
+            transporte.get("desviacion_maxima"),
+            "la desviacion maxima es nula")
+    _k8_ley(reg, f"K8.{rel}.v38.triangulos", rel, 60,
+            transporte.get("triangulos_ordenados"),
+            "se declaran 60 triangulos ordenados")
+    _k8_ley(reg, f"K8.{rel}.v38.triviales", rel, 60,
+            transporte.get("triangulos_ordenados_triviales"),
+            "los 60 triangulos son triviales")
+    _k8_ley(reg, f"K8.{rel}.v38.ley", rel,
+            "g_ij = d_j / d_i; Hol(ciclo) = producto de g = 1",
+            transporte.get("ley"), "la conexion de calibre es puro cociente")
+
+    consistencia = (doc.get("consistencia")
+                    if isinstance(doc.get("consistencia"), dict) else {})
+    detalle = (consistencia.get("detalle")
+               if isinstance(consistencia.get("detalle"), list) else [])
+    _k8_ley(reg, f"K8.{rel}.v38.reglas", rel, 15,
+            consistencia.get("reglas"), "se declaran 15 reglas")
+    _k8_ley(reg, f"K8.{rel}.v38.discrepancias", rel, 0,
+            consistencia.get("discrepancias"), "no hay discrepancias")
+    _k8_ley(reg, f"K8.{rel}.v38.detalle", rel, 15, len(detalle),
+            "la consistencia detalla las 15 reglas")
+    _k8_ley(reg, f"K8.{rel}.v38.ok", rel, 0,
+            sum(1 for d in detalle if isinstance(d, dict)
+                and d.get("ok") is not True),
+            "las 15 reglas declaran ok")
+    resumen = doc.get("resumen") if isinstance(doc.get("resumen"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.v38.dominios", rel, 5,
+            resumen.get("dominios"), "el corpus mide cinco dominios")
+    _k8_ley(reg, f"K8.{rel}.v38.medidas", rel, 37,
+            resumen.get("medidas"), "el corpus declara 37 medidas")
+    _k8_ley(reg, f"K8.{rel}.v38.origenes", rel, 17,
+            resumen.get("origenes"), "el corpus declara 17 origenes")
+
+    nucleolo = (doc.get("nucleolo")
+                if isinstance(doc.get("nucleolo"), dict) else {})
+    coste = (nucleolo.get("contraste_coste")
+             if isinstance(nucleolo.get("contraste_coste"), dict) else {})
+    juego = coste.get("juego") if isinstance(coste.get("juego"), dict) else {}
+    nu = [_racional(v) for v in juego.get("nu") or []]
+    c = juego.get("c") or []
+    if nu and all(v is not None for v in nu):
+        _k8_ley(reg, f"K8.{rel}.v38.eficiencia", rel,
+                _entero(c[-1]) if c else None, sum(nu),
+                "la suma de nu es c(union) = 0")
+    niveles = [n for n in juego.get("niveles") or [] if isinstance(n, dict)]
+    _k8_ley(reg, f"K8.{rel}.v38.niveles", rel, 2, len(niveles),
+            "el juego de coste publica dos niveles")
+    _k8_ley(reg, f"K8.{rel}.v38.balanceadas", rel, True,
+            all(n.get("balanceada") is True for n in niveles),
+            "cada nivel es una coleccion balanceada")
+    _k8_ley(reg, f"K8.{rel}.v38.certificadas", rel, 1,
+            sum(1 for n in niveles if n.get("certifica_epsilon") is True),
+            "solo el nivel de epsilon certifica el exceso")
+    testigo = (coste.get("testigo_declarado")
+               if isinstance(coste.get("testigo_declarado"), dict) else {})
+    kohlberg = (testigo.get("kohlberg")
+                if isinstance(testigo.get("kohlberg"), dict) else {})
+    kniveles = [n for n in kohlberg.get("niveles") or []
+                if isinstance(n, dict)]
+    _k8_ley(reg, f"K8.{rel}.v38.dual", rel, True,
+            kohlberg.get("medidos") == len(kniveles)
+            and all(n.get("balanceada") is True for n in kniveles),
+            "el pre-nucleolo de coste certifica su dual balanceado")
+    divergencia = (nucleolo.get("divergencias_shapley_nucleolo")
+                   if isinstance(nucleolo.get("divergencias_shapley_nucleolo"),
+                                 dict) else {})
+    b4 = divergencia.get("B_4") if isinstance(divergencia.get("B_4"),
+                                              dict) else {}
+    phi = [_racional(v) for v in b4.get("shapley") or []]
+    nu4 = [_racional(v) for v in b4.get("nu") or []]
+    if phi and len(phi) == len(nu4) and all(v is not None
+                                           for v in phi + nu4):
+        _k8_ley(reg, f"K8.{rel}.v38.l1", rel, _racional(b4.get("l1")),
+                sum(abs(a - b) for a, b in zip(phi, nu4)),
+                "l1 = suma |phi_i - nu_i| = 4/3")
+
+
+def k8_scb_v38_teoria(reg: Registro, rel: str, texto: str) -> None:
+    """SINTESIS v3.8.0: transporte de calibre puro y sus falsadores."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.v38t.seccion", rel, True,
+            "### 4.9 Transporte, holonomía, nucleolo y clasificación de "
+            "deriva — `transporte` y `nucleolo`" in texto,
+            "la sintesis abre la seccion 4.9")
+    _k8_ley(reg, f"K8.{rel}.v38t.calibre", rel, True,
+            "La conexión declarada es de calibre puro: `g_{ij} = d_j/d_i`"
+            in plano,
+            "la conexion es un cociente de distancias")
+    _k8_ley(reg, f"K8.{rel}.v38t.ciclos", rel, True,
+            "hay `74` ciclos simples dirigidos" in plano,
+            "el transporte se cierra sobre 74 ciclos")
+    _k8_ley(reg, f"K8.{rel}.v38t.longitudes", rel, True,
+            "`20` de longitud `3`, `30` de longitud `4` y `24` de "
+            "longitud `5`" in plano,
+            "los ciclos se reparten 20, 30 y 24")
+    _k8_ley(reg, f"K8.{rel}.v38t.unidad", rel, True,
+            "los `74` tienen holonomía `1/1`" in plano,
+            "los 74 ciclos tienen holonomia unidad")
+    _k8_ley(reg, f"K8.{rel}.v38t.triangulos", rel, True,
+            "el recibo declara `60` triángulos ordenados, y los `60` son "
+            "triviales" in plano,
+            "los 60 triangulos ordenados son triviales")
+    _k8_ley(reg, f"K8.{rel}.v38t.falsador", rel, True,
+            "El falsador introduce una torsión `3/2` en la arista `(0,1)`"
+            in plano
+            and "`15` ciclos que contienen esa arista dejan de ser "
+                "triviales y la holonomía máxima sube a `3/2`" in plano,
+            "la torsion 3/2 rompe 15 ciclos")
+    _k8_ley(reg, f"K8.{rel}.v38t.tautologia", rel, True,
+            "una conexión que cerrara siempre no sería una ley, sería una "
+            "tautología" in plano,
+            "una conexion trivial no es una ley")
+
+
+def k8_fm_h37_layout(reg: Registro, rel: str, doc: dict) -> None:
+    """`LAYOUT_H37_Z12`: entrelazamiento A2, area mu^2 y Euler-Poincare."""
+    cuerpo = {k: v for k, v in doc.items() if k != "sha256"}
+    _k8_ley(reg, f"K8.{rel}.37.sello", rel, doc.get("sha256"),
+            _sha256(_canon(cuerpo)),
+            "el layout se sella sobre su cuerpo sin sha256")
+    bloque = (doc.get("entrelazamiento_a2_area_spectre")
+              if isinstance(doc.get("entrelazamiento_a2_area_spectre"),
+                            dict) else {})
+    ent = (bloque.get("entrelazamiento")
+           if isinstance(bloque.get("entrelazamiento"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.37.entrelazamiento", rel, True,
+            ent.get("cambio_de_base") == "m = C_A2 k"
+            and ent.get("s1") is True and ent.get("s2") is True
+            and ent.get("metrico") is True and ent.get("adjunta_2Q") is True
+            and ent.get("cartan_raices_no_transporta") is True,
+            "raices y pesos se entrelazan por la adjunta")
+    area = bloque.get("area") if isinstance(bloque.get("area"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.37.mu2", rel, [7, 8, 0, -4],
+            area.get("mu2"), "mu^2 se escribe (7,8,0,-4)")
+    _k8_ley(reg, f"K8.{rel}.37.polinomio", rel, True,
+            area.get("polinomio_minimo") is True
+            and area.get("unidad") is True and area.get("norma") == 1,
+            "mu^2 cumple su polinomio minimo y es unidad")
+    _k8_ley(reg, f"K8.{rel}.37.matspec", rel, [[11, 8], [4, 3]],
+            area.get("matSpec2"), "M_Spec^2 es [[11,8],[4,3]]")
+    _k8_ley(reg, f"K8.{rel}.37.traza", rel, (14, 1),
+            (area.get("traza"), area.get("det")),
+            "M_Spec^2 tiene traza 14 y determinante 1")
+    _k8_ley(reg, f"K8.{rel}.37.potencias", rel, [1, 0, 0, 0],
+            (area.get("potencias") or [None])[0],
+            "la potencia cero de mu^2 es 1")
+    pop = (bloque.get("matPop") if isinstance(bloque.get("matPop"),
+                                              dict) else {})
+    _k8_ley(reg, f"K8.{rel}.37.matpop", rel, [[7, 1], [6, 1]],
+            pop.get("matriz"), "M_pop es [[7,1],[6,1]]")
+    _k8_ley(reg, f"K8.{rel}.37.poblaciones", rel, [1, 0],
+            (pop.get("poblaciones") or [None])[0],
+            "la generacion cero es (1,0)")
+    _k8_ley(reg, f"K8.{rel}.37.aperiodicidad", rel, False,
+            pop.get("afirma_aperiodicidad"),
+            "no se afirma aperiodicidad global")
+    euler = (bloque.get("euler_poincare")
+             if isinstance(bloque.get("euler_poincare"), dict) else {})
+    terminos = (euler.get("terminos_6")
+                if isinstance(euler.get("terminos_6"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.37.euler6", rel,
+            ([14, 26, 30, 20, 6, 1], [1, 1, 8, 8, 3, 0], 3),
+            (terminos.get("C"), terminos.get("betti"), terminos.get("chi")),
+            "los seis terminos suman chi = 3")
+    corpus = (euler.get("corpus_6")
+              if isinstance(euler.get("corpus_6"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.37.corpus", rel,
+            ([2365, 2694, 331, 0, 0, 0], 2),
+            (corpus.get("C"), corpus.get("chi")),
+            "el corpus truncado tiene chi = 2")
+    mv = (euler.get("mayer_vietoris")
+          if isinstance(euler.get("mayer_vietoris"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.37.mayer", rel,
+            (0, 1, 1, 0, 0, True),
+            (mv.get("h14"), mv.get("h15"), mv.get("limpio"),
+             mv.get("corona"), mv.get("union"), mv.get("aditividad")),
+            "Mayer-Vietoris cierra 0 + 1 - 1 = 0")
+
+
+def k8_fm_readme37(reg: Registro, rel: str, texto: str) -> None:
+    """README H37: entrelazamiento A2, area mu^2 y Euler-Poincare."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.37r.titulo", rel, True,
+            "## 49. `H37`: entrelazamiento `A2`, factor de área `μ²` y "
+            "Euler–Poincaré en 6 términos" in texto,
+            "el README abre H37")
+    _k8_ley(reg, f"K8.{rel}.37r.entrelazamiento", rel, True,
+            "s₁(C k) = C(r₁ k), s₂(C k) = C(r₂ k), 2 Q_{A₂}(C k) = "
+            "3 (kᵀC_{A₂}k)." in plano,
+            "raices y pesos se entrelazan con el factor 3")
+    _k8_ley(reg, f"K8.{rel}.37r.adjunta", rel, True,
+            "La forma que se transporta es la **adjunta**, no la de Cartan "
+            "en raíces" in plano,
+            "se transporta la forma adjunta, no la de Cartan")
+    _k8_ley(reg, f"K8.{rel}.37r.falsa", rel, True,
+            "la identidad falsa `formaCartan(Ck) = kᵀCk` **no** se declara"
+            in plano,
+            "la identidad falsa se excluye explicitamente")
+    _k8_ley(reg, f"K8.{rel}.37r.mu2", rel, True,
+            "`μ² = (7,8,0,−4)` es el cuadrado exacto de `μ = 2 + √3`"
+            in plano,
+            "mu^2 se escribe (7,8,0,-4)")
+    _k8_ley(reg, f"K8.{rel}.37r.polinomio", rel, True,
+            "cumple `(μ²)² − 14μ² + 1 = 0`" in plano,
+            "mu^2 cumple su polinomio minimo")
+    _k8_ley(reg, f"K8.{rel}.37r.matspec", rel, True,
+            "`M_Spec² = [[11,8],[4,3]]` tiene traza `14`, determinante `1`"
+            in plano,
+            "M_Spec^2 tiene traza 14 y determinante 1")
+    _k8_ley(reg, f"K8.{rel}.37r.matpop", rel, True,
+            "`M_pop = [[7,1],[6,1]]` es unimodular" in plano,
+            "M_pop es unimodular")
+    _k8_ley(reg, f"K8.{rel}.37r.poblaciones", rel, True,
+            "(1,0), (7,6), (55,48), (433,378), (3409,2976), (26839,23430), "
+            "(211303,184464)" in plano,
+            "las poblaciones Spectre/Mystic se publican")
+    _k8_ley(reg, f"K8.{rel}.37r.euler", rel, True,
+            "β₀ − β₁ + β₂ − β₃ + β₄ − β₅ = C₀ − C₁ + C₂ − C₃ + C₄ − C₅"
+            in plano,
+            "la cancelacion alternante llega a seis terminos")
+    _k8_ley(reg, f"K8.{rel}.37r.mayer", rel, True,
+            "χ(A ∪ B) + χ(A ∩ B) = χ(A) + χ(B)" in plano,
+            "Mayer-Vietoris suma la union y la interseccion")
+    _k8_ley(reg, f"K8.{rel}.37r.tabla", rel, True,
+            "| 6 términos | `(14,26,30,20,6,1)` | `(13,12,10,2,1)` | "
+            "`(1,1,8,8,3,0)` | 3 |" in plano,
+            "los seis terminos publican rangos, Betti y chi")
+    _k8_ley(reg, f"K8.{rel}.37r.corpus", rel, True,
+            "| corpus truncado | `(2365,2694,331,0,0,0)` | "
+            "`(2361,331,0,0,0)` | `(4,2,0,0,0,0)` | 2 |" in plano,
+            "el corpus truncado publica chi = 2")
+    _k8_ley(reg, f"K8.{rel}.37r.mv", rel, True,
+            "`χ(h14) = 0`, `χ(h15) = 1`, `χ(limpio) = 1`, "
+            "`χ(corona) = 0`, y `0 + 1 − 1 = 0`" in plano,
+            "Mayer-Vietoris cierra 0 + 1 - 1 = 0")
+    _k8_ley(reg, f"K8.{rel}.37r.lean", rel, True,
+            "`EntrelazamientoA2AreaSpectreEuler6H37.lean` (427 líneas, "
+            "16 878 bytes)" in plano
+            and "0 `sorry`, 0 `admit`, 0 `axiom` propio" in plano,
+            "el certificado Lean declara 427 lineas sin sorry")
+    _k8_ley(reg, f"K8.{rel}.37r.limite", rel, True,
+            "**no** afirma aperiodicidad global" in plano,
+            "no se afirma aperiodicidad global")
+    _k8_ley(reg, f"K8.{rel}.37r.forma", rel, True,
+            "Sin el flag la salida es **byte a byte** la de `f5ea7aa`"
+            in plano,
+            "sin flag la salida queda byte a byte")
+
+
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
     ("protocol-core", "anillos10_12"): k8_protocol_anillos,
@@ -13355,6 +13868,12 @@ K8_TEXTOS = {
     ("formalizacion-monotile-h32", "readme30"): k8_fm_readme30,
     ("formalizacion-monotile-h32", "readme31"): k8_fm_readme31,
     ("formalizacion-monotile-h32", "readme32"): k8_fm_readme32,
+    # Acto 45 · H45_3: anillo 34, H_ZK_39-40, transporte v3.8.0 y H37.
+    ("protocol-core-a34", "anillos34"): k8_protocol_anillos34,
+    ("auditoria-circuitos-fp-v18", "readme34"): k8_acfp_readme34,
+    ("auditoria-circuitos-fp-v18", "teoria34"): k8_acfp_teoria34,
+    ("sintesis-corpus-b2b-v38", "scb34"): k8_scb_v38_teoria,
+    ("formalizacion-monotile-h37", "readme37"): k8_fm_readme37,
 }
 
 
@@ -13411,6 +13930,10 @@ def auditar_externos(raices: dict[str, Path],
             k8_ief_m12(reg, rel, doc)
         elif nombre == "sintesis-corpus-b2b" and clave == "maestro":
             k8_scb_maestro(reg, rel, doc, elq)
+        elif nombre == "sintesis-corpus-b2b-v38" and clave == "maestro":
+            k8_scb_v38(reg, rel, doc)
+        elif nombre == "formalizacion-monotile-h37" and clave == "layout37":
+            k8_fm_h37_layout(reg, rel, doc)
         elif nombre == "protocol-core" and clave == "recibo":
             k8_protocol_nodal(reg, rel, doc)
         elif nombre == "auditoria-circuitos-fp" and clave == "recibo":
@@ -15090,6 +15613,10 @@ _MUTACIONES_EXTERNAS = (
     ("formalizacion-monotile", "indice_progresivo",
      ("modulos", "FormalizacionMonotile/Topologia/FusionPesosA2H24.lean",
       "lineas")),
+    # Acto 45 · H45_3: transporte v3.8.0 y area mu^2 del layout H37.
+    ("sintesis-corpus-b2b-v38", "maestro", ("transporte", "ciclos")),
+    ("formalizacion-monotile-h37", "layout37",
+     ("entrelazamiento_a2_area_spectre", "area", "traza")),
 )
 
 
@@ -15277,6 +15804,17 @@ _MUTACIONES_EXTERNAS_TEXTO = (
     ("puente-unificado-obstruccion-v13", "teoria45", "**7767**"),
     ("exact-lattice-quantiles-v28", "readme28",
      "= 75/1 + 2341463/45045"),
+    # Acto 45 · H45_3: una aguja por texto nuevo, atada a una ley que la mide.
+    ("protocol-core-a34", "anillos34",
+     "| K4 | `1/6` en las seis | `3` | `3/4` |"),
+    ("auditoria-circuitos-fp-v18", "readme34",
+     "T_{K_4}(x,y)=x^3+3x^2+2x+4xy+2y+3y^2+y^3 ."),
+    ("auditoria-circuitos-fp-v18", "teoria34",
+     "T_{K_4}(x,y)=x^3+3x^2+2x+4xy+2y+3y^2+y^3,"),
+    ("sintesis-corpus-b2b-v38", "scb34",
+     "hay `74` ciclos simples dirigidos"),
+    ("formalizacion-monotile-h37", "readme37",
+     "`μ² = (7,8,0,−4)`"),
 )
 
 
