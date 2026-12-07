@@ -3273,6 +3273,52 @@ def _self_test() -> int:
                       f"cert={_r45k7['certificado']['balanceada']} "
                       f"dEt={_t45k7['dist_inf_eta_tau']['texto']}"))
 
+        # --- H46_2 · caracterizacion de Harsanyi y cuadrangulo: un canario
+        # por campo exacto —signo de los dividendos, soporte no nulo,
+        # identidad Banzhaf-Harsanyi, pertenencia de Banzhaf al nucleo y la
+        # distancia linf eta-Banzhaf— re-sellando el paquete y exigiendo rc 3.
+        doc_s46 = _copy.deepcopy(res_k["rec"])
+        fila = doc_s46["acoplamiento_k"]["dividendos_harsanyi"][
+            "caracterizacion_signo"]
+        fila["submodular_por_signo"] = not fila["submodular_por_signo"]
+        casos.append(("cliente_k_harsanyi_signo",
+                      _resellar(doc_s46, raiz / "cliente-k-h46-signo")
+                      == 3,
+                      "caracterizacion de signo incoherente -> rc 3"))
+        doc_n46 = _copy.deepcopy(res_k["rec"])
+        fila = doc_n46["acoplamiento_k"]["dividendos_harsanyi"][
+            "harsanyi_soporte_no_nulo"]
+        fila["terminos"] += 1
+        casos.append(("cliente_k_harsanyi_soporte",
+                      _resellar(doc_n46, raiz / "cliente-k-h46-soporte")
+                      == 3,
+                      "soporte de Harsanyi no nulo incoherente -> rc 3"))
+        doc_g46 = _copy.deepcopy(res_k["rec"])
+        fila = doc_g46["acoplamiento_k"]["dividendos_harsanyi"][
+            "banzhaf_dividendos"]["valores"][0]["valor"]
+        fila["num"] += 1
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_banzhaf_dividendos",
+                      _resellar(doc_g46, raiz / "cliente-k-h46-bz-div")
+                      == 3,
+                      "identidad Banzhaf-Harsanyi incoherente -> rc 3"))
+        doc_q46 = _copy.deepcopy(res_k["rec"])
+        fila = doc_q46["acoplamiento_k"]["tau_triangulacion"]
+        fila["banzhaf_en_nucleo"] = not fila["banzhaf_en_nucleo"]
+        casos.append(("cliente_k_banzhaf_nucleo",
+                      _resellar(doc_q46, raiz / "cliente-k-h46-bz-nuc")
+                      == 3,
+                      "bandera banzhaf_en_nucleo movida -> rc 3"))
+        doc_d46 = _copy.deepcopy(res_k["rec"])
+        fila = doc_d46["acoplamiento_k"]["tau_triangulacion"][
+            "dist_inf_eta_banzhaf"]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_eta_banzhaf",
+                      _resellar(doc_d46, raiz / "cliente-k-h46-deta-bz")
+                      == 3,
+                      "distancia eta-Banzhaf incoherente -> rc 3"))
+
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,
                                       "2026-12-03")

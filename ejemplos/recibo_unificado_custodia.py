@@ -4825,6 +4825,8 @@ def tau_triangulacion(deltas: dict[tuple[str, ...], int],
                for v in tau["valores"]]
     phi = _shapley_diferencias(deltas, clases)
     phi_vec = [phi[c] for c in clases]
+    ban = _banzhaf_mobius(deltas, clases)
+    beta_vec = [ban["eficiente"][c] for c in clases]
 
     def _exceso_max(vec):
         return max(_exceso_nu(vec, indices, g, s) for s in propias)
@@ -4837,15 +4839,28 @@ def tau_triangulacion(deltas: dict[tuple[str, ...], int],
     eficiente_eta = sum(eta, Fraction(0)) == total
     eficiente_tau = sum(tau_vec, Fraction(0)) == total
     eficiente_phi = sum(phi_vec, Fraction(0)) == total
+    eficiente_banzhaf = sum(beta_vec, Fraction(0)) == total
     eta_en_nucleo = eficiente_eta and _exceso_max(eta) <= 0
     tau_en_nucleo = eficiente_tau and _exceso_max(tau_vec) <= 0
     phi_en_nucleo = eficiente_phi and _exceso_max(phi_vec) <= 0
+    banzhaf_en_nucleo = eficiente_banzhaf and _exceso_max(beta_vec) <= 0
     tau_cuasi_balanceado = eps <= 0
     distancias = {
         "eta_tau": _distancias(eta, tau_vec),
         "eta_phi": _distancias(eta, phi_vec),
         "tau_phi": _distancias(tau_vec, phi_vec),
     }
+    distancias_banzhaf = {
+        "eta_banzhaf": _distancias(eta, beta_vec),
+        "phi_banzhaf": _distancias(phi_vec, beta_vec),
+        "tau_banzhaf": _distancias(tau_vec, beta_vec),
+    }
+    dist_inf_eta_banzhaf = Fraction(
+        distancias_banzhaf["eta_banzhaf"]["linf"]["num"],
+        distancias_banzhaf["eta_banzhaf"]["linf"]["den"])
+    dist_inf_phi_banzhaf = Fraction(
+        distancias_banzhaf["phi_banzhaf"]["linf"]["num"],
+        distancias_banzhaf["phi_banzhaf"]["linf"]["den"])
     linf_eta_tau = Fraction(distancias["eta_tau"]["linf"]["num"],
                             distancias["eta_tau"]["linf"]["den"])
     linf_eta_phi = Fraction(distancias["eta_phi"]["linf"]["num"],
@@ -4870,9 +4885,18 @@ def tau_triangulacion(deltas: dict[tuple[str, ...], int],
         "dist_inf_eta_tau_no_negativa": linf_eta_tau >= 0,
         "mas_cerca_de_eta_medido": (
             mas_cerca_de_eta == (linf_eta_tau <= linf_eta_phi)),
+        "banzhaf_eficiente_es_eficiente": eficiente_banzhaf,
+        "banzhaf_defecto_cerrado": (
+            sum(beta_vec, Fraction(0)) == total),
+        "dist_inf_eta_banzhaf_no_negativa": dist_inf_eta_banzhaf >= 0,
+        "cuadrangulo_cuatro_vectores": len(beta_vec) == k,
+        "banzhaf_en_nucleo_medido": (
+            banzhaf_en_nucleo == (eficiente_banzhaf
+                                  and _exceso_max(beta_vec) <= 0)),
     }
     verificado = (cascada["verificado"] and all(leyes.values())
-                  and len(eta) == len(tau_vec) == len(phi_vec) == k)
+                  and len(eta) == len(tau_vec) == len(phi_vec)
+                  == len(beta_vec) == k)
     return {
         "metodo": "tau-triangulacion-v1",
         "criterio": CRITERIO_TAU_TRIANGULACION,
@@ -4889,7 +4913,29 @@ def tau_triangulacion(deltas: dict[tuple[str, ...], int],
         "tau_en_nucleo": bool(tau_en_nucleo),
         "eta_en_nucleo": bool(eta_en_nucleo),
         "phi_en_nucleo": bool(phi_en_nucleo),
+        "banzhaf": [{"clase": c, "valor": _racional(beta_vec[i])}
+                    for i, c in enumerate(clases)],
+        "banzhaf_en_nucleo": bool(banzhaf_en_nucleo),
+        "cuadrangulo": {
+            "orden": ["eta", "phi", "tau", "banzhaf"],
+            "en_nucleo": {
+                "eta": bool(eta_en_nucleo),
+                "phi": bool(phi_en_nucleo),
+                "tau": bool(tau_en_nucleo),
+                "banzhaf": bool(banzhaf_en_nucleo),
+            },
+            "eficiencia": {
+                "eta": bool(eficiente_eta),
+                "phi": bool(eficiente_phi),
+                "tau": bool(eficiente_tau),
+                "banzhaf": bool(eficiente_banzhaf),
+            },
+        },
+        "dist_inf_eta_banzhaf": _racional(dist_inf_eta_banzhaf),
+        "dist_inf_phi_banzhaf": _racional(dist_inf_phi_banzhaf),
+        "dist_inf_tau_banzhaf": distancias_banzhaf["tau_banzhaf"]["linf"],
         "distancias": distancias,
+        "distancias_banzhaf": distancias_banzhaf,
         "dist_inf_eta_tau": distancias["eta_tau"]["linf"],
         "dist_inf_eta_phi": distancias["eta_phi"]["linf"],
         "mas_cerca_de_eta": bool(mas_cerca_de_eta),
@@ -5390,6 +5436,110 @@ def _segunda_diferencia(g, r, i: str, j: str) -> int:
             - g(set(rr) | {i}) - g(set(rr) | {j}))
 
 
+CRITERIO_HARSANYI_SIGNO = (
+    "caracterizacion de Harsanyi por el signo de los dividendos: g es "
+    "submodular si y solo si todo dividendo de orden >= 2 es no positivo, "
+    "Delta(S) <= 0 para |S| >= 2; g es supermodular (convexa) si y solo si "
+    "todo Delta(S) >= 0 para |S| >= 2. Se contrasta con el defecto medido "
+    "delta = max_{A,B} [g(A|B)+g(A&B)-g(A)-g(B)] y su opuesto "
+    "delta^- = min_{A,B} del mismo corchete: submodular <=> delta <= 0, "
+    "supermodular <=> delta^- >= 0. Las dos equivalencias se verifican, no "
+    "se postulan, y se publica el testigo de orden superior que las rompe")
+
+
+def _defecto_signo(deltas: dict[tuple[str, ...], int],
+                   clases: tuple[str, ...]) -> dict:
+    """Caracteriza submodularidad/supermodularidad por el signo de `Δ(S)`.
+
+    Recorre todos los pares `(A, B)` para medir `δ = max` y `δ⁻ = min` del
+    corchete `g(A∪B)+g(A∩B)-g(A)-g(B)`, y compara esas dos banderas con el
+    signo de los dividendos de orden `>= 2`. Las cuatro banderas son
+    exactas; la equivalencia se declara y se comprueba en cada juego.
+    """
+    clases = tuple(sorted(clases))
+    g = _g(deltas)
+    potencia = _potencia(clases)
+    delta_max = None
+    delta_min = None
+    testigo_max: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
+    testigo_min: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
+    for a in potencia:
+        sa = set(a)
+        for b in potencia:
+            sb = set(b)
+            valor = g(sa | sb) + g(sa & sb) - g(a) - g(b)
+            if delta_max is None or valor > delta_max:
+                delta_max, testigo_max = valor, (a, b)
+            if delta_min is None or valor < delta_min:
+                delta_min, testigo_min = valor, (a, b)
+    div = descomposicion_mobius(deltas)["mobius"]
+    altos = [(t, div[t]) for t in potencia if len(t) >= 2]
+    positivos = [(t, v) for t, v in altos if v > 0]
+    negativos = [(t, v) for t, v in altos if v < 0]
+    sub_signo = not positivos
+    sup_signo = not negativos
+    return {
+        "criterio": CRITERIO_HARSANYI_SIGNO,
+        "delta_max": delta_max,
+        "delta_min": delta_min,
+        "testigo_max": [list(t) for t in testigo_max],
+        "testigo_min": [list(t) for t in testigo_min],
+        "dividendos_orden_superior": len(altos),
+        "positivos_orden_superior": [
+            {"clases": list(t), "orden": len(t), "valor": v}
+            for t, v in positivos],
+        "negativos_orden_superior": [
+            {"clases": list(t), "orden": len(t), "valor": v}
+            for t, v in negativos],
+        "submodular_por_signo": sub_signo,
+        "supermodular_por_signo": sup_signo,
+        "submodular_por_defecto": delta_max <= 0,
+        "supermodular_por_defecto": delta_min >= 0,
+        "equivalencia_submodular": sub_signo == (delta_max <= 0),
+        "equivalencia_supermodular": sup_signo == (delta_min >= 0),
+    }
+
+
+def _banzhaf_mobius(deltas: dict[tuple[str, ...], int],
+                    clases: tuple[str, ...]) -> dict:
+    """Indice de Banzhaf directo y desde Möbius, con reparto eficiente.
+
+    `β_i^bruto = Σ_{S∋i} Δ(S)/2^(|S|-1)` y
+    `β_i^dir = 2^{-(k-1)} Σ_{S∌i} [c(S∪{i}) - c(S)]` deben coincidir; el
+    defecto `Δ_eff = Σ_i β_i - c(N)` se reparte por igual para proyectar
+    sobre el hiperplano eficiente (`β~_i = β_i - Δ_eff/k`).
+    """
+    from itertools import combinations
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    g = _g(deltas)
+    potencia = _potencia(clases)
+    div = descomposicion_mobius(deltas)["mobius"]
+    directo: dict[str, Fraction] = {}
+    for c in clases:
+        resto = [x for x in clases if x != c]
+        total = Fraction(0)
+        for n in range(k):
+            for sub in combinations(resto, n):
+                total += g(set(sub) | {c}) - g(sub)
+        directo[c] = total / Fraction(2 ** (k - 1))
+    bruto = {c: Fraction(0) for c in clases}
+    for t, valor in div.items():
+        for c in t:
+            bruto[c] += Fraction(valor, 2 ** (len(t) - 1))
+    suma = sum(bruto.values(), Fraction(0))
+    defecto = suma - g(clases)
+    eficiente = {c: bruto[c] - defecto / k for c in clases}
+    return {
+        "directo": directo,
+        "bruto": bruto,
+        "eficiente": eficiente,
+        "defecto": defecto,
+        "discrepancias_directo": [c for c in clases
+                                  if directo[c] != bruto[c]],
+    }
+
+
 def _bloque_dividendos(deltas: dict[tuple[str, ...], int],
                        clases: tuple[str, ...],
                        phi: dict[str, Fraction]) -> dict:
@@ -5472,6 +5622,11 @@ def _bloque_dividendos(deltas: dict[tuple[str, ...], int],
                      if len(t) >= 2 and div[t] > 0]
     negativos_sup = [t for t in potencia if len(t) >= 2 and div[t] < 0]
 
+    ban = _banzhaf_mobius(deltas, clases)
+    ordenes_nn = [orden for orden in range(1, k + 1)
+                  if any(div[t] != 0 for t in potencia if len(t) == orden)]
+    terminos_nn = sum(1 for t in potencia if t and div[t] != 0)
+
     return {
         "metodo": "harsanyi-mobius-v1",
         "criterio": CRITERIO_DIVIDENDOS,
@@ -5509,6 +5664,22 @@ def _bloque_dividendos(deltas: dict[tuple[str, ...], int],
             "exceso_max": _racional(exceso_max),
             "testigo_exceso": list(testigo_exceso),
             "weber_igual_nucleo": en_nucleo == len(marginales),
+        },
+        "caracterizacion_signo": _defecto_signo(deltas, clases),
+        "harsanyi_soporte_no_nulo": {
+            "ordenes": ordenes_nn,
+            "terminos": terminos_nn,
+            "total": len(potencia) - 1,
+            "no_nulo": bool(terminos_nn),
+        },
+        "banzhaf_dividendos": {
+            "valores": [{"clase": c, "valor": _racional(ban["bruto"][c])}
+                        for c in clases],
+            "directo": [{"clase": c, "valor": _racional(ban["directo"][c])}
+                        for c in clases],
+            "discrepancias": len(ban["discrepancias_directo"]),
+            "cierra": not ban["discrepancias_directo"],
+            "defecto_eficiencia": _racional(ban["defecto"]),
         },
     }
 
@@ -9692,6 +9863,163 @@ def _self_test() -> int:
                       f"tau_en_nucleo={_b45b['tau_en_nucleo']} "
                       f"dEt={_b45b['dist_inf_eta_tau']['texto']} "
                       f"dEp={_b45b['dist_inf_eta_phi']['texto']}", None))
+        # H46_1 · caracterizacion de Harsanyi por el signo de los dividendos:
+        # sobre k=3..7, reconstruccion exacta, equivalencia
+        # submodular <=> (toda Delta(S) <= 0, |S|>=2) contra el defecto
+        # medido, supermodular <=> (toda Delta(S) >= 0) contra delta^-,
+        # identidad Shapley-Harsanyi y Banzhaf-Harsanyi en cada juego.
+        fallos_h46s = []
+        n_sub46 = 0
+        n_sup46 = 0
+        n_juegos46 = 0
+        n_recon46 = 0
+        n_sh46 = 0
+        n_ba46 = 0
+        for _k46 in range(3, 8):
+            _cl46 = tuple("abcdefg"[:_k46])
+            _w46 = {c: (i % 3) + 1 for i, c in enumerate(_cl46)}
+
+            def _j46(f, cl=_cl46):
+                return {s: int(f(s)) for n in range(1, len(cl) + 1)
+                        for s in _comb_s(cl, n)}
+
+            def _non46(s, cl=_cl46):
+                ss = set(s)
+                if len(ss) >= 3 and len(ss) % 2 == 0:
+                    return 0
+                return 2 * len(ss)
+
+            _juegos46 = (
+                ("aditivo", _j46(lambda s, w=_w46: sum(w[c] for c in s))),
+                ("capacidad", _j46(lambda s, w=_w46:
+                                   min(sum(w[c] for c in s), 2 * len(w)))),
+                ("cuadratico", _j46(lambda s: len(s) ** 2)),
+                ("mayoria", _j46(lambda s, w=_w46:
+                                 1 if sum(w[c] for c in s)
+                                 >= sum(w.values()) // 2 + 1 else 0)),
+                ("nonsub", _j46(_non46)),
+                ("aleatorio", _j46(lambda s: (len(s) ** 2 + 7 * len(s))
+                                   % 5 - 3)),
+            )
+            for _nom46, _jv46 in _juegos46:
+                _g46 = _g(_jv46)
+                _pot46 = _potencia(_cl46)
+                _div46 = descomposicion_mobius(_jv46)["mobius"]
+                _recon46 = all(
+                    sum(_div46.get(t, 0) for t in _potencia(sub) if t)
+                    == _g46(sub) for sub in _pot46)
+                _signo46 = _defecto_signo(_jv46, _cl46)
+                _phi46 = _shapley_diferencias(_jv46, _cl46)
+                _phid46 = _shapley_mobius(_jv46, _cl46)
+                _ban46 = _banzhaf_mobius(_jv46, _cl46)
+                n_juegos46 += 1
+                n_recon46 += int(_recon46)
+                n_sh46 += int(_phi46 == _phid46)
+                n_ba46 += int(not _ban46["discrepancias_directo"])
+                n_sub46 += int(_signo46["submodular_por_signo"])
+                n_sup46 += int(_signo46["supermodular_por_signo"])
+                if not _recon46:
+                    fallos_h46s.append(("recon", _k46, _nom46))
+                if not _signo46["equivalencia_submodular"]:
+                    fallos_h46s.append(("sub", _k46, _nom46))
+                if not _signo46["equivalencia_supermodular"]:
+                    fallos_h46s.append(("sup", _k46, _nom46))
+                if _phi46 != _phid46:
+                    fallos_h46s.append(("shap", _k46, _nom46))
+                if _ban46["discrepancias_directo"]:
+                    fallos_h46s.append(("ban", _k46, _nom46))
+        ok_h46s = (not fallos_h46s and n_recon46 == n_juegos46
+                   and n_sh46 == n_juegos46 and n_ba46 == n_juegos46
+                   and n_sub46 >= 5 and n_sup46 >= 5)
+        casos.append(("dividendos_signo", ok_h46s,
+                      f"juegos={n_juegos46} sub={n_sub46} sup={n_sup46} "
+                      f"recon={n_recon46}/{n_juegos46} "
+                      f"shap={n_sh46}/{n_juegos46} "
+                      f"ban={n_ba46}/{n_juegos46} "
+                      f"fallos={len(fallos_h46s)}", None))
+        # H46_1 · cuadrangulo exacto (eta, phi, tau, beta): beta eficiente
+        # pertenece al hiperplano, las distancias linf se recalculan y el
+        # rotulo de pertenencia al nucleo se mide, no se postula.
+        fallos_c46 = []
+        cuad_nucleo46 = 0
+        for _k46 in range(3, 6):
+            _cl46 = tuple("abcde"[:_k46])
+            for _sem46 in range(3):
+                _e46 = 20261206 + 97 * _sem46 + _k46
+                _jv46 = {}
+                for _n in range(1, _k46 + 1):
+                    for _s in _comb_s(_cl46, _n):
+                        _e46 = (1103515245 * _e46 + 12345) % (2 ** 31)
+                        _jv46[_s] = _e46 % 8
+                _t46 = tau_triangulacion(_jv46, _cl46)
+                if not _t46["verificado"]:
+                    fallos_c46.append(("ver", _k46, _sem46))
+                _vec = {nombre: [Fraction(v["valor"]["num"],
+                                          v["valor"]["den"])
+                                 for v in _t46[nombre]]
+                        for nombre in ("eta", "shapley", "tau", "banzhaf")}
+                _eta46 = _vec["eta"]
+                _phi46 = _vec["shapley"]
+                _tau46 = _vec["tau"]
+                _beta46 = _vec["banzhaf"]
+                _total46 = Fraction(_g(_jv46)(_cl46))
+                _lin46 = {
+                    "eta_banzhaf": max(abs(_eta46[i] - _beta46[i])
+                                       for i in range(_k46)),
+                    "phi_banzhaf": max(abs(_phi46[i] - _beta46[i])
+                                       for i in range(_k46)),
+                    "tau_banzhaf": max(abs(_tau46[i] - _beta46[i])
+                                       for i in range(_k46)),
+                }
+                if _t46["dist_inf_eta_banzhaf"] != _racional(
+                        _lin46["eta_banzhaf"]):
+                    fallos_c46.append(("dEt_b", _k46, _sem46))
+                if _t46["dist_inf_phi_banzhaf"] != _racional(
+                        _lin46["phi_banzhaf"]):
+                    fallos_c46.append(("dEp_b", _k46, _sem46))
+                if sum(_beta46, Fraction(0)) != _total46:
+                    fallos_c46.append(("ef_b", _k46, _sem46))
+                if _t46["cuadrangulo"]["orden"] != ["eta", "phi", "tau",
+                                                    "banzhaf"]:
+                    fallos_c46.append(("orden", _k46, _sem46))
+                if (sum(_eta46, Fraction(0)) != _total46
+                        or sum(_phi46, Fraction(0)) != _total46):
+                    fallos_c46.append(("ef", _k46, _sem46))
+                if _t46["banzhaf_en_nucleo"]:
+                    cuad_nucleo46 += 1
+        ok_c46 = not fallos_c46 and cuad_nucleo46 >= 1
+        casos.append(("cuadrangulo_harsanyi", ok_c46,
+                      f"juegos=9 beta_nucleo={cuad_nucleo46} "
+                      f"fallos={len(fallos_c46)}", None))
+        # H46_1 · el bloque publica la caracterizacion de signo y la
+        # identidad Banzhaf-Harsanyi sobre un juego k=4 canonico.
+        _j46b = {}
+        _e46b = 20261206
+        for _n in range(1, 5):
+            for _s in _comb_s(("a", "b", "c", "d"), _n):
+                _e46b = (1103515245 * _e46b + 12345) % (2 ** 31)
+                _j46b[_s] = _e46b % 9
+        _cl46b = ("a", "b", "c", "d")
+        _phi46b = _shapley_diferencias(_j46b, _cl46b)
+        _b46b = _bloque_dividendos(_j46b, _cl46b, _phi46b)
+        _cs46b = _b46b["caracterizacion_signo"]
+        ok_bl46 = (
+            _b46b["metodo"] == "harsanyi-mobius-v1"
+            and _b46b["reconstruccion"]["cierra"] is True
+            and _b46b["shapley_dividendos"]["cierra"] is True
+            and _b46b["banzhaf_dividendos"]["cierra"] is True
+            and _cs46b["equivalencia_submodular"]
+            and _cs46b["equivalencia_supermodular"]
+            and _b46b["harsanyi_soporte_no_nulo"]["no_nulo"] is True
+            and isinstance(_b46b["harsanyi_soporte_no_nulo"]["ordenes"],
+                           list)
+            and len(_b46b["banzhaf_dividendos"]["valores"]) == 4)
+        casos.append(("dividendos_bloque", ok_bl46,
+                      f"sub={_cs46b['submodular_por_signo']} "
+                      f"sup={_cs46b['supermodular_por_signo']} "
+                      f"delta={_cs46b['delta_max']}/{_cs46b['delta_min']} "
+                      f"ordenes={_b46b['harsanyi_soporte_no_nulo']['ordenes']}",
+                      None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 

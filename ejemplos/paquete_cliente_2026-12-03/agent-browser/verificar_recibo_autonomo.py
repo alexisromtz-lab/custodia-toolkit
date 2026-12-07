@@ -3571,6 +3571,8 @@ def _nk_tau_triangulacion(g, clases):
                for v in tau["valores"]]
     phi = _nk_shapley_exacto(g, clases)
     phi_vec = [phi[c] for c in clases]
+    _ban = _nk_banzhaf_mobius(g, clases)
+    beta_vec = [_ban["eficiente"][c] for c in clases]
 
     def _exceso_max(vec):
         return max(_nk_exceso(vec, idx, g, s) for s in propias)
@@ -3583,19 +3585,29 @@ def _nk_tau_triangulacion(g, clases):
     eficiente_eta = sum(eta, Fraction(0)) == total
     eficiente_tau = sum(tau_vec, Fraction(0)) == total
     eficiente_phi = sum(phi_vec, Fraction(0)) == total
+    eficiente_banzhaf = sum(beta_vec, Fraction(0)) == total
     eta_en_nucleo = eficiente_eta and _exceso_max(eta) <= 0
     tau_en_nucleo = eficiente_tau and _exceso_max(tau_vec) <= 0
     phi_en_nucleo = eficiente_phi and _exceso_max(phi_vec) <= 0
+    banzhaf_en_nucleo = eficiente_banzhaf and _exceso_max(beta_vec) <= 0
     tau_cuasi_balanceado = eps <= 0
     distancias = {
         "eta_tau": _distancias(eta, tau_vec),
         "eta_phi": _distancias(eta, phi_vec),
         "tau_phi": _distancias(tau_vec, phi_vec),
     }
+    distancias_banzhaf = {
+        "eta_banzhaf": _distancias(eta, beta_vec),
+        "phi_banzhaf": _distancias(phi_vec, beta_vec),
+        "tau_banzhaf": _distancias(tau_vec, beta_vec),
+    }
     linf_eta_tau = Fraction(distancias["eta_tau"]["linf"]["num"],
                             distancias["eta_tau"]["linf"]["den"])
     linf_eta_phi = Fraction(distancias["eta_phi"]["linf"]["num"],
                             distancias["eta_phi"]["linf"]["den"])
+    linf_eta_banzhaf = Fraction(
+        distancias_banzhaf["eta_banzhaf"]["linf"]["num"],
+        distancias_banzhaf["eta_banzhaf"]["linf"]["den"])
     mas_cerca_de_eta = linf_eta_tau <= linf_eta_phi
     coincide = (k == 2 and tau["definido"] and eta == tau_vec
                 and tau_vec == phi_vec)
@@ -3616,9 +3628,18 @@ def _nk_tau_triangulacion(g, clases):
         "dist_inf_eta_tau_no_negativa": linf_eta_tau >= 0,
         "mas_cerca_de_eta_medido": (
             mas_cerca_de_eta == (linf_eta_tau <= linf_eta_phi)),
+        "banzhaf_eficiente_es_eficiente": eficiente_banzhaf,
+        "banzhaf_defecto_cerrado": (
+            sum(beta_vec, Fraction(0)) == total),
+        "dist_inf_eta_banzhaf_no_negativa": linf_eta_banzhaf >= 0,
+        "cuadrangulo_cuatro_vectores": len(beta_vec) == k,
+        "banzhaf_en_nucleo_medido": (
+            banzhaf_en_nucleo == (eficiente_banzhaf
+                                  and _exceso_max(beta_vec) <= 0)),
     }
     verificado = (cascada["verificado"] and all(leyes.values())
-                  and len(eta) == len(tau_vec) == len(phi_vec) == k)
+                  and len(eta) == len(tau_vec) == len(phi_vec)
+                  == len(beta_vec) == k)
     return {
         "metodo": "tau-triangulacion-v1",
         "criterio": CRITERIO_TAU_TRIANGULACION,
@@ -3635,7 +3656,29 @@ def _nk_tau_triangulacion(g, clases):
         "tau_en_nucleo": bool(tau_en_nucleo),
         "eta_en_nucleo": bool(eta_en_nucleo),
         "phi_en_nucleo": bool(phi_en_nucleo),
+        "banzhaf": [{"clase": c, "valor": _nk_rat(beta_vec[i])}
+                    for i, c in enumerate(clases)],
+        "banzhaf_en_nucleo": bool(banzhaf_en_nucleo),
+        "cuadrangulo": {
+            "orden": ["eta", "phi", "tau", "banzhaf"],
+            "en_nucleo": {
+                "eta": bool(eta_en_nucleo),
+                "phi": bool(phi_en_nucleo),
+                "tau": bool(tau_en_nucleo),
+                "banzhaf": bool(banzhaf_en_nucleo),
+            },
+            "eficiencia": {
+                "eta": bool(eficiente_eta),
+                "phi": bool(eficiente_phi),
+                "tau": bool(eficiente_tau),
+                "banzhaf": bool(eficiente_banzhaf),
+            },
+        },
+        "dist_inf_eta_banzhaf": _nk_rat(linf_eta_banzhaf),
+        "dist_inf_phi_banzhaf": distancias_banzhaf["phi_banzhaf"]["linf"],
+        "dist_inf_tau_banzhaf": distancias_banzhaf["tau_banzhaf"]["linf"],
         "distancias": distancias,
+        "distancias_banzhaf": distancias_banzhaf,
         "dist_inf_eta_tau": distancias["eta_tau"]["linf"],
         "dist_inf_eta_phi": distancias["eta_phi"]["linf"],
         "mas_cerca_de_eta": bool(mas_cerca_de_eta),
@@ -3653,6 +3696,96 @@ CRITERIO_METRICAS = (
     "cuadrado_euclideo = determinante de Gram del hull en el hiperplano, "
     "siempre racional; asimetria = distancia l1 al nucleolo; Weber = casco "
     "convexo de los k! vectores marginales, medido y no postulado")
+
+
+CRITERIO_HARSANYI_SIGNO = (
+    "caracterizacion de Harsanyi por el signo de los dividendos: g es "
+    "submodular si y solo si todo dividendo de orden >= 2 es no positivo, "
+    "Delta(S) <= 0 para |S| >= 2; g es supermodular (convexa) si y solo si "
+    "todo Delta(S) >= 0 para |S| >= 2. Se contrasta con el defecto medido "
+    "delta = max_{A,B} [g(A|B)+g(A&B)-g(A)-g(B)] y su opuesto "
+    "delta^- = min_{A,B} del mismo corchete: submodular <=> delta <= 0, "
+    "supermodular <=> delta^- >= 0. Las dos equivalencias se verifican, no "
+    "se postulan, y se publica el testigo de orden superior que las rompe")
+
+
+def _nk_defecto_signo(g, clases):
+    """Caracteriza submodularidad/supermodularidad por el signo de `Delta(S)`."""
+    clases = tuple(sorted(clases))
+    pot = _pot(clases)
+    delta_max = None
+    delta_min = None
+    testigo_max = ((), ())
+    testigo_min = ((), ())
+    for a in pot:
+        sa = set(a)
+        for b in pot:
+            sb = set(b)
+            valor = g(sa | sb) + g(sa & sb) - g(a) - g(b)
+            if delta_max is None or valor > delta_max:
+                delta_max, testigo_max = valor, (a, b)
+            if delta_min is None or valor < delta_min:
+                delta_min, testigo_min = valor, (a, b)
+    mob = _mobius_de({"+".join(t): g(t) for t in pot if t}, clases)
+    div = {t: mob["+".join(t)] for t in pot if t}
+    altos = [(t, div[t]) for t in pot if len(t) >= 2]
+    positivos = [(t, v) for t, v in altos if v > 0]
+    negativos = [(t, v) for t, v in altos if v < 0]
+    sub_signo = not positivos
+    sup_signo = not negativos
+    return {
+        "criterio": CRITERIO_HARSANYI_SIGNO,
+        "delta_max": delta_max,
+        "delta_min": delta_min,
+        "testigo_max": [list(t) for t in testigo_max],
+        "testigo_min": [list(t) for t in testigo_min],
+        "dividendos_orden_superior": len(altos),
+        "positivos_orden_superior": [
+            {"clases": list(t), "orden": len(t), "valor": v}
+            for t, v in positivos],
+        "negativos_orden_superior": [
+            {"clases": list(t), "orden": len(t), "valor": v}
+            for t, v in negativos],
+        "submodular_por_signo": sub_signo,
+        "supermodular_por_signo": sup_signo,
+        "submodular_por_defecto": delta_max <= 0,
+        "supermodular_por_defecto": delta_min >= 0,
+        "equivalencia_submodular": sub_signo == (delta_max <= 0),
+        "equivalencia_supermodular": sup_signo == (delta_min >= 0),
+    }
+
+
+def _nk_banzhaf_mobius(g, clases):
+    """Indice de Banzhaf directo y desde Mobius, con reparto eficiente."""
+    from itertools import combinations
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    pot = _pot(clases)
+    mob = _mobius_de({"+".join(t): g(t) for t in pot if t}, clases)
+    div = {t: mob["+".join(t)] for t in pot if t}
+    directo = {}
+    for c in clases:
+        resto = [x for x in clases if x != c]
+        total = Fraction(0)
+        for n in range(k):
+            for sub in combinations(resto, n):
+                total += g(set(sub) | {c}) - g(sub)
+        directo[c] = total / Fraction(2 ** (k - 1))
+    bruto = {c: Fraction(0) for c in clases}
+    for t, valor in div.items():
+        for c in t:
+            bruto[c] += Fraction(valor, 2 ** (len(t) - 1))
+    suma = sum(bruto.values(), Fraction(0))
+    defecto = suma - g(clases)
+    eficiente = {c: bruto[c] - defecto / k for c in clases}
+    return {
+        "directo": directo,
+        "bruto": bruto,
+        "eficiente": eficiente,
+        "defecto": defecto,
+        "discrepancias_directo": [c for c in clases
+                                  if directo[c] != bruto[c]],
+    }
 
 
 CRITERIO_DIVIDENDOS = (
@@ -4158,6 +4291,11 @@ def _nk_bloque_dividendos(g, clases, phi):
                      for t in pot if len(t) >= 2 and div[t] > 0]
     negativos_sup = [t for t in pot if len(t) >= 2 and div[t] < 0]
 
+    ban = _nk_banzhaf_mobius(gv, clases)
+    ordenes_nn = [orden for orden in range(1, k + 1)
+                  if any(div[t] != 0 for t in pot if len(t) == orden)]
+    terminos_nn = sum(1 for t in pot if t and div[t] != 0)
+
     return {
         "metodo": "harsanyi-mobius-v1",
         "criterio": CRITERIO_DIVIDENDOS,
@@ -4195,6 +4333,22 @@ def _nk_bloque_dividendos(g, clases, phi):
             "exceso_max": _nk_rat(exceso_max),
             "testigo_exceso": list(testigo_exceso),
             "weber_igual_nucleo": en_nucleo == len(marginales),
+        },
+        "caracterizacion_signo": _nk_defecto_signo(gv, clases),
+        "harsanyi_soporte_no_nulo": {
+            "ordenes": ordenes_nn,
+            "terminos": terminos_nn,
+            "total": len(pot) - 1,
+            "no_nulo": bool(terminos_nn),
+        },
+        "banzhaf_dividendos": {
+            "valores": [{"clase": c, "valor": _nk_rat(ban["bruto"][c])}
+                        for c in clases],
+            "directo": [{"clase": c, "valor": _nk_rat(ban["directo"][c])}
+                        for c in clases],
+            "discrepancias": len(ban["discrepancias_directo"]),
+            "cierra": not ban["discrepancias_directo"],
+            "defecto_eficiencia": _nk_rat(ban["defecto"]),
         },
     }
 

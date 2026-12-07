@@ -3393,3 +3393,109 @@ Límites medidos:
 - Las leyes de los pines nuevos contrastan aritmética entera y textos de
   commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
 - `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.
+
+## Acto 46 · dividendos de Harsanyi, Banzhaf y `K8` 2691
+
+Acto 46 formaliza la descomposición de Harsanyi por inversión de Möbius,
+certifica la submodularidad y la supermodularidad por el signo de los
+dividendos, añade el índice de Banzhaf como cuarto vértice del cuadrángulo
+`(η, φ, τ, β)`, propaga el bloque a plantilla, empaquetador y paquetes, y
+suma tres pines externos. Aritmética `int` y `Fraction`; cero `float`, cero
+red, cero reloj.
+
+**H46_1 · caracterización de signo y cuadrángulo `(η, φ, τ, β)`.** La función
+`_defecto_signo` recorre los `2^k × 2^k` pares `(A, B)` y mide
+`δ = max[g(A∪B)+g(A∩B)−g(A)−g(B)]` y `δ⁻ = min` del mismo corchete, con sus
+testigos. Contrasta esas banderas con el signo de los dividendos de orden
+`≥ 2` y certifica las dos equivalencias: `g` submodular `⟺` todo `Δ(S) ≤ 0`
+y `g` supermodular `⟺` todo `Δ(S) ≥ 0`. Sobre `30` juegos (`k=3..7`; seis
+familias: aditivo, capacidad, cuadrático, mayoría, no submodular y
+pseudoaleatorio) la reconstrucción de Möbius cierra `30/30`, `φ` por
+diferencias coincide con `φ` por dividendos `30/30`, Banzhaf directo con
+Banzhaf–Möbius `30/30`, y se miden `13` juegos submodulares y `16`
+supermodulares. La identidad de Shapley–Harsanyi
+`φ_i = Σ_{S∋i} Δ(S)/|S|` y la de Banzhaf–Harsanyi
+`β_i = Σ_{S∋i} Δ(S)/2^(|S|−1)` se comprueban, no se postulan.
+
+`_banzhaf_mobius` publica `β` bruto por las dos vías, la discrepancia entre
+ellas y la proyección eficiente `β~ = β − Δ_eff/k`; el defecto `Δ_eff` solo
+recibe dividendos de orden `≥ 3`. `tau_triangulacion` añade `β~`,
+`banzhaf_en_nucleo` medido con los excesos, las distancias `l1`/`linf` con
+`β` (`distancias_banzhaf`, `dist_inf_eta_banzhaf`,
+`dist_inf_phi_banzhaf`, `dist_inf_tau_banzhaf`) y el bloque `cuadrangulo`
+con la eficiencia y la pertenencia al núcleo de los cuatro vectores, en el
+orden `η, φ, τ, β`. El canario `cuadrangulo_harsanyi` verifica `9` juegos
+`k=3..5`: `β~` cae en el hiperplano eficiente, las distancias se recalculan
+y `2` de los `9` tienen `β ∈ N`. `dividendos_harsanyi` añade
+`caracterizacion_signo`, `harsanyi_soporte_no_nulo` (órdenes y términos no
+nulos) y `banzhaf_dividendos` con la identidad y el defecto de eficiencia.
+
+**H46_2 · propagación a plantilla, empaquetador y paquetes.** La plantilla
+`verificar_recibo_cliente.py` reimplementa `_nk_defecto_signo`,
+`_nk_banzhaf_mobius`, `_nk_bloque_dividendos` y `_nk_tau_triangulacion`
+(idénticos al kernel, comparados con `!=`) y exige el bloque: un recibo sin
+`dividendos_harsanyi` o sin `banzhaf_en_nucleo` no cierra. El empaquetador
+añade cinco canarios (`cliente_k_harsanyi_signo`, `_harsanyi_soporte`,
+`cliente_k_banzhaf_dividendos`, `cliente_k_banzhaf_nucleo`,
+`cliente_k_eta_banzhaf`), cada uno con re-sellado y `RC 3` esperado. Los tres
+paquetes se regeneran desde los commits fijados (`6323df5`, `8d36465`,
+`a1fdf91`):
+
+| paquete | digesto | veredicto | RC | `ε*` | pivotes | `β ∈ N` | `‖η−β‖∞` |
+|---|---|---|---:|---:|---:|---|---|
+| `agent-browser` | `f2c269964ce68fb1` | `APTO` | 0 | `0/1` | 11 | no | `5/8` |
+| `formalizacion-monotile` | `b2d83dcf2e6db073` | `APTO_CON_FRONTERA` | 0 | `0/1` | 29 | sí | `0/1` |
+| `ace-step-ui` | `53e16a6b5dd661c2` | `NO_APTO` | 1 | `0/1` | 19 | sí | `0/1` |
+
+Dos emisiones desde la misma raíz son idénticas byte a byte (`cmp` en los
+`12` ficheros), `shasum -a 256 -c` cierra en los tres, los verificadores son
+byte a byte la plantilla (`h16 6b20ac1e4650b13c`), `0` rutas absolutas y `0`
+recibos ajenos. Mutar un dígito de un `num` del recibo —con el manifiesto sin
+re-sellar y con el manifiesto re-sellado— devuelve `RC 3` en ambos casos.
+
+**H46_3 · leyes externas: H39, circuitos v2.1.0 y corpus v3.10.0.** Tres pines
+nuevos, sufijados para no mover ninguna ley ya medida:
+
+- `formalizacion-monotile-h39` (`5ff7a53`, `LAYOUT_H39_Z12.json` y
+  `README.md`): retículo hermítico `G_H ≅ A₂ ⊕ A₂` (`det G_H = 9 = 3²`,
+  `det G_K = 1`), isometría `SᵀG_H S = C_A2 ⊕ C_A2`, `2 401 = 7⁴` puntos de
+  la forma cuadrática, acoplamiento `M_s² = 3I`, `M_sᵀG_H = 3G_K` y
+  conmutación con `G_H`; deflación inversa `M_Spec = [[3,2],[1,1]]`,
+  `M_μ = [[2,3],[1,2]]` y `M_Spec⁻¹P = P M_μ̄ = [[1,1],[0,1]]`; adjunción
+  celular `χ(C+Δ) = χ(C) + d₀ − d₁ + d₂` con `h14→h15` (`Δ=(4,3,0)`, `χ`
+  de `0` a `1`), `limpio→total` (`Δ=(1846,2100,255)`) y `corona→total`
+  (`Δ=(1575,1803,230)`) sobre `15 625 = 5⁶` complejos; cono diferencial
+  `d₁∘d₂ = d₂∘d₃ = 0` en `1 645` casos; layout `5 852` polígonos sin solape,
+  `494 494` pares y poda `491 886`; Lean `425` líneas, `19`
+  definiciones/estructuras, `29` teoremas, `0` `sorry` (`67` leyes).
+- `auditoria-circuitos-fp-v21` (`15b8b08`, `RECIBO_CIRCUITO_FP.json`,
+  `README.md` y `TEORIA_CIRCUITOS_FP.md`): H_ZK_41 polinomio cromático
+  `P_G(q)` recomputado desde sus monomios en `7` grafos (`B3, C3, C4, K13,
+  K4, Pata, W`) para `q ≤ 5`, `χ` como menor `q` con `P(q) > 0` y conteo
+  bruto; dualidad planar `P_G(q) = q·F_{G*}(q)` en `5` pares planos
+  (`C3, C4, K13, K4, W`), coeficiente a coeficiente; H_ZK_42 coloración
+  propia en R1CS binario con `F_101` (`91` leyes).
+- `sintesis-corpus-b2b-v310` (`386bf23`, `RECIBO_MAESTRO_CORPUS.json` y
+  `SINTESIS_TEORICA_CORPUS.md`): corpus v3.10.0 con `5` dominios, `37`
+  medidas y `17` orígenes sellados; retículo `INTEGRO < DRIFT_AVANCE_HEAD <
+  CORRUPCION_ARTEFACTO` con join/meet y sus `6` leyes; cohomología entera
+  `dim H⁰ = dim H¹ = 1`, Hodge con `φ₀ = 0/1`; acoplamiento de `20`
+  cierres con defecto y pérdida `0`; Möbius `b5` sobre `31` subconjuntos,
+  `κ_total = −2`, sinergia `2` y Shapley–núcleo coincidentes (`108` leyes).
+
+Se miden `266` leyes nuevas: el corpus externo pasa de `2425` a `2691`, con
+`0` divergencias, `0` `NO_MEDIDO` y `0` `NO_APLICA`. Cada texto nuevo lleva
+una aguja única y su mutante de un dígito; el limpio cierra `RC 0` y el
+canario externo exige `146/146`.
+
+Límites medidos:
+
+- `dividendos_harsanyi` y `tau_triangulacion` viven en el gate `k≤5`; el
+  bloque `banzhaf` se publica en todos los `k` que admite el recibo.
+- La caracterización por signo se contrasta con `δ` y `δ⁻`; no sustituye la
+  comprobación de las `2^k × 2^k` parejas en cada juego.
+- Los tres paquetes siguen siendo `k=4`, así que la plantilla verifica todo
+  lo que emite, pero no ejercita `k=6/7`.
+- Las leyes de los pines nuevos contrastan aritmética entera y textos de
+  commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
+- `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.
