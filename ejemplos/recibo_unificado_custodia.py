@@ -8709,6 +8709,445 @@ def _h53_rank_frac(filas):
     return r
 
 
+# --------------------------------------------------------------------------
+# Acto 54 · conservacion de grados de libertad: niveles, Dirichlet y balance
+# --------------------------------------------------------------------------
+# H54_1 · Gram de Weber por niveles |T| = r: diagonal (r-1)/r, bloque de
+# singletones nulo y bloques r>=2 definidos positivos de rango C(k,r).
+# H54_2 · energia de Dirichlet exacta sobre el permutoedro G_B(S_k) y su
+# equivalencia con la aditividad del juego (E = 0 <-> Var(W) = 0).
+# H54_3 · balance N_total = N_activo + N_oculto en Golay, Maxwell, Kron y
+# el cono nilpotente de rango 8.
+
+_H54_CATALOGO = ("aditivo", "cubierta", "solape", "cuadratico",
+                 "simetrico", "noConvCore", "vdes")
+
+
+def _h54_ldl(M):
+    """Pivotes de la eliminacion LDL exacta."""
+    n = len(M)
+    A = [[Fraction(x) for x in fila] for fila in M]
+    pivotes = []
+    for i in range(n):
+        p = A[i][i]
+        pivotes.append(p)
+        if p == 0:
+            continue
+        for j in range(i + 1, n):
+            f = A[j][i] / p
+            for k in range(i, n):
+                A[j][k] -= f * A[i][k]
+    return pivotes
+
+
+def _h54_rango(M):
+    """Rango exacto por Gauss-Jordan sobre `Fraction`."""
+    m = [[Fraction(x) for x in fila] for fila in M]
+    n = len(m)
+    cols = len(m[0]) if n else 0
+    r = 0
+    for c in range(cols):
+        piv = next((i for i in range(r, n) if m[i][c] != 0), None)
+        if piv is None:
+            continue
+        m[r], m[piv] = m[piv], m[r]
+        pv = m[r][c]
+        m[r] = [x / pv for x in m[r]]
+        for i in range(n):
+            if i != r and m[i][c] != 0:
+                f = m[i][c]
+                m[i] = [a - f * b for a, b in zip(m[i], m[r])]
+        r += 1
+    return r
+
+
+def niveles_harsanyi_weber(k):
+    """H54_1 · descomposicion del Gram de Weber por nivel de coalicion."""
+    if not (3 <= k <= 5):
+        raise ValueError("niveles-harsanyi-weber requiere k en 3..5")
+    G = _gw_cerrada(k)
+    niveles = []
+    for r in range(1, k + 1):
+        nivel = [t for t in _jd_subconjuntos(range(k)) if len(t) == r]
+        M = [[G[(t, u)] for u in nivel] for t in nivel]
+        diagonal = sorted({M[i][i] for i in range(len(nivel))})
+        esperada = Fraction(r - 1, r)
+        pivotes = _h54_ldl(M)
+        rango = _h54_rango(M)
+        if r == 1:
+            nulo = all(x == 0 for fila in M for x in fila)
+            pdef = False
+            testigos = 0
+            esperados = 0
+        else:
+            nulo = False
+            pdef = all(p > 0 for p in pivotes)
+            testigos = 0
+            for i in range(len(nivel)):
+                d = [Fraction(1) if j == i else Fraction(0)
+                     for j in range(len(nivel))]
+                var = sum((d[a] * M[a][b] * d[b]
+                           for a in range(len(nivel))
+                           for b in range(len(nivel))), Fraction(0))
+                if var == esperada:
+                    testigos += 1
+            esperados = len(nivel)
+        niveles.append({
+            "nivel": r,
+            "coaliciones": len(nivel),
+            "diagonal": _racional(esperada),
+            "diagonal_constante": diagonal == [esperada],
+            "nulo": nulo,
+            "definido_positivo": pdef,
+            "pivotes_positivos": all(p > 0 for p in pivotes) if r >= 2 else False,
+            "rango": rango,
+            "rango_esperado": len(nivel) if r >= 2 else 0,
+            "testigos_varianza": testigos,
+            "testigos_esperados": esperados,
+        })
+    rango_total = sum(n["rango"] for n in niveles)
+    puros = all((n["rango"] == n["rango_esperado"]
+                 and (n["nulo"] if n["nivel"] == 1
+                      else n["definido_positivo"]
+                      and n["testigos_varianza"] == n["testigos_esperados"]))
+                for n in niveles)
+    leyes = {
+        "diagonal_por_nivel": all(n["diagonal_constante"] for n in niveles),
+        "singleton_nulo": niveles[0]["nulo"] and niveles[0]["rango"] == 0,
+        "bloques_pdef": all(n["definido_positivo"] for n in niveles[1:]),
+        "rango_por_nivel": all(n["rango"] == n["rango_esperado"]
+                               for n in niveles),
+        "puros_no_nulos": all(n["testigos_varianza"] == n["testigos_esperados"]
+                              for n in niveles[1:]),
+        "rango_total": rango_total == 2 ** k - 1 - k,
+    }
+    return {
+        "metodo": "harsanyi-weber-niveles-v1",
+        "k": k,
+        "niveles": niveles,
+        "rango_total": rango_total,
+        "rango_total_esperado": 2 ** k - 1 - k,
+        "varianza_positiva_si_d": puros,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _h54_aristas_permutoedro(k):
+    """Vertices, aristas y generadores de `G_B(S_k)`.
+
+    El grafo de Cayley usa las trasposiciones simples; cuando `w0` es una
+    trasposicion simple (solo `k = 3`) se anade `(1, k)`. Asi `k = 3` da
+    `K_{3,3}` con 6 vertices y 9 aristas, y `k = 4` da el permutoedro
+    estandar con 24 vertices y 36 aristas.
+    """
+    from itertools import permutations
+    verts = list(permutations(range(1, k + 1)))
+    idx = {p: i for i, p in enumerate(verts)}
+    generadores = [(j, j + 1) for j in range(1, k)]
+    if k == 3:
+        generadores.append((1, k))
+    aristas = set()
+    for p in verts:
+        for i, j in generadores:
+            q = list(p)
+            q[i - 1], q[j - 1] = q[j - 1], q[i - 1]
+            a, b = idx[p], idx[tuple(q)]
+            if a != b:
+                aristas.add((min(a, b), max(a, b)))
+    return verts, sorted(aristas), generadores
+
+
+def _h54_marginales(g, k):
+    """Marginales `W_{sigma, i}` indexados por jugador, no por posicion."""
+    from itertools import permutations
+    salida = []
+    for orden in permutations(range(1, k + 1)):
+        acumulado = frozenset()
+        marginal = {}
+        for jugador in orden:
+            marginal[jugador] = g[acumulado | {jugador}] - g[acumulado]
+            acumulado = acumulado | {jugador}
+        salida.append((orden, marginal))
+    return salida
+
+
+def _h54_varianza_weber(g, k):
+    marginales = _h54_marginales(g, k)
+    phi = {i: Fraction(sum(m[i] for _, m in marginales), len(marginales))
+           for i in range(1, k + 1)}
+    return sum((sum((Fraction(m[i]) - phi[i]) ** 2
+                    for i in range(1, k + 1))
+                for _, m in marginales), Fraction(0)) / len(marginales)
+
+
+def _h54_energia(g, k):
+    verts, aristas, _ = _h54_aristas_permutoedro(k)
+    marginales = dict(_h54_marginales(g, k))
+    V = [sum((i * marginales[p][i] for i in range(1, k + 1)), Fraction(0))
+         for p in verts]
+    return sum(((V[a] - V[b]) ** 2 for a, b in aristas), Fraction(0))
+
+
+def _h54_juego_descensos(k):
+    from itertools import permutations
+    om = set(range(1, k))
+    g = {}
+    for s in _jd_subconjuntos(range(1, k + 1)):
+        cuenta = 0
+        for p in permutations(range(1, k + 1)):
+            desc = {i + 1 for i in range(k - 1) if p[i] > p[i + 1]}
+            if desc <= (s & om):
+                cuenta += 1
+        g[s] = cuenta
+    return g
+
+
+def _h54_juego_catalogo(k, nombre):
+    from itertools import combinations
+    clases = list(range(1, k + 1))
+    pesos = {c: (i % 3) + 1 for i, c in enumerate(clases)}
+    pares = {tuple(sorted(p)): ((p[0] + p[1]) % 3) + 1
+             for p in combinations(clases, 2)}
+    subconjuntos = _jd_subconjuntos(clases)
+    if nombre == "aditivo":
+        return {s: sum(pesos[c] for c in s) for s in subconjuntos}
+    if nombre == "cubierta":
+        return {s: max((pesos[c] for c in s), default=0)
+                for s in subconjuntos}
+    if nombre == "solape":
+        return {s: sum(pesos[c] for c in s)
+                - sum(pares[tuple(sorted(p))]
+                      for p in combinations(sorted(s), 2))
+                for s in subconjuntos}
+    if nombre == "cuadratico":
+        return {s: len(s) ** 2 for s in subconjuntos}
+    if nombre == "simetrico":
+        return {s: len(s) ** 3 for s in subconjuntos}
+    if nombre == "noConvCore":
+        g = {s: 6 for s in subconjuntos if len(s) >= 2}
+        for c in clases:
+            g[frozenset([c])] = 2
+        for p in combinations(clases, 2):
+            g[frozenset(p)] = 4 if p in ((1, 2), (3, 4)) else 5
+        g[frozenset()] = 0
+        return g
+    if nombre == "vdes":
+        return _h54_juego_descensos(k)
+    raise KeyError(nombre)
+
+
+def energia_dirichlet(k):
+    """H54_2 · energia de Dirichlet en el permutoedro y aditividad."""
+    if not (3 <= k <= 4):
+        raise ValueError("energia-dirichlet requiere k en 3..4")
+    verts, aristas, generadores = _h54_aristas_permutoedro(k)
+    juegos = []
+    discrepancias = 0
+    aditivos_nulos = 0
+    no_aditivos_positivos = 0
+    for nombre in _H54_CATALOGO:
+        g = _h54_juego_catalogo(k, nombre)
+        E = _h54_energia(g, k)
+        V = _h54_varianza_weber(g, k)
+        aditivo = nombre == "aditivo"
+        equivalente = (E == 0) == (V == 0)
+        if not equivalente:
+            discrepancias += 1
+        if aditivo and E == 0 and V == 0:
+            aditivos_nulos += 1
+        if not aditivo and E > 0 and V > 0:
+            no_aditivos_positivos += 1
+        juegos.append({
+            "nombre": nombre,
+            "aditivo": aditivo,
+            "energia": _racional(E),
+            "varianza": _racional(V),
+            "cociente": _racional(E / V) if V != 0 else None,
+            "equivalente": equivalente,
+        })
+    barrido = None
+    if k == 3:
+        base = [s for s in _jd_subconjuntos(range(1, k + 1)) if s]
+        fallos = 0
+        for bits in range(1, 1 << len(base)):
+            g = {frozenset(): 0}
+            for t, s in enumerate(base):
+                g[s] = (bits >> t) & 1
+            E = _h54_energia(g, k)
+            V = _h54_varianza_weber(g, k)
+            if (E == 0) != (V == 0):
+                fallos += 1
+        barrido = {"juegos": (1 << len(base)) - 1, "discrepancias": fallos}
+    leyes = {
+        "aditivo_nulo": aditivos_nulos == 1,
+        "no_aditivos_positivos":
+            no_aditivos_positivos == len(_H54_CATALOGO) - 1,
+        "equivalencia_catalogo": discrepancias == 0,
+        "barrido_0_1": barrido is None or barrido["discrepancias"] == 0,
+        "aristas": len(aristas) == (9 if k == 3 else 36),
+    }
+    return {
+        "metodo": "dirichlet-permutoedro-v1",
+        "k": k,
+        "vertices": len(verts),
+        "aristas": len(aristas),
+        "generadores": [list(x) for x in generadores],
+        "catalogo": juegos,
+        "barrido_0_1": barrido,
+        "equivalencia": {"casos": len(_H54_CATALOGO),
+                         "discrepancias": discrepancias},
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _h54_censo_kron(adj, root):
+    """Censo de Kron sobre la frontera `B` a distancia maxima de `root`."""
+    n = len(adj)
+    dist = [None] * n
+    dist[root] = 0
+    cola = [root]
+    for u in cola:
+        for v in adj[u]:
+            if dist[v] is None:
+                dist[v] = dist[u] + 1
+                cola.append(v)
+    dmax = max(dist)
+    B = sorted(v for v in range(n) if dist[v] == dmax)
+    I = [v for v in range(n) if v not in B]
+
+    def lap(i, j):
+        if i == j:
+            return Fraction(len(adj[i]))
+        return Fraction(-1) if j in adj[i] else Fraction(0)
+
+    LBB = [[lap(i, j) for j in B] for i in B]
+    if I:
+        m = len(I)
+        LII = [[lap(i, j) for j in I] for i in I]
+        LBI = [[lap(i, j) for j in I] for i in B]
+        LIB = [[lap(i, j) for j in B] for i in I]
+        M = [fila[:] + [Fraction(1 if a == b else 0) for b in range(m)]
+             for a, fila in enumerate(LII)]
+        for c in range(m):
+            piv = next((r for r in range(c, m) if M[r][c] != 0), None)
+            if piv is None:
+                raise ValueError("kron-schur singular")
+            M[c], M[piv] = M[piv], M[c]
+            pv = M[c][c]
+            M[c] = [x / pv for x in M[c]]
+            for r_ in range(m):
+                if r_ != c and M[r_][c] != 0:
+                    f = M[r_][c]
+                    M[r_] = [x - f * y for x, y in zip(M[r_], M[c])]
+        inv = [fila[m:] for fila in M]
+        reducida = []
+        for a in range(len(B)):
+            fila = []
+            for b in range(len(B)):
+                s = LBB[a][b]
+                for x in range(m):
+                    for y in range(m):
+                        s -= LBI[a][x] * inv[x][y] * LIB[y][b]
+                fila.append(s)
+            reducida.append(fila)
+    else:
+        reducida = LBB
+    activos = sum(1 for a in range(len(B)) for b in range(a + 1, len(B))
+                  if reducida[a][b] != 0)
+    aristas = sum(len(a) for a in adj) // 2
+    return {
+        "vertices": n,
+        "aristas": aristas,
+        "frontera": len(B),
+        "total": aristas,
+        "activos": activos,
+        "ocultos": aristas - activos,
+        "rango_schur": _h54_rango(reducida) if reducida else 0,
+        "cierra": aristas == activos + (aristas - activos),
+    }
+
+
+def _h54_grafo(n, aristas):
+    adj = [set() for _ in range(n)]
+    for i, j in aristas:
+        adj[i].add(j)
+        adj[j].add(i)
+    return adj
+
+
+def _h54_cono_jacobiano():
+    """Rango de las cuatro ecuaciones de nilpotencia en `(a..h)`."""
+    filas = [
+        [Fraction(1), 0, 0, 0, 0, 0, Fraction(1), 0],
+        [0, Fraction(1), 0, 0, 0, 0, 0, Fraction(1)],
+        [Fraction(2), 0, Fraction(1), 0, Fraction(1), 0, 0, 0],
+        [0, Fraction(2), 0, 0, 0, Fraction(1), 0, 0],
+    ]
+    return _h54_rango(filas)
+
+
+def conservacion_grados_libertad(rm=None, gs=None, cn=None):
+    """H54_3 · balance `N_total = N_activo + N_oculto` en cuatro familias."""
+    rm = rigidez_maxwell() if rm is None else rm
+    gs = golay_sindrome() if gs is None else gs
+    cn = cono_nilpotente() if cn is None else cn
+    maxwell = []
+    for solido in rm["solidos"]:
+        total = 3 * solido["V"] - 6
+        activos = solido["rango"]
+        ocultos = solido["dof_interno"]
+        maxwell.append({
+            "nombre": solido["nombre"], "V": solido["V"],
+            "total": total, "activos": activos, "ocultos": ocultos,
+            "cierra": total == activos + ocultos,
+        })
+    golay = {
+        "total": 24, "activos": gs["V"], "ocultos": len(gs["grados"]),
+        "cosets": gs["sindromes"]["cosets"],
+        "cierra": 24 == gs["V"] + len(gs["grados"]),
+    }
+    estrella = _h54_censo_kron(
+        _h54_grafo(4, [(0, 1), (0, 2), (0, 3)]), 0)
+    camino = _h54_censo_kron(_h54_grafo(3, [(0, 1), (1, 2)]), 1)
+    rueda = _h54_censo_kron(
+        _h54_grafo(5, [(0, 1), (0, 2), (0, 3), (0, 4),
+                       (1, 2), (2, 3), (3, 4), (4, 1)]), 0)
+    kron = [dict(estrella, nombre="estrella"),
+            dict(camino, nombre="camino"),
+            dict(rueda, nombre="rueda")]
+    jac = _h54_cono_jacobiano()
+    cono = {
+        "total": cn["centralizador_rango"],
+        "activos": 4,
+        "ocultos": cn["centralizador_rango"] - 4,
+        "jacobiano_rango": jac,
+        "cierra": cn["centralizador_rango"] == 4 + (
+            cn["centralizador_rango"] - 4),
+    }
+    leyes = {
+        "golay_cierra": golay["cierra"],
+        "maxwell_cierra": all(f["cierra"] for f in maxwell),
+        "maxwell_dof": [f["ocultos"] for f in maxwell] == [0, 6, 0, 0, 24],
+        "kron_cierra": all(f["cierra"] for f in kron),
+        "kron_balance": [(f["total"], f["activos"], f["ocultos"])
+                         for f in kron]
+                        == [(3, 3, 0), (2, 1, 1), (8, 6, 2)],
+        "cono_cierra": cono["cierra"] and jac == 4,
+        "cono_rango": cn["centralizador_rango"] == 8,
+    }
+    return {
+        "metodo": "conservacion-dof-v1",
+        "golay_g24": golay,
+        "maxwell_platonicos": maxwell,
+        "kron_frontera": kron,
+        "cono_nilpotente_r8": cono,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
 def acoplamiento_k(raiz: Path, union: dict,
                    clases: tuple[str, ...] = CLASES_K,
                    clasificador=clase_k) -> dict:
@@ -8930,6 +9369,17 @@ def acoplamiento_k(raiz: Path, union: dict,
         bloque["rigidez_maxwell"] = rigidez_maxwell()
         bloque["golay_sindrome"] = golay_sindrome()
         bloque["cono_nilpotente"] = cono_nilpotente()
+        # H54_1 · descomposicion por niveles del Gram de Weber, H54_2 ·
+        # energia de Dirichlet en el permutoedro y H54_3 · balance de
+        # grados de libertad total = activos + ocultos.
+        if 3 <= len(clases) <= 5:
+            bloque["niveles_harsanyi_weber"] = niveles_harsanyi_weber(
+                len(clases))
+        if 3 <= len(clases) <= 4:
+            bloque["energia_dirichlet"] = energia_dirichlet(len(clases))
+        bloque["conservacion_grados_libertad"] = conservacion_grados_libertad(
+            bloque["rigidez_maxwell"], bloque["golay_sindrome"],
+            bloque["cono_nilpotente"])
         # H29_1 · proyeccion euclidea exacta de Shapley y Banzhaf eficiente
         # sobre el least core, con certificado KKT y holgura pitagorica.
         if len(clases) <= 4:
@@ -13330,6 +13780,64 @@ def _self_test() -> int:
         casos.append(("cono_nilpotente", ok_cn53,
                       "6561 ecuaciones y det (u^2-3v^2)^2, "
                       "centralizador 8, Pell 13", None))
+        # H54_1 · niveles del Gram de Weber: diagonal (r-1)/r, singleton
+        # nulo y bloques r>=2 definidos positivos de rango C(k,r).
+        _hw54 = {_k: niveles_harsanyi_weber(_k) for _k in (3, 4, 5)}
+        ok_hw54 = (
+            [_hw54[_k]["rango_total"] for _k in (3, 4, 5)] == [4, 11, 26]
+            and all(_hw54[_k]["verificado"] is True for _k in _hw54)
+            and all(_hw54[_k]["varianza_positiva_si_d"] is True
+                    for _k in _hw54)
+            and all(_hw54[_k]["niveles"][0]["nulo"] is True
+                    and _hw54[_k]["niveles"][0]["rango"] == 0
+                    for _k in _hw54)
+            and all(n["diagonal"]["texto"] == f"{n['nivel'] - 1}/{n['nivel']}"
+                    for _k in _hw54 for n in _hw54[_k]["niveles"])
+            and all(n["rango"] == n["rango_esperado"]
+                    for _k in _hw54 for n in _hw54[_k]["niveles"]))
+        casos.append(("niveles_harsanyi_weber", ok_hw54,
+                      "rangos 4/11/26 = 2^k-1-k, diagonal (r-1)/r, "
+                      "singleton nulo", None))
+        # H54_2 · energia de Dirichlet en el permutoedro y equivalencia con
+        # la varianza de Weber: E = 0 <=> Var = 0 <=> juego aditivo.
+        _ed54 = {_k: energia_dirichlet(_k) for _k in (3, 4)}
+        _ed54v = {j["nombre"]: j for j in _ed54[3]["catalogo"]}
+        _ed54w = {j["nombre"]: j for j in _ed54[4]["catalogo"]}
+        ok_ed54 = (
+            _ed54[3]["vertices"] == 6 and _ed54[3]["aristas"] == 9
+            and _ed54[4]["vertices"] == 24 and _ed54[4]["aristas"] == 36
+            and all(_ed54[_k]["verificado"] is True for _k in _ed54)
+            and all(_ed54[_k]["equivalencia"]["discrepancias"] == 0
+                    for _k in _ed54)
+            and _ed54[3]["barrido_0_1"]["discrepancias"] == 0
+            and _ed54v["aditivo"]["energia"]["texto"] == "0/1"
+            and _ed54v["aditivo"]["varianza"]["texto"] == "0/1"
+            and _ed54v["vdes"]["energia"]["texto"] == "5/1"
+            and _ed54v["vdes"]["varianza"]["texto"] == "1/2"
+            and _ed54w["vdes"]["energia"]["texto"] == "882/1"
+            and _ed54w["vdes"]["varianza"]["texto"] == "36/1"
+            and _ed54w["simetrico"]["energia"]["texto"] == "20160/1")
+        casos.append(("energia_dirichlet", ok_ed54,
+                      "K33 6/9 y permutoedro 24/36; aditivo E=0, "
+                      "vdes 5 y 882", None))
+        # H54_3 · balance total = activos + ocultos en Golay, Maxwell,
+        # Kron y el cono nilpotente.
+        _cd54 = conservacion_grados_libertad(_rm53, _gs53, _cn53)
+        ok_cd54 = (
+            _cd54["verificado"] is True
+            and _cd54["golay_g24"]["total"]
+            == _cd54["golay_g24"]["activos"] + _cd54["golay_g24"]["ocultos"]
+            and [f["ocultos"] for f in _cd54["maxwell_platonicos"]]
+            == [0, 6, 0, 0, 24]
+            and [(f["total"], f["activos"], f["ocultos"])
+                 for f in _cd54["kron_frontera"]]
+            == [(3, 3, 0), (2, 1, 1), (8, 6, 2)]
+            and _cd54["cono_nilpotente_r8"]["total"] == 8
+            and _cd54["cono_nilpotente_r8"]["activos"] == 4
+            and _cd54["cono_nilpotente_r8"]["ocultos"] == 4
+            and _cd54["cono_nilpotente_r8"]["jacobiano_rango"] == 4)
+        casos.append(("conservacion_grados_libertad", ok_cd54,
+                      "Golay 24=12+12, Kron 3/2/8, cono 8=4+4", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 

@@ -809,6 +809,63 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             f"{cn53.get('centralizador_rango')}",
             "",
         ]
+    hw54 = ak.get("niveles_harsanyi_weber") or {}
+    ed54 = ak.get("energia_dirichlet") or {}
+    cd54 = ak.get("conservacion_grados_libertad") or {}
+    if hw54 or ed54 or cd54:
+        lineas += [
+            "",
+            "### Conservación de grados de libertad",
+            "",
+            "El Gram de Weber se descompone por nivel de coalición `|T| = r`",
+            "con diagonal `(r−1)/r`; el nivel de singletones es nulo y cada",
+            "nivel `r ≥ 2` es definido positivo de rango `C(k,r)`, de modo que",
+            "`Var > 0` si y solo si algún dividendo `d ≠ 0` es no aditivo. La",
+            "energía de Dirichlet `E = Σ (V_w(σ) − V_w(τ))²` sobre el",
+            "permutoedro anula exactamente los juegos aditivos. El balance",
+            "`N_total = N_activo + N_oculto` cierra en Golay, Maxwell, Kron",
+            "y el cono nilpotente.",
+            "",
+        ]
+        if hw54:
+            lineas += [
+                f"- niveles (k={hw54.get('k')}): rango "
+                f"{hw54.get('rango_total')}/{hw54.get('rango_total_esperado')}"
+                f" · diagonal: "
+                f"{[n.get('diagonal', {}).get('texto') for n in hw54.get('niveles') or []]}"
+                f" · puros no nulos: "
+                f"{'sí' if hw54.get('varianza_positiva_si_d') else 'no'}",
+            ]
+        if ed54:
+            catalogo = {j["nombre"]: j for j in ed54.get("catalogo") or []}
+            vdes = catalogo.get("vdes") or {}
+            lineas += [
+                f"- Dirichlet (k={ed54.get('k')}): "
+                f"{ed54.get('vertices')} vértices / {ed54.get('aristas')} "
+                f"aristas · aditivo `E=0` · equivalencia "
+                f"`E=0 ⇔ Var=0`: "
+                f"{'sí' if (ed54.get('equivalencia') or {}).get('discrepancias') == 0 else 'no'}"
+                f" · `v_des`: E="
+                f"{(vdes.get('energia') or {}).get('texto')} · Var="
+                f"{(vdes.get('varianza') or {}).get('texto')}",
+            ]
+        if cd54:
+            kron = [(f.get("nombre"), f.get("total"), f.get("activos"),
+                     f.get("ocultos"))
+                    for f in cd54.get("kron_frontera") or []]
+            cono = cd54.get("cono_nilpotente_r8") or {}
+            golay_b = cd54.get("golay_g24") or {}
+            lineas += [
+                f"- Golay: {golay_b.get('total')} = "
+                f"{golay_b.get('activos')} + {golay_b.get('ocultos')} · "
+                f"Maxwell dof "
+                f"{[f.get('ocultos') for f in cd54.get('maxwell_platonicos') or []]}",
+                f"- Kron (total, activo, oculto): {kron} · cono: "
+                f"{cono.get('total')} = {cono.get('activos')} + "
+                f"{cono.get('ocultos')} · Jacobiano "
+                f"{cono.get('jacobiano_rango')}",
+            ]
+        lineas += [""]
     bz = ak.get("banzhaf") or {}
     if bz:
         idt = bz.get("identidades") or {}
@@ -3640,6 +3697,38 @@ def _self_test() -> int:
         casos.append(("cliente_k_cono_caja",
                       _resellar(doc_c53, raiz / "cliente-k-h53-c") == 3,
                       "caja del cono incoherente -> rc 3"))
+
+        # --- H54 · niveles del Gram, energia de Dirichlet y balance de
+        # grados de libertad: los tres bloques viajan y tres mutaciones
+        # independientes rompen el sello con rc 3.
+        _b54 = res_k["rec"]["acoplamiento_k"]
+        casos.append(("cliente_k_h54_presente",
+                      _b54.get("niveles_harsanyi_weber", {}).get(
+                          "verificado") is True
+                      and _b54.get("energia_dirichlet", {}).get(
+                          "verificado") is True
+                      and _b54.get("conservacion_grados_libertad", {}).get(
+                          "verificado") is True,
+                      "bloques H54 publicados y verificados"))
+        doc_n54 = _copy.deepcopy(res_k["rec"])
+        doc_n54["acoplamiento_k"]["niveles_harsanyi_weber"]["niveles"][1][
+            "rango"] += 1
+        casos.append(("cliente_k_niveles_rango",
+                      _resellar(doc_n54, raiz / "cliente-k-h54-n") == 3,
+                      "rango por nivel incoherente -> rc 3"))
+        doc_e54 = _copy.deepcopy(res_k["rec"])
+        doc_e54["acoplamiento_k"]["energia_dirichlet"]["catalogo"][0][
+            "equivalente"] = not doc_e54["acoplamiento_k"][
+                "energia_dirichlet"]["catalogo"][0]["equivalente"]
+        casos.append(("cliente_k_dirichlet_equivalencia",
+                      _resellar(doc_e54, raiz / "cliente-k-h54-e") == 3,
+                      "equivalencia de Dirichlet invertida -> rc 3"))
+        doc_c54 = _copy.deepcopy(res_k["rec"])
+        doc_c54["acoplamiento_k"]["conservacion_grados_libertad"][
+            "golay_g24"]["ocultos"] += 1
+        casos.append(("cliente_k_balance_ocultos",
+                      _resellar(doc_c54, raiz / "cliente-k-h54-c") == 3,
+                      "balance de grados de libertad incoherente -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

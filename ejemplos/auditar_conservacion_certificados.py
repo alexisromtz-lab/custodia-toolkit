@@ -2363,6 +2363,11 @@ RAICES_K8_EXTERNAS = {
     "sintesis-corpus-b2b-v322": "~/sintesis-corpus-b2b",
     "exact-lattice-quantiles-v63": "~/exact-lattice-quantiles",
     "auditoria-circuitos-fp-v210": "~/auditoria-circuitos-fp",
+    # Acto 54 · H54_4: censo y ancla del anillo 46, ELQ v0.66.0 y M16.
+    "protocol-core-a46": "~/protocol-core",
+    "exact-lattice-quantiles-v64": "~/exact-lattice-quantiles",
+    "investigacion-espectral-fibracion-m16":
+        "~/investigacion-espectral-fibracion",
 }
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
@@ -2942,6 +2947,27 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "artefactos": {},
         "textos": {"readme54": "README.md",
                    "teoria54": "TEORIA_CIRCUITOS_FP.md"},
+    },
+    # Acto 54 · H54_4: anillo 46, ELQ v0.66.0 y M16. El censo y la
+    # contrafirma son artefactos; el ancla y COMPOSICION son textos.
+    "protocol-core-a46": {
+        "commit": "ca17aa5",
+        "artefactos": {
+            "censo46": "examples/predicado-censo.json",
+            "contrafirma46": "examples/contrafirma-censo.json",
+        },
+        "textos": {"anillos46": "COMPOSICION.md",
+                   "ancla46": "examples/ancla-declarada.txt"},
+    },
+    "exact-lattice-quantiles-v64": {
+        "commit": "d7123b7",
+        "artefactos": {},
+        "textos": {"readme64": "README.md"},
+    },
+    "investigacion-espectral-fibracion-m16": {
+        "commit": "4484ca9",
+        "artefactos": {"m16": "EVIDENCIA_M16.json"},
+        "textos": {},
     },
 }
 
@@ -18007,6 +18033,233 @@ def k8_fm_h54_readme(reg: Registro, rel: str, texto: str) -> None:
             "H54 publica el determinante relativo y su norma")
 
 
+def k8_protocol_a46_censo(reg: Registro, rel: str, doc: dict) -> None:
+    """`predicado-censo`: dieciseis archivos, discrepancia cero y digesto."""
+    entradas = doc.get("entradas") if isinstance(doc.get("entradas"), list) else []
+    codigo = doc.get("codigo") if isinstance(doc.get("codigo"), list) else []
+    salida = doc.get("salida") if isinstance(doc.get("salida"), dict) else {}
+    entorno = doc.get("entorno") if isinstance(doc.get("entorno"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.46c.afirmacion", rel,
+            "el universo protocol-core.src.protocol cuenta 16 (archivo); "
+            "la declaracion vigente dice 16; la discrepancia es 0",
+            doc.get("afirmacion"), "la afirmacion fija 16 y discrepancia 0")
+    _k8_ley(reg, f"K8.{rel}.46c.entradas", rel, 16, len(entradas),
+            "el censo enumera los dieciseis archivos del universo")
+    rutas = [e.get("ruta") for e in entradas if isinstance(e, dict)]
+    _k8_ley(reg, f"K8.{rel}.46c.rutas", rel, 16, len(set(rutas)),
+            "las dieciseis rutas del censo son distintas")
+    hashes = [e.get("sha256") for e in entradas if isinstance(e, dict)]
+    validos = sum(1 for h in hashes
+                  if isinstance(h, str) and len(h) == 64
+                  and all(c in "0123456789abcdef" for c in h))
+    _k8_ley(reg, f"K8.{rel}.46c.sha_entradas", rel, 16, validos,
+            "cada entrada lleva un sha256 hexadecimal de 64 digitos")
+    _k8_ley(reg, f"K8.{rel}.46c.codigo", rel, 4, len(codigo),
+            "el censo declara cuatro piezas de codigo")
+    _k8_ley(reg, f"K8.{rel}.46c.salida", rel,
+            "examples/censo-vigente.txt", salida.get("ruta"),
+            "la pagina del censo vive en examples/censo-vigente.txt")
+    _k8_ley(reg, f"K8.{rel}.46c.digesto", rel,
+            "36e8642a34e76e6dd6303002b29ad0f3532ebe41bfb8bbec0e0660587c72a289",
+            salida.get("sha256"), "el censo sella su pagina con 36e8642a")
+    _k8_ley(reg, f"K8.{rel}.46c.veredicto", rel, "conforme",
+            doc.get("veredicto"), "el censo se declara conforme")
+    _k8_ley(reg, f"K8.{rel}.46c.h_prev", rel, None, doc.get("h_prev"),
+            "el censo no encadena un predicado anterior")
+    _k8_ley(reg, f"K8.{rel}.46c.no_medido", rel, 3,
+            len(entorno.get("no_medido") or []),
+            "el censo declara tres limites de medida")
+
+
+def k8_protocol_a46_contrafirma(reg: Registro, rel: str, doc: dict) -> None:
+    """`contrafirma-censo`: ancla, digesto del predicado y veredicto."""
+    cf = (doc.get("contrafirma")
+          if isinstance(doc.get("contrafirma"), dict) else {})
+    entorno = doc.get("entorno") if isinstance(doc.get("entorno"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.46f.ancla", rel,
+            "636e7f604b38c50d3f192f6fd5c5f8d9ec7b8366", doc.get("ancla"),
+            "la contrafirma ata el ancla 636e7f60")
+    _k8_ley(reg, f"K8.{rel}.46f.cf_ancla", rel,
+            "github.com/alexisromtz-lab/protocol-core@636e7f604b38 · "
+            "2026-12-08T05:49:56Z", cf.get("ancla"),
+            "la contrafirma nombra el repositorio y el instante del ancla")
+    _k8_ley(reg, f"K8.{rel}.46f.digesto", rel,
+            "10bb5ad4aab378dd765b37f9e04cf783d30c95aa44a2abd7e303fb307c365e24",
+            cf.get("digest_del_predicado"),
+            "el digesto del predicado es 10bb5ad4")
+    _k8_ley(reg, f"K8.{rel}.46f.veredicto", rel, "confirma",
+            cf.get("veredicto"), "la contrafirma confirma el censo")
+    _k8_ley(reg, f"K8.{rel}.46f.verificador", rel,
+            "protocol-core/examples/contrafirmar_censo.py (auto-contrafirma)",
+            cf.get("verificador"), "el verificador se declara auto-contrafirma")
+    _k8_ley(reg, f"K8.{rel}.46f.repositorio", rel,
+            "github.com/alexisromtz-lab/protocol-core", doc.get("repositorio"),
+            "la contrafirma pertenece a protocol-core")
+    _k8_ley(reg, f"K8.{rel}.46f.ruta", rel, "examples/predicado-censo.json",
+            doc.get("ruta"), "la contrafirma apunta al predicado del censo")
+    _k8_ley(reg, f"K8.{rel}.46f.plataforma", rel, "darwin",
+            entorno.get("plataforma"), "la corrida declara darwin")
+    _k8_ley(reg, f"K8.{rel}.46f.runtime", rel, "python 3.9",
+            entorno.get("runtime"), "la corrida declara python 3.9")
+    _k8_ley(reg, f"K8.{rel}.46f.no_medido", rel, 2,
+            len(entorno.get("no_medido") or []),
+            "la contrafirma declara dos limites de medida")
+
+
+def k8_protocol_a46_anillos(reg: Registro, rel: str, texto: str) -> None:
+    """COMPOSICION, anillo 46: Schur, Hessiano hiperdual y Foster."""
+    _k8_ley(reg, f"K8.{rel}.46a.seccion", rel, True,
+            "### La energía armónica de Schur, la curvatura hiperdual y "
+            "el balance de grados de libertad" in texto,
+            "la seccion 46 abre con Schur, curvatura y balance")
+    _k8_ley(reg, f"K8.{rel}.46a.cadena", rel, True,
+            "`rango_jacobiano_kron` → `energia_armonica_schur` (46a) →"
+            in texto,
+            "el anillo 46 apila tres lecturas sobre el rango jacobiano")
+    _k8_ley(reg, f"K8.{rel}.46a.extension", rel, True,
+            "u_I* = −L_II⁻¹ L_IT u_T." in texto,
+            "46a resuelve la extension armonica interior")
+    _k8_ley(reg, f"K8.{rel}.46a.dirichlet", rel, True,
+            "E(u* + d) = E(u*) + dᵀ L_II d," in texto,
+            "46a descompone la energia de Dirichlet")
+    _k8_ley(reg, f"K8.{rel}.46a.tetraedro", rel, True,
+            "| tetraedro | `(0, 1, 2, 1)` | `8` | `8` | `3` |" in texto,
+            "el tetraedro conserva energia 8 y brecha 3")
+    _k8_ley(reg, f"K8.{rel}.46b.hessiano", rel, True,
+            "H[0][0] = 48/1331" in texto,
+            "46b publica la curvatura hiperdual 48/1331")
+    _k8_ley(reg, f"K8.{rel}.46c.foster", rel, True,
+            "Σ_e w_e R_eff^{K_|T|}(e) = |T| − 1," in texto,
+            "46c reduce la ley de Foster al borde")
+    _k8_ley(reg, f"K8.{rel}.46c.rueda", rel, True,
+            "| rueda de 5 | 5 | 8 | 4 | 6 | 2 | 4 | 3 |" in texto,
+            "la rueda de 5 mide rango 6, dof 2 y Foster 3")
+    _k8_ley(reg, f"K8.{rel}.46c.firma", rel, True,
+            "la red de cuatro módulos firma `7bda4ecf…`." in texto,
+            "las nueve banderas firman 7bda4ecf")
+
+
+def k8_protocol_a46_ancla(reg: Registro, rel: str, texto: str) -> None:
+    """`ancla-declarada`: marca, fecha y digesto del anillo 46."""
+    _k8_ley(reg, f"K8.{rel}.46l.marca", rel, True,
+            "ancla=636e7f604b38c50d3f192f6fd5c5f8d9ec7b8366" in texto,
+            "el ancla declarada es 636e7f604b38")
+    _k8_ley(reg, f"K8.{rel}.46l.fecha", rel, True,
+            "2026-12-08: el anillo 46 anade la energia armonica de Schur"
+            in texto,
+            "la entrada del 2026-12-08 documenta el anillo 46")
+    _k8_ley(reg, f"K8.{rel}.46l.digesto", rel, True,
+            "d670dd0c… -> 10bb5ad4…" in texto,
+            "el ancla registra el cambio de digesto d670dd0c a 10bb5ad4")
+
+
+def k8_elq_v64(reg: Registro, rel: str, texto: str) -> None:
+    """README v0.66.0: esfera par, reticulo de Birkhoff y complemento."""
+    _k8_ley(reg, f"K8.{rel}.64.hash", rel, True,
+            "`c3efb1cc...bcb319`" in texto,
+            "57-59 fijan el sello c3efb1cc del payload")
+    _k8_ley(reg, f"K8.{rel}.64.esferas", rel, True,
+            "`beta = (2)` at `12`, `24` and `30`" in texto,
+            "57a da la esfera par en los horizontes 12, 24 y 30")
+    _k8_ley(reg, f"K8.{rel}.64.forma", rel, True,
+            "`0/8` combinatorial spheres" in texto,
+            "57b refuta las ocho esferas combinatorias")
+    _k8_ley(reg, f"K8.{rel}.64.ternas", rel, True,
+            "Every one of the `5,115,232` ordered triples" in texto,
+            "58b recorre 5115232 ternas distributivas")
+    _k8_ley(reg, f"K8.{rel}.64.moore", rel, True,
+            "the `2,122` Moore closed sets of H_ELQ_55 are exactly the lower"
+            in texto,
+            "58a identifica los 2122 cerrados de Moore con ideales")
+    _k8_ley(reg, f"K8.{rel}.64.altura", rel, True,
+            "`720`, the same as the join-irreducibles" in texto,
+            "58b mide altura 720 e irreducibles de join")
+    _k8_ley(reg, f"K8.{rel}.64.optimos", rel, True,
+            "at cost `2`, `8` and `35`" in texto,
+            "59a da los optimos propios 2, 8 y 35")
+    _k8_ley(reg, f"K8.{rel}.64.cobertura", rel, True,
+            "`2/2`, `4/4` and `7/7` proper carriers" in texto,
+            "59b cubre 2/2, 4/4 y 7/7 portadores propios")
+    _k8_ley(reg, f"K8.{rel}.64.booleano", rel, True,
+            "`78` of the `187` periods" in texto,
+            "58c solo 78 periodos son reticulo booleano")
+    _k8_ley(reg, f"K8.{rel}.64.ideales", rel, True,
+            "`10` closed sets are the `10` ideals of `(2, 3, 5, 15)`"
+            in texto,
+            "58c contrasta 10 ideales con 16 subconjuntos")
+
+
+def k8_ief_m16(reg: Registro, rel: str, doc: dict) -> None:
+    """`EVIDENCIA_M16`: cinco teoremas, 206 chequeos y cero fallos."""
+    teoremas = doc.get("teoremas") if isinstance(doc.get("teoremas"), list) else []
+    resumen = doc.get("resumen") if isinstance(doc.get("resumen"), dict) else {}
+    verificacion = doc.get("verificacion")
+    verificacion = verificacion if isinstance(verificacion, dict) else {}
+    _k8_ley(reg, f"K8.{rel}.m16.resumen", rel,
+            {"chequeos": 206, "fallos": 0, "teoremas": 5,
+             "veredicto": "OK"}, resumen,
+            "el resumen declara 206 chequeos, cero fallos y cinco teoremas")
+    _k8_ley(reg, f"K8.{rel}.m16.teoremas", rel, 5, len(teoremas),
+            "la evidencia enumera cinco teoremas")
+    estatus: dict[str, int] = {}
+    for t in teoremas:
+        if isinstance(t, dict) and isinstance(t.get("estatus"), str):
+            clave = t["estatus"]
+            estatus[clave] = estatus.get(clave, 0) + 1
+    _k8_ley(reg, f"K8.{rel}.m16.estatus", rel,
+            {"CONFIRMADA": 4, "DEMOSTRADO": 1}, estatus,
+            "M16.0 es DEMOSTRADO y M16.1-M16.4 son CONFIRMADA")
+    _k8_ley(reg, f"K8.{rel}.m16.filas", rel, True,
+            all(isinstance(t, dict)
+                and t.get("chequeos") == len(t.get("filas") or [])
+                and t.get("fallos") == 0
+                and len(t.get("lista_fallos") or []) == 0
+                for t in teoremas),
+            "cada teorema tiene una fila por chequeo y cero fallos")
+    _k8_ley(reg, f"K8.{rel}.m16.version", rel, "16.0.0",
+            doc.get("version"), "la evidencia declara la version 16.0.0")
+    _k8_ley(reg, f"K8.{rel}.m16.alcance", rel,
+            "h161_alexander_h162_ramanujan_h163_fricke_h164_recibo",
+            doc.get("alcance"), "el alcance encadena H161 a H164")
+    _k8_ley(reg, f"K8.{rel}.m16.huella", rel,
+            "HUELLA-M16-NUDOS-RAMANUJAN-FRICKE-20261207", doc.get("huella"),
+            "la huella fija nudos, Ramanujan y Fricke")
+    _k8_ley(reg, f"K8.{rel}.m16.instrumento", rel, "verificador_m16.py",
+            doc.get("instrumento"), "el instrumento es verificador_m16.py")
+    _k8_ley(reg, f"K8.{rel}.m16.flags", rel,
+            {"mutacion": None, "no_escribio": True, "pin_ok": True,
+             "sin_temporal": True},
+            {"mutacion": doc.get("mutacion"),
+             "no_escribio": doc.get("no_escribio"),
+             "pin_ok": doc.get("pin_ok"),
+             "sin_temporal": doc.get("sin_temporal")},
+            "la evidencia no muta, no escribe, fija el pin y no usa reloj")
+    _k8_ley(reg, f"K8.{rel}.m16.sha", rel,
+            "62ebffd7bd14709a39f3716bf9261f983cdeae457ef9e88c747f047d1c3aba87",
+            doc.get("sha256"), "la evidencia conserva su sello")
+    _k8_ley(reg, f"K8.{rel}.m16.recomputa", rel,
+            ["M16.0", "M16.1", "M16.2", "M16.3", "M16.4"],
+            verificacion.get("recomputa"),
+            "el verificador recomputa los cinco")
+    por_teorema = {t.get("teorema"): t for t in teoremas
+                   if isinstance(t, dict)}
+
+    def _medida(teorema: str, *camino: str) -> object:
+        valor = (por_teorema.get(teorema) or {}).get("medidas")
+        for parte in camino:
+            valor = valor.get(parte) if isinstance(valor, dict) else None
+        return valor
+
+    _k8_ley(reg, f"K8.{rel}.m16.medidas", rel,
+            {"fricke_pares": 1296, "manifiestos_correctos": 122,
+             "recibo_bytes": 488},
+            {"fricke_pares": _medida("M16.3", "fricke", "pares"),
+             "manifiestos_correctos": _medida(
+                 "M16.0", "manifiestos", "correctos"),
+             "recibo_bytes": _medida("M16.4", "recibo", "bytes")},
+            "M16 conserva 1296 pares de Fricke, 122 manifiestos y 488 bytes")
+
+
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
     ("protocol-core", "anillos10_12"): k8_protocol_anillos,
@@ -18200,6 +18453,10 @@ K8_TEXTOS = {
     ("exact-lattice-quantiles-v63", "readme63"): k8_elq_v63,
     ("auditoria-circuitos-fp-v210", "readme54"): k8_acfp_v30_readme,
     ("auditoria-circuitos-fp-v210", "teoria54"): k8_acfp_v30_teoria,
+    # Acto 54 · H54_4.
+    ("protocol-core-a46", "anillos46"): k8_protocol_a46_anillos,
+    ("protocol-core-a46", "ancla46"): k8_protocol_a46_ancla,
+    ("exact-lattice-quantiles-v64", "readme64"): k8_elq_v64,
 }
 
 
@@ -18312,6 +18569,12 @@ def auditar_externos(raices: dict[str, Path],
             k8_fm_h54_publicacion(reg, rel, doc)
         elif nombre == "sintesis-corpus-b2b-v322" and clave == "maestro":
             k8_scb_v322(reg, rel, doc)
+        elif nombre == "protocol-core-a46" and clave == "censo46":
+            k8_protocol_a46_censo(reg, rel, doc)
+        elif nombre == "protocol-core-a46" and clave == "contrafirma46":
+            k8_protocol_a46_contrafirma(reg, rel, doc)
+        elif nombre == "investigacion-espectral-fibracion-m16" and clave == "m16":
+            k8_ief_m16(reg, rel, doc)
         elif nombre == "protocol-core" and clave == "recibo":
             k8_protocol_nodal(reg, rel, doc)
         elif nombre == "auditoria-circuitos-fp" and clave == "recibo":
@@ -20071,6 +20334,12 @@ _MUTACIONES_EXTERNAS = (
       "testigos")),
     ("sintesis-corpus-b2b-v322", "maestro",
      ("reticulo", "leech_sindromes", "cosets")),
+    # Acto 54 · H54_4: censo y contrafirma del anillo 46, M16.
+    ("protocol-core-a46", "censo46", ("salida", "sha256")),
+    ("protocol-core-a46", "contrafirma46",
+     ("contrafirma", "digest_del_predicado")),
+    ("investigacion-espectral-fibracion-m16", "m16",
+     ("resumen", "chequeos")),
 )
 
 
@@ -20382,6 +20651,11 @@ _MUTACIONES_EXTERNAS_TEXTO = (
      "El circuito usa \\(7\\) cables"),
     ("auditoria-circuitos-fp-v210", "teoria54",
      "T_G(2,0)=T_{G^*}(0,2),\\qquad T_G(0,2)=T_{G^*}(2,0),"),
+    # Acto 54 · H54_4: una aguja por texto nuevo.
+    ("protocol-core-a46", "anillos46", "H[0][0] = 48/1331"),
+    ("protocol-core-a46", "ancla46", "d670dd0c… -> 10bb5ad4…"),
+    ("exact-lattice-quantiles-v64", "readme64",
+     "`0/8` combinatorial spheres"),
 )
 
 
@@ -20479,7 +20753,13 @@ def canario_externos(raices: dict[str, Path],
                 viejo = doc
                 for parte in camino[:-1]:
                     viejo = viejo[parte]
-                viejo[camino[-1]] = _mutar_entero(viejo[camino[-1]])
+                hoja = viejo[camino[-1]]
+                # Acto 54 · H54_4: los sellos y digestos son cadenas; se
+                # muta un digito hex sin re-sellar, igual que un entero.
+                if isinstance(hoja, str):
+                    viejo[camino[-1]] = _mutar_digito_texto(hoja)
+                else:
+                    viejo[camino[-1]] = _mutar_entero(hoja)
             archivo.write_text(json.dumps(doc, ensure_ascii=False),
                                encoding="utf-8")
             pines_caso = commit_y_pines(destino / nombre)
