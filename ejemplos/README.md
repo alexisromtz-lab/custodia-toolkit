@@ -3500,6 +3500,172 @@ Límites medidos:
   commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
 - `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.
 
+## Acto 50 · Kendall–Cayley, Ollivier–Ricci y núcleo minimax
+
+Acto 50 mide dos métricas del retículo de Bruhat débil sin suponerlas: la
+distancia de Kendall contra la de Cayley sobre los `(n!)²` pares de órdenes,
+y la curvatura de Ollivier–Ricci del permutoedro arista a arista con
+transporte exacto. Sobre el mismo objeto de juego, el núcleo se publica como
+punto fijo minimax: `θ(ν)` ordenado frente a `θ(φ)` de Shapley, dominancia
+lexicográfica y pesos `λ_σ` que lo escriben como combinación convexa de
+marginales de Weber. Suma doce pines externos con `157` leyes nuevas.
+Aritmética `int` y `Fraction`; cero `float`, cero red, cero reloj.
+
+**H50_1 · Kendall contra Cayley y curvatura medida.** `kendall_cayley(clases)`
+enumera `n!` órdenes y compara `inv(σ⁻¹τ)` con `n − c(σ⁻¹τ)` en los
+`(n!)²` pares. Publica las trece leyes medidas: cota `0 ≤ d ≤ C(n,2)`,
+simetría, identidad, fórmula con `w₀`, diámetro, adyacencia de Cayley,
+complementación por la derecha `d(σ, τw₀) = C(n,2) − d(σ, τ)`, invariancia
+por la izquierda, y la ley de igualdad exacta «evita `{321, 3412}`», que da
+`2, 5, 13, 34` órdenes en `n=2..5` — es `F(2n−1)`, no `F(2n)`.
+`ollivier_ricci(clases)` usa la caminata perezosa `1/2` en el vértice y
+`1/(2(n−1))` en cada vecino, calcula `W₁` por flujo de coste mínimo entero y
+publica `κ = 1 − W₁` sin imponer planitud.
+
+Medición exacta, no supuesto:
+
+- `S₃`: `6` aristas, `6` planas, `0` curvas. El triángulo de Bruhat es plano.
+- `S₄`: `36` aristas, `24` planas y `12` con `κ = −1/3`. Solo el generador
+  central `s₂` curva; `s₁` y `s₃` quedan planas con `12` aristas cada una.
+
+El spec previo que suponía `κ = 0` en todas las aristas de `S₄` queda
+refutado por medición. En `k=4` Kendall publica `576` pares, `312`
+igualdades, `264` estrictas, diámetro `6` y `13` órdenes de igualdad
+(`F(7) = 13`); en `n=5`, `14 400` pares y `4 080` igualdades (`F(9) = 34`).
+
+**H50_2 · núcleo como punto fijo minimax.** `nucleolo_punto_fijo(deltas,
+clases)` reutiliza el `nucleolo_simplex` ya calculado y añade la lectura
+minimax: `θ(x)` es el vector ordenado de excesos `x(S) − v(S)` sobre las
+coaliciones propias, y se publican `θ(ν)` y `θ(φ)`, la dominancia
+`θ(ν) ⪯lex θ(φ)`, el índice de la primera diferencia, el baricentro de Weber
+`ν = Σ λ_σ m_σ` con soporte de Carathéodory, y la contención en el núcleo
+cuando es no vacío. Nueve leyes: eficiencia, `lex_minimo`, `theta_ordenado`,
+`baricentro`, `soporte_carateodory`, `reconstruccion`, `nucleolo_en_nucleo`,
+`simetria_shapley` y `lex_estricto`. En el juego de cubierta de `k=4` el
+núcleo vale `(1/3, 2/3, 5/3, 1/3)`, el baricentro usa `4` marginales, el
+núcleo tiene `6` vértices y la dominancia es estricta; en el juego simétrico
+`ν = φ` (dominancia no estricta) y en el aditivo el soporte se reduce a `1`.
+
+**H50_3 · leyes externas: Anillo 40, H46, corpus v3.16.0, v0.60.0, circuitos
+v2.7.0 y puente v0.19.0, más Anillo 41, H47, corpus v3.18.0, v0.61.0,
+circuitos v2.8.0 y puente v0.20.0.** Doce pines sufijados nuevos, sin tocar
+los anteriores:
+
+- `protocol-core-a40` (`22f8871`, `COMPOSICION.md`): el anillo 40 apila tres
+  lecturas sobre el 39 con la cascada
+  `flujo_thomson_platonicos → kemeny_hitting_commute (40a) →
+  sturm_normalizado_cheeger (40b) → kemeny_hitting_platonicos (40c)`;
+  el sandwich normalizado publica `K₄` con igualdad
+  (`9/4`, `4/9`, `4/3`, `2/3`) y el dodecaedro `137/5`, `5/137`, `95/137`
+  sin conductancia enumerada; firma de red `c8ec77bf` y `P-401i`. `6` leyes.
+- `formalizacion-monotile-h46` (`d36fb0b`, `README.md` y
+  `PUBLICACION_H46.json`): ecuación cuadrática universal `X² − 2a_n X + I = 0`
+  con característico `(t² − 2a_n t + 1)²`, Pell-3 `(a₃,b₃) = (26,15)` y
+  `(a₆,b₆) = (1351,780)`, Lean de `581` líneas y `22 937` bytes, y la
+  rotación de Puppe `Cono(j) ≃ C[1]`; la publicación declara `51` módulos,
+  `720` teoremas, `86` artefactos, sello `1bab6ce2…` y tres axiomas.
+  `12` leyes.
+- `sintesis-corpus-b2b-v316` (`11c382e`, `RECIBO_MAESTRO_CORPUS.json` y
+  `SINTESIS_TEORICA_CORPUS.md`): corpus v3.16.0 con `5` dominios, `37`
+  medidas, `17` orígenes, `17` verificados, `5` sellos, `0` en curso, `4`
+  leyes y sello `6f5964fc…`; el transporte publica el espectro del Gram con
+  `b₁ = −300`, rango `16`, nulidad `4`, `traza_gram = 300` y razón
+  `41941/34650`, y el retículo declara bi-Heyting/Esakia con `9` pares y
+  frontera explícita (falla tercero excluido y no contradicción). La síntesis
+  conserva autoría, tesis y cinco motores, y abre la sección `4.17` con grado
+  `20`, `380` parejas y siete órbitas. `16` leyes.
+- `exact-lattice-quantiles-v60` (`a68653f`, `README.md`): la igualdad del
+  totiente es exactamente `ω = 2`; censo `52` primos, `72` semiprimos, `23`
+  con tres primos y `210` con cuatro; márgenes extremos `7` (`L=30`) y `74`
+  (`L=210`); tricotomía de nervios con `18` cliques maximales; `9` diseños
+  óptimos sobre `8` periodos y `60` con dos óptimos de coste `17`. `8` leyes.
+- `auditoria-circuitos-fp-v27` (`d2d88da`, `RECIBO_CIRCUITO_FP.json`,
+  `README.md` y `TEORIA_CIRCUITOS_FP.md`): esquema `recibo-v27` y sello
+  `5ac6cd2c…`; H_ZK_59 mide el flujo sin ceros en `λ = 2,3,4,5` con
+  `K₄` en `0, 0, 6, 24` y `K₁₃` con `3` puentes; H_ZK_60 publica los dos
+  casos de `V₄` en R1CS (blindado `21/34/6/20/0` con `RC 0`, cero permitido
+  `21/33/12/20/0` con `RC 2`); H_ZK_61 recorre tres fixtures jacobianos con
+  `8`, `2` y `1` auditorías. `21` leyes.
+- `puente-unificado-obstruccion-v19` (`664296d`, `README.md` y
+  `TEORIA_UNIFICADA.md`): H_UNI_79–83 con pseudoinverso
+  `L_k⁺ = (L_k + P_harm,k)⁻¹ − P_harm,k`, polinomio-K, Morse reducido, el
+  testigo `rp2 → [1,6,15,10] → [1,1,1]` con `d₂^M = (2)`, `188` complejos
+  propios y `30` grados Moore–Penrose con `120` ciclos de energía mínima.
+  `12` leyes.
+- `protocol-core-a41` (`9e9310e`, `COMPOSICION.md`): el anillo 41 apila tres
+  lecturas sobre el 40 (Rayleigh sobre árboles, asimetría de Tetali y radial
+  de las platónicas); publica `τ = 16` y `p_e = 1/2` en el tetraedro, el
+  sandwich biarmónico de `K₄` (`3/4`, `3/16`, igualdad) y del dodecaedro
+  (`137/15`, `3197/450`, sin igualdad), y los números de intersección
+  `(3,2,1,1,1,0)` del dodecaedro; firma `27b7de23` y `P-411j`. `7` leyes.
+- `formalizacion-monotile-h47` (`e0ea0a8`, `README.md` y
+  `PUBLICACION_H47.json`): generador hiperbólico `J = M_Spec − 2I` con
+  `J² = 3I`, `tr J = 0`, `det J = 9` y `J·M = M·J`, isometrías
+  `JᵀG_HJ = 3G_H` y `JᵀG_KJ = 3G_K`; Catalan de Pell-3
+  `a₁a₃ − a₂² = 3b₁²` y `a_{n−k}a_{n+k} − a_n² = 3b_k²`; Lean de `548`
+  líneas y `21 440` bytes; la publicación declara `12` archivos, `52`
+  módulos, `755` teoremas, `87` artefactos, sello `cfd26cb0…` y tres
+  axiomas, con bloques de `182`, `130`, `90` y `1 233 750`
+  comprobaciones. `14` leyes.
+- `sintesis-corpus-b2b-v318` (`9180edb`, `RECIBO_MAESTRO_CORPUS.json` y
+  `SINTESIS_TEORICA_CORPUS.md`): corpus v3.18.0 con `5` dominios, `37`
+  medidas, `17` orígenes y sellos, sello `f39eb9f3…`; el espectro platónico
+  cubre `5` sólidos, factoriza sobre `Z[φ]` y aísla el factor `[1,0,−5]` en
+  icosaedro y dodecaedro; el tetraedro da `(t+1)³(t−3)` con suma `12` y el
+  icosaedro `√5` con multiplicidad `3` y `3`, suma `60`; el resolvente de
+  grado `16` fija `c₁₆ = 10146213000000000000`, factorización
+  `[[8,4],[11,5],[25,6],[63,1]]` y sandwich `34650/41941`–
+  `12062550/41941`. La síntesis abre `4.19` con `6/12/30` aristas. `17`
+  leyes.
+- `exact-lattice-quantiles-v61` (`8f15adea`, `README.md`): reducción radical
+  `Δ*(L) = Δ*(rad L) + (L − rad L)//2` sobre `239` periodos, con `148` libres
+  de cuadrados, `14` potencias y `77` mixtos; ahorro atómico `9 294` y
+  ganancia estricta `4 049`; el lift propio falla en `56` de `187` periodos;
+  `188` diseños óptimos sobre `884` rejillas y `720` portadores; doble ciclo
+  con trazas `12/12` y régimen sincronizado `(6,9,3)`. `8` leyes.
+- `auditoria-circuitos-fp-v28` (`12bd55e`, `RECIBO_CIRCUITO_FP.json`,
+  `README.md` y `TEORIA_CIRCUITOS_FP.md`): esquema `recibo-v28` y sello
+  `03ab94cc…`; H_ZK_62 mide ciclos y cortes sobre `F₂` en seis grafos (`K₄`
+  `3/3`, `8/8`, intersección `4`, suma `16`, `T(2,2)=64`, `T(2,1)=T(1,2)=38`;
+  `C₄` `3/1`, `8/2`, `2`, `8`, `16`, `15`, `5`); H_ZK_63 certifica el
+  espacio de ciclos de `K₄` en R1CS (`11` cables, `14` restricciones, `8`
+  modelos, rango `10`, `RC 0`) y expone el subrestringido (`11`
+  restricciones, rango `9`, `dof 1`, `RC 2`); H_ZK_64 separa calibre sellado
+  (`33` cables, `45` restricciones, `1` modelo, `RC 0`) de maleable (`33`,
+  `42`, `2`, `RC 2`); el kit llega a doce fixtures. `22` leyes.
+- `puente-unificado-obstruccion-v20` (`1cae53d`, `README.md` y
+  `TEORIA_UNIFICADA.md`): sección 20 con Morse–Betti
+  `P_M(t) − P_Δ^k(t) = (1+t)Q^k(t)`, el testigo `rp2` donde `Q^F2 = 0` pero
+  `Q^Q = Q^F3 = t`, pseudo-determinante `det*(L₁) = 40310784` y fila
+  `[7776, 40310784, 5184]`, y `h`-vector con `h_D = (−1)^D χ(Δ)` y `toro_7`
+  `[1,4,10,−1]`; la teoría cierra con `7` límites y `5` leyes. `14` leyes.
+
+Se miden `157` leyes nuevas: el corpus externo pasa de `3184` a `3341`, con
+`0` divergencias, `0` `NO_MEDIDO` y `0` `NO_APLICA`. Cada texto nuevo lleva
+una aguja única y su mutante de un dígito; los seis artefactos JSON nuevos
+llevan además su mutante de un entero.
+
+En los tres paquetes (`k=4`) los bloques nuevos viajan verificados:
+`kendall_cayley` publica `576` pares con `312` igualdades y `13` leyes,
+`ollivier_ricci` publica `36` aristas con `24` planas y `12` curvas, y
+`nucleolo_punto_fijo` publica `ν`, `θ` y el baricentro de Weber con `9`
+leyes. La plantilla reimplementa `_nk_kendall`, `_nk_ollivier` y
+`_nk_nucleolo_fijo` con comparación exacta; kernel y plantilla coinciden.
+Las claves nuevas se aceptan de forma condicional para no invalidar recibos
+anteriores.
+
+Límites medidos:
+
+- Kendall se enumera hasta `n=5` (`14 400` pares); `n=6` no se enumera por
+  coste.
+- Ollivier–Ricci se mide en `S₃` y `S₄`; en `k=5` el bloque no viaja porque
+  el transporte exacto sobre `120` vértices no es tratable en este toolkit.
+- `nucleolo_punto_fijo` reutiliza el `nucleolo_simplex` ya calculado; no
+  resuelve el LP otra vez, y su lectura del núcleo usa `_vertices_nivel`.
+- Los doce pines contrastan aritmética entera y textos de commits fijados;
+  no ejecutan Lean, Sage, Rust, Julia ni verificadores externos.
+- `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.
+
 ## Acto 49 · teorema de Stanley, zonotopo de raíces y `K8` 3184
 
 Acto 49 cierra el retículo de Bruhat débil con el teorema de Stanley: las

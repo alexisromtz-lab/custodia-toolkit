@@ -3464,6 +3464,37 @@ def _self_test() -> int:
                       _resellar(doc_s49, raiz / "cliente-k-h49-sop") == 3,
                       "igualdades de soporte incoherentes -> rc 3"))
 
+        # --- H50_1/H50_2 · Kendall-Cayley, Ollivier-Ricci y nucleolo punto
+        # fijo: los tres bloques viajan y tres mutaciones independientes
+        # —una ley de Kendall, una arista de curvatura y una fila de theta—
+        # deben romper el sello con rc 3.
+        _b50 = res_k["rec"]["acoplamiento_k"]
+        casos.append(("cliente_k_h50_presente",
+                      _b50.get("kendall_cayley", {}).get("verificado") is True
+                      and _b50.get("ollivier_ricci", {}).get(
+                          "verificado") is True
+                      and _b50.get("nucleolo_punto_fijo", {}).get(
+                          "verificado") is True,
+                      "bloques H50 publicados y verificados"))
+        doc_k50 = _copy.deepcopy(res_k["rec"])
+        fila = doc_k50["acoplamiento_k"]["kendall_cayley"]["leyes"]
+        fila["igualdad_fibonacci"] = not fila["igualdad_fibonacci"]
+        casos.append(("cliente_k_kendall_ley",
+                      _resellar(doc_k50, raiz / "cliente-k-h50-k") == 3,
+                      "ley de Kendall invertida -> rc 3"))
+        doc_o50 = _copy.deepcopy(res_k["rec"])
+        fila = doc_o50["acoplamiento_k"]["ollivier_ricci"]
+        fila["aristas_curvas"] += 1
+        casos.append(("cliente_k_ollivier_aristas",
+                      _resellar(doc_o50, raiz / "cliente-k-h50-o") == 3,
+                      "aristas curvas de Ollivier incoherentes -> rc 3"))
+        doc_n50 = _copy.deepcopy(res_k["rec"])
+        fila = doc_n50["acoplamiento_k"]["nucleolo_punto_fijo"]
+        fila["theta_nucleolo"][0] = "999/1"
+        casos.append(("cliente_k_nucleolo_theta",
+                      _resellar(doc_n50, raiz / "cliente-k-h50-n") == 3,
+                      "fila de theta incoherente -> rc 3"))
+
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,
                                       "2026-12-03")

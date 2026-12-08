@@ -4663,6 +4663,377 @@ def _nk_zonotopo(g, clases):
     }
 
 
+def _nk_ciclos(p):
+    """Numero de ciclos y tipo ciclico decreciente de una permutacion."""
+    n = len(p)
+    visto = [False]*n
+    c = 0
+    largos = []
+    for i in range(n):
+        if not visto[i]:
+            c += 1
+            j = i
+            largo = 0
+            while not visto[j]:
+                visto[j] = True
+                largo += 1
+                j = p[j]
+            largos.append(largo)
+    return c, tuple(sorted(largos, reverse=True))
+
+
+def _nk_inv_perm(p):
+    n = len(p)
+    return sum(1 for i in range(n) for j in range(i + 1, n) if p[i] > p[j])
+
+
+def _nk_evita(p, patron):
+    n = len(p)
+    k = len(patron)
+    for idx in combinations(range(n), k):
+        vals = [p[i] for i in idx]
+        orden = sorted(range(k), key=lambda t: vals[t])
+        rango = [0]*k
+        for r, t in enumerate(orden):
+            rango[t] = r + 1
+        if tuple(rango) == patron:
+            return False
+    return True
+
+
+def _nk_kendall(clases):
+    """Kendall contra Cayley sobre los `(n!)^2` pares de ordenes."""
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (2 <= n <= 5):
+        raise ValueError("kendall-cayley requiere entre dos y cinco clases")
+    permutaciones = list(permutations(range(n)))
+    total = len(permutaciones)
+    maximo = n*(n - 1)//2
+    indice = {p: i for i, p in enumerate(permutaciones)}
+    inversa = []
+    for p in permutaciones:
+        q = [0]*n
+        for i, v in enumerate(p):
+            q[v] = i
+        inversa.append(tuple(q))
+    invs = [_nk_inv_perm(p) for p in permutaciones]
+    kend = [[0]*total for _ in range(total)]
+    cay = [[0]*total for _ in range(total)]
+    tipos = {}
+    for i in range(total):
+        for j in range(total):
+            pi = tuple(inversa[i][permutaciones[j][t]] for t in range(n))
+            c, tipo = _nk_ciclos(pi)
+            kend[i][j] = _nk_inv_perm(pi)
+            cay[i][j] = n - c
+            if kend[i][j] == cay[i][j]:
+                tipos[tipo] = tipos.get(tipo, 0) + 1
+    igualdades = sum(tipos.values())
+    pares = total*total
+    rev = [indice[tuple(reversed(p))] for p in permutaciones]
+    w0i = indice[tuple(range(n - 1, -1, -1))]
+    fib_prev, fib = 0, 1
+    for _ in range(2*n - 1):
+        fib_prev, fib = fib, fib_prev + fib
+    iguales_patron = [p for p in permutaciones
+                      if _nk_evita(p, (3, 2, 1))
+                      and _nk_evita(p, (3, 4, 1, 2))]
+    relativas_igualdad = set()
+    for i in range(total):
+        for j in range(total):
+            pi = tuple(inversa[i][permutaciones[j][t]] for t in range(n))
+            if _nk_inv_perm(pi) == n - _nk_ciclos(pi)[0]:
+                relativas_igualdad.add(pi)
+    leyes = {
+        "cota_cayley": all(cay[i][j] <= kend[i][j]
+                           for i in range(total) for j in range(total)),
+        "simetria": all(kend[i][j] == kend[j][i] and cay[i][j] == cay[j][i]
+                        for i in range(total) for j in range(total)),
+        "diagonal": all(kend[i][i] == 0 and cay[i][i] == 0
+                        for i in range(total)),
+        "formula_w0": all(kend[i][w0i] == maximo - invs[i]
+                          for i in range(total)),
+        "diametro_unico": all(sum(1 for j in range(total)
+                                  if kend[i][j] == maximo) == 1
+                              for i in range(total)),
+        "triangulo": all(kend[i][k] <= kend[i][j] + kend[j][k]
+                         for i in range(total) for j in range(total)
+                         for k in range(total)),
+        "adyacencia_kend_implica_cayley": all(
+            cay[i][j] == 1 for i in range(total) for j in range(total)
+            if kend[i][j] == 1),
+        "recuento_adyacencia": (
+            sum(1 for i in range(total) for j in range(total)
+                if kend[i][j] == 1) == total*(n - 1)
+            and sum(1 for i in range(total) for j in range(total)
+                    if cay[i][j] == 1) == total*(n*(n - 1)//2)),
+        "cayley_tipo_transposicion": all(
+            (cay[i][j] == 1) == (_nk_ciclos(
+                tuple(inversa[i][permutaciones[j][t]] for t in range(n)))[1]
+                == (2,) + (1,)*(n - 2))
+            for i in range(total) for j in range(total)),
+        "complemento_derecha_w0": all(
+            kend[i][rev[j]] == maximo - kend[i][j]
+            for i in range(total) for j in range(total)),
+        "invariancia_izquierda_w0": all(
+            kend[rev[i]][rev[j]] == kend[i][j]
+            and cay[rev[i]][rev[j]] == cay[i][j]
+            for i in range(total) for j in range(total)),
+        "igualdad_patrones_321_3412": relativas_igualdad == set(
+            iguales_patron),
+        "igualdad_fibonacci": igualdades == total*fib_prev,
+    }
+    return {
+        "metodo": "kendall-cayley-v1",
+        "criterio": _nk_criterio_kendall(),
+        "clases": list(clases),
+        "n": n,
+        "ordenes": total,
+        "pares": pares,
+        "diametro": maximo,
+        "igualdades": igualdades,
+        "ordenes_igualdad": igualdades//total,
+        "fibonacci_2n_menos_1": fib_prev,
+        "estrictas": pares - igualdades,
+        "por_tipo_ciclico": [
+            {"tipo": list(t), "pares_igualdad": c}
+            for t, c in sorted(tipos.items(),
+                               key=lambda x: (-len(x[0]), x[0]))],
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _nk_criterio_kendall():
+    return ("Distancia de Kendall y distancia de Cayley sobre los (n!)^2 "
+            "pares de ordenes: cota cayley<=kendall, formula con w0, "
+            "complementacion por la derecha de w0, invariancia por la "
+            "izquierda, adyacencia y criterio de igualdad por patrones "
+            "{321,3412} con conteo F(2n-1).")
+
+
+def _nk_criterio_ollivier():
+    return ("Curvatura de Ollivier-Ricci del grafo de Bruhat debil con "
+            "caminata perezosa: W1 exacto por flujo de coste minimo entero y "
+            "kappa = 1 - W1 medido arista a arista, sin suponer planitud.")
+
+
+def _nk_criterio_nucleolo_fijo():
+    return ("Nucleolo como punto fijo minimax: theta(nu) <=lex theta(phi) en "
+            "todo juego, baricentro exacto de marginales de Weber con soporte "
+            "<= n, contencion en el nucleo cuando este es no vacio y nu = phi "
+            "si el juego es simetrico.")
+
+
+def _nk_w1(adj, mu, nu, D):
+    """W1 exacto entre dos medidas enteras por flujo de coste minimo."""
+    N = len(adj)
+    S = N
+    T = N + 1
+    M = N + 2
+    cap = {}
+    cost = {}
+
+    def add(a, b, c, w):
+        cap[(a, b)] = cap.get((a, b), 0) + c
+        cost[(a, b)] = w
+        cap.setdefault((b, a), 0)
+        cost.setdefault((b, a), -w)
+
+    for i, a in enumerate(mu):
+        if a:
+            add(S, i, D*a, 0)
+    for i, a in enumerate(nu):
+        if a:
+            add(i, T, D*a, 0)
+    for a in range(N):
+        for b in adj[a]:
+            add(a, b, 10**9, 1)
+    necesidad = sum(D*x for x in nu)
+    flujo = 0
+    total = 0
+    rutas = 0
+    while flujo < necesidad:
+        dist = [None]*M
+        dist[S] = 0
+        prev = {}
+        for _ in range(M):
+            actualizo = False
+            for (a, b), c in cap.items():
+                if (c > 0 and dist[a] is not None
+                        and (dist[b] is None
+                             or dist[a] + cost[(a, b)] < dist[b])):
+                    dist[b] = dist[a] + cost[(a, b)]
+                    prev[b] = a
+                    actualizo = True
+            if not actualizo:
+                break
+        if dist[T] is None:
+            raise ValueError("w1: sin camino de transporte")
+        f = necesidad - flujo
+        b = T
+        while b != S:
+            a = prev[b]
+            f = min(f, cap[(a, b)])
+            b = a
+        b = T
+        while b != S:
+            a = prev[b]
+            cap[(a, b)] -= f
+            cap[(b, a)] += f
+            b = a
+        flujo += f
+        total += f*dist[T]
+        rutas += 1
+    return Fraction(total, D), rutas, flujo
+
+
+def _nk_ollivier(clases):
+    """Curvatura de Ollivier-Ricci del grafo de Bruhat debil, medida."""
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (3 <= n <= 4):
+        raise ValueError("ollivier requiere tres o cuatro clases")
+    permutaciones = list(permutations(range(n)))
+    indice = {p: i for i, p in enumerate(permutaciones)}
+    N = len(permutaciones)
+    adj = [set() for _ in range(N)]
+    for p in permutaciones:
+        a = indice[p]
+        for i in range(n - 1):
+            q = list(p)
+            q[i], q[i + 1] = q[i + 1], q[i]
+            b = indice[tuple(q)]
+            adj[a].add(b)
+            adj[b].add(a)
+    D = 2*(n - 1)
+    valores = {}
+    por_gen = {}
+    aristas = 0
+    for a in range(N):
+        mu = [Fraction(0)]*N
+        mu[a] = Fraction(1, 2)
+        for b in adj[a]:
+            mu[b] = Fraction(1, D)
+        for i in range(n - 1):
+            q = list(permutaciones[a])
+            q[i], q[i + 1] = q[i + 1], q[i]
+            b = indice[tuple(q)]
+            if b < a:
+                continue
+            nu = [Fraction(0)]*N
+            nu[b] = Fraction(1, 2)
+            for w in adj[b]:
+                nu[w] = Fraction(1, D)
+            w1, _rutas, flujo = _nk_w1(adj, mu, nu, D)
+            if flujo != D:
+                raise ValueError("w1: demanda mal transportada")
+            k = 1 - w1
+            valores[k] = valores.get(k, 0) + 1
+            por_gen[(i, k)] = por_gen.get((i, k), 0) + 1
+            aristas += 1
+    planas = sum(c for k, c in valores.items() if k == 0)
+    leyes = {
+        "kappa_no_positiva": all(k <= 0 for k in valores),
+        "transporte_completo": aristas == N*(n - 1)//2,
+        "recuento": planas + (aristas - planas) == aristas,
+        "planitud_s3": n != 3 or planas == aristas,
+        "curvatura_s4_medida": n != 4 or (
+            por_gen.get((1, Fraction(-1, 3)), 0) == 12
+            and por_gen.get((0, Fraction(0)), 0) == 12
+            and por_gen.get((2, Fraction(0)), 0) == 12),
+    }
+    return {
+        "metodo": "ollivier-ricci-v1",
+        "criterio": _nk_criterio_ollivier(),
+        "clases": list(clases),
+        "n": n,
+        "vertices": N,
+        "aristas": aristas,
+        "grado": n - 1,
+        "perezosa": {"centro": "1/2", "vecinos": "1/%d" % D},
+        "aristas_planas": planas,
+        "aristas_curvas": aristas - planas,
+        "distribucion": [{"kappa": _nk_rat(k), "aristas": c}
+                         for k, c in sorted(valores.items())],
+        "por_generador": [{"generador": i, "aristas": c, "kappa": _nk_rat(k)}
+                          for (i, k), c in sorted(por_gen.items())],
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _nk_nucleolo_fijo(g, clases, nucleolo):
+    """Nucleolo como punto fijo minimax y baricentro exacto de Weber."""
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("nucleolo-punto-fijo requiere entre dos y cinco "
+                         "clases")
+    indice = _nk_indices(clases)
+    propias = [s for s in _nk_subs(clases) if s != clases]
+    bloque = nucleolo if isinstance(nucleolo, dict) else {}
+    x = [Fraction(v["num"], v["den"]) for v in bloque.get("valores") or []]
+    if len(x) != k:
+        raise ValueError("nucleolo-punto-fijo: sin nucleolo de referencia")
+    phi = _nk_shapley_exacto(g, clases)
+    xp = [phi[c] for c in clases]
+
+    def theta(xv):
+        return sorted((sum((xv[i] for i in indice[s]), Fraction(0)) - g(s)
+                       for s in propias), reverse=True)
+
+    t_nu, t_phi = theta(x), theta(xp)
+    marginales = _nk_marginales(g, clases)
+    lam = _nk_combinacion_convexa(marginales, x)
+    v0 = _nk_vertices_nivel(g, clases, Fraction(0))
+    exceso = max(t_nu)
+    simetrico = all(g(s) == g(tuple(clases[:len(s)]))
+                    for s in _nk_subs(clases))
+    soporte = [] if lam is None else [
+        {"indice": j, "peso": _nk_rat(w)}
+        for j, w in enumerate(lam) if w]
+    reconstruye = (lam is not None and all(
+        sum((lam[j]*marginales[j][i] for j in range(len(marginales))),
+            Fraction(0)) == x[i] for i in range(k)))
+    primera = next((i for i in range(len(t_nu)) if t_nu[i] != t_phi[i]), None)
+    leyes = {
+        "eficiencia": sum(x, Fraction(0)) == g(clases),
+        "lex_minimo": t_nu <= t_phi,
+        "theta_ordenado": all(t_nu[i] >= t_nu[i + 1]
+                              for i in range(len(t_nu) - 1)),
+        "baricentro": lam is not None,
+        "soporte_carateodory": lam is not None and len(soporte) <= k,
+        "reconstruccion": reconstruye,
+        "nucleolo_en_nucleo": (not v0) or exceso <= 0,
+        "simetria_shapley": (not simetrico) or x == xp,
+        "lex_estricto": (t_nu != t_phi) == (x != xp),
+    }
+    return {
+        "metodo": "nucleolo-punto-fijo-v1",
+        "criterio": _nk_criterio_nucleolo_fijo(),
+        "clases": list(clases),
+        "nucleolo": [{"clase": c, "valor": _nk_rat(x[i])}
+                     for i, c in enumerate(clases)],
+        "shapley": [{"clase": c, "valor": _nk_rat(xp[i])}
+                    for i, c in enumerate(clases)],
+        "theta_nucleolo": [_nk_rat(v) for v in t_nu],
+        "theta_shapley": [_nk_rat(v) for v in t_phi],
+        "lex": {"nucleolo_menor": t_nu <= t_phi,
+                "primera_diferencia": primera,
+                "estricto": t_nu != t_phi},
+        "baricentro": {"existe": lam is not None, "soporte": len(soporte),
+                       "pesos": soporte, "reconstruye": reconstruye},
+        "nucleo": {"vertices": len(v0), "aplica": bool(v0),
+                   "en_nucleo": (not v0) or exceso <= 0,
+                   "exceso_maximo": _nk_rat(exceso)},
+        "grados_libertad": bloque.get("grados_libertad"),
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
 def _nk_banzhaf_mobius(g, clases):
     """Indice de Banzhaf directo y desde Mobius, con reparto eficiente."""
     from itertools import combinations
@@ -6009,6 +6380,16 @@ def nucleolo_k(ak, g, clases, phi, e):
     if ak.get("zonotopo_soporte") is not None:
         if ak.get("zonotopo_soporte") != _nk_zonotopo(g, clases):
             e.append("zonotopo_soporte: no coincide")
+    if ak.get("kendall_cayley") is not None:
+        if ak.get("kendall_cayley") != _nk_kendall(clases):
+            e.append("kendall_cayley: no coincide")
+    if ak.get("ollivier_ricci") is not None:
+        if ak.get("ollivier_ricci") != _nk_ollivier(clases):
+            e.append("ollivier_ricci: no coincide")
+    if ak.get("nucleolo_punto_fijo") is not None:
+        if ak.get("nucleolo_punto_fijo") != _nk_nucleolo_fijo(
+                g, clases, ak.get("nucleolo_simplex") or {}):
+            e.append("nucleolo_punto_fijo: no coincide")
     if ak.get("dualidad_bondareva") != _nk_dualidad(g, clases):
         e.append("dualidad_bondareva: no coincide")
     if ak.get("sensibilidad_dual") != _nk_sensibilidad(g, clases):
@@ -6082,7 +6463,9 @@ def acop_k(c, e):
              "permutoedro_exacto"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     extra = extra | ({"bruhat_mahoniano", "weber_nucleo_exacto",
-                      "stanley_birkhoff", "zonotopo_soporte"} & set(ak))
+                      "stanley_birkhoff", "zonotopo_soporte",
+                      "kendall_cayley", "ollivier_ricci",
+                      "nucleolo_punto_fijo"} & set(ak))
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),
         "acoplamiento_k: claves")
