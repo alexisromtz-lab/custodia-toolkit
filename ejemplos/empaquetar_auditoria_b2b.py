@@ -3730,6 +3730,35 @@ def _self_test() -> int:
                       _resellar(doc_c54, raiz / "cliente-k-h54-c") == 3,
                       "balance de grados de libertad incoherente -> rc 3"))
 
+        # --- H55 · Gram de polarizacion, espectro de Specht y resistencias
+        # de Kirchhoff: los tres bloques viajan y tres mutaciones
+        # independientes rompen el sello con rc 3.
+        casos.append(("cliente_k_h55_presente",
+                      _b54.get("energia_gram_phi", {}).get(
+                          "verificado") is True
+                      and _b54.get("espectro_permutoedro", {}).get(
+                          "verificado") is True
+                      and _b54.get("kirchhoff_permutoedro", {}).get(
+                          "verificado") is True,
+                      "bloques H55 publicados y verificados"))
+        doc_g55 = _copy.deepcopy(res_k["rec"])
+        doc_g55["acoplamiento_k"]["energia_gram_phi"]["rango"] += 1
+        casos.append(("cliente_k_gram_rango",
+                      _resellar(doc_g55, raiz / "cliente-k-h55-g") == 3,
+                      "rango del Gram de polarizacion incoherente -> rc 3"))
+        doc_s55 = _copy.deepcopy(res_k["rec"])
+        doc_s55["acoplamiento_k"]["espectro_permutoedro"]["bloques"][0][
+            "dimension"] += 1
+        casos.append(("cliente_k_espectro_dimension",
+                      _resellar(doc_s55, raiz / "cliente-k-h55-s") == 3,
+                      "dimension de bloque de Specht incoherente -> rc 3"))
+        doc_k55 = _copy.deepcopy(res_k["rec"])
+        doc_k55["acoplamiento_k"]["kirchhoff_permutoedro"]["foster"][
+            "num"] += 1
+        casos.append(("cliente_k_kirchhoff_foster",
+                      _resellar(doc_k55, raiz / "cliente-k-h55-k") == 3,
+                      "identidad de Foster incoherente -> rc 3"))
+
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,
                                       "2026-12-03")

@@ -9148,6 +9148,462 @@ def conservacion_grados_libertad(rm=None, gs=None, cn=None):
     }
 
 
+# --------------------------------------------------------------------------
+# Acto 55 · permutoedro real G_B(S_k): solo trasposiciones simples
+# adyacentes s_1..s_{k-1} (sin la arista extra que H54 anade en k=3).
+# H55_1 · Gram M_phi de la polarizacion de la energia de Dirichlet por
+#         jugador: rango 2^k-1-k y nucleo aditivo (singletones).
+# H55_2 · espectro exacto del Laplaciano por bloques de Young (Specht).
+# H55_3 · resistencias de Kirchhoff exactas via pseudoinversa del Laplaciano.
+# --------------------------------------------------------------------------
+
+def _h55_generadores(k: int) -> list:
+    """Generadores del permutoedro: trasposiciones simples adyacentes."""
+    return [[(i - 1, i)] for i in range(1, k)]
+
+
+def _h55_aristas_permutoedro(k: int) -> tuple:
+    """Vertices y aristas del grafo de Cayley de `S_k` con `s_1..s_{k-1}`."""
+    from itertools import permutations
+    verts = list(permutations(range(1, k + 1)))
+    idx = {p: i for i, p in enumerate(verts)}
+    aristas = set()
+    for p in verts:
+        for i in range(1, k):
+            q = list(p)
+            q[i - 1], q[i] = q[i], q[i - 1]
+            a, b = idx[p], idx[tuple(q)]
+            aristas.add((min(a, b), max(a, b)))
+    return verts, sorted(aristas)
+
+
+def _h55_distancia(p: tuple, q: tuple) -> int:
+    """Distancia de Kendall en el permutoedro: inversiones de `p^{-1} q`."""
+    pos = {x: i for i, x in enumerate(p)}
+    rel = [pos[x] for x in q]
+    return sum(1 for a in range(len(rel))
+               for b in range(a + 1, len(rel)) if rel[a] > rel[b])
+
+
+def _h55_energia_juego(g: dict, k: int) -> Fraction:
+    """Energia de Dirichlet por jugador sobre el permutoedro real."""
+    verts, aristas = _h55_aristas_permutoedro(k)
+    marg = dict(_h54_marginales(g, k))
+    total = Fraction(0)
+    for a, b in aristas:
+        ma, mb = marg[verts[a]], marg[verts[b]]
+        for i in range(1, k + 1):
+            total += (Fraction(ma[i]) - Fraction(mb[i])) ** 2
+    return total
+
+
+def _h55_matriz_phi(k: int) -> tuple:
+    """Gram de la polarizacion por suma de rangos uno `c c^T`."""
+    from itertools import permutations
+    verts = list(permutations(range(1, k + 1)))
+    _, aristas = _h55_aristas_permutoedro(k)
+    coal = [s for s in _jd_subconjuntos(range(1, k + 1)) if s]
+    idx = {s: i for i, s in enumerate(coal)}
+    n = len(coal)
+    M = [[Fraction(0)] * n for _ in range(n)]
+    for a, b in aristas:
+        oa, ob = verts[a], verts[b]
+        posa = {x: i for i, x in enumerate(oa)}
+        posb = {x: i for i, x in enumerate(ob)}
+        for jug in range(1, k + 1):
+            pa = frozenset(x for x in oa if posa[x] < posa[jug])
+            pb = frozenset(x for x in ob if posb[x] < posb[jug])
+            col = [0] * n
+            for s in coal:
+                va = (1 if s <= (pa | {jug}) else 0) - (1 if s <= pa else 0)
+                vb = (1 if s <= (pb | {jug}) else 0) - (1 if s <= pb else 0)
+                col[idx[s]] = va - vb
+            for x in range(n):
+                if col[x]:
+                    cx = col[x]
+                    for y in range(n):
+                        if col[y]:
+                            M[x][y] += cx * col[y]
+    return coal, M
+
+
+def energia_gram_phi(k: int) -> dict:
+    """H55_1 · Gram de la polarizacion de la energia de Dirichlet por jugador.
+
+    El juego base es la unanimidad `u_S` sobre los subconjuntos no vacios.
+    `M_phi = Sum_{aristas} Sum_jugador c c^T`, donde `c[S]` es la diferencia
+    de marginales de `u_S` a lo largo de la arista. Asi `M_phi` es Gram y
+    semidefinida positiva por construccion; su nucleo son los juegos aditivos
+    (los `k` singletones), de modo que `rango = 2^k - 1 - k`.
+    """
+    from math import factorial
+    if not (3 <= k <= 5):
+        raise ValueError("energia-gram-phi requiere k en 3..5")
+    coal, M = _h55_matriz_phi(k)
+    n = len(coal)
+    rango = _h54_rango(M)
+    diagonal = []
+    for r in range(1, k + 1):
+        i0 = next(i for i, s in enumerate(coal) if len(s) == r)
+        diagonal.append({"nivel": r, "valor": _racional(M[i0][i0])})
+    esperado = [{"nivel": r,
+                 "valor": _racional(Fraction(0) if r == 1
+                                    else Fraction(r) * factorial(k - 1))}
+                for r in range(1, k + 1)]
+    singleton_nulo = all(
+        M[i][j] == 0
+        for i, s in enumerate(coal) if len(s) == 1
+        for j in range(n))
+    johnson = True
+    for r in range(1, k + 1):
+        filas = [i for i, s in enumerate(coal) if len(s) == r]
+        vistos = {}
+        for a in filas:
+            for b in filas:
+                vistos.setdefault(len(coal[a] & coal[b]), set()).add(M[a][b])
+        johnson = johnson and all(len(v) == 1 for v in vistos.values())
+    polarizacion = None
+    if k == 3:
+        full = _jd_subconjuntos(range(1, k + 1))
+        unanimidad = {s: {t: (1 if s <= t else 0) for t in full}
+                      for s in coal}
+        discrepancias = 0
+        for a in range(n):
+            for b in range(n):
+                g = {t: unanimidad[coal[a]][t] + unanimidad[coal[b]][t]
+                     for t in full}
+                val = _h55_energia_juego(g, k)
+                if (val - M[a][a] - M[b][b]) / 2 != M[a][b]:
+                    discrepancias += 1
+        polarizacion = {"pares": n * n, "discrepancias": discrepancias}
+    leyes = {
+        "rango": rango == (2 ** k - 1 - k),
+        "singleton_nulo": singleton_nulo,
+        "diagonal": all(d["valor"] == e["valor"]
+                        for d, e in zip(diagonal, esperado)),
+        "johnson": johnson,
+        "polarizacion": polarizacion is None
+                        or polarizacion["discrepancias"] == 0,
+    }
+    return {
+        "metodo": "energia-gram-phi-v1",
+        "k": k,
+        "n": n,
+        "rango": rango,
+        "rango_esperado": 2 ** k - 1 - k,
+        "diagonal": diagonal,
+        "diagonal_esperada": esperado,
+        "singleton_nulo": singleton_nulo,
+        "johnson": johnson,
+        "polarizacion": polarizacion,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _h55_syt(lam: tuple, n: int) -> list:
+    """Tableaux de Young estandar de forma `lam` como tuplas de filas."""
+    filas = [[] for _ in lam]
+    salida = []
+
+    def rec(v):
+        if v == n + 1:
+            salida.append(tuple(tuple(f) for f in filas))
+            return
+        for i, L in enumerate(lam):
+            if len(filas[i]) >= L:
+                continue
+            if filas[i] and filas[i][-1] > v:
+                continue
+            if i > 0:
+                if len(filas[i - 1]) <= len(filas[i]):
+                    continue
+                if filas[i - 1][len(filas[i])] > v:
+                    continue
+            filas[i].append(v)
+            rec(v + 1)
+            filas[i].pop()
+
+    rec(1)
+    return salida
+
+
+def _h55_tabloides(lam: tuple, n: int) -> list:
+    """Tabloides (filas como conjuntos) de forma `lam`, en orden canonico."""
+    from itertools import combinations
+    salida = []
+
+    def rec(i, resto, cur):
+        if i == len(lam):
+            salida.append(tuple(tuple(sorted(f)) for f in cur))
+            return
+        for c in combinations(sorted(resto), lam[i]):
+            rec(i + 1, resto - set(c), cur + [c])
+
+    rec(0, set(range(1, n + 1)), [])
+    return sorted(salida)
+
+
+def _h55_signo(perm: dict) -> int:
+    dom = sorted(perm)
+    img = [perm[x] for x in dom]
+    inv = sum(1 for a in range(len(img))
+              for b in range(a + 1, len(img)) if img[a] > img[b])
+    return -1 if inv % 2 else 1
+
+
+def _h55_swap(tab: tuple, i: int, j: int) -> tuple:
+    filas = [[j if x == i else (i if x == j else x) for x in f] for f in tab]
+    return tuple(tuple(sorted(f)) for f in filas)
+
+
+def _h55_politabla(t: tuple, indice: dict) -> list:
+    """Politablaide `e_t`: suma alternada sobre el grupo de columnas."""
+    from itertools import permutations, product
+    maxc = max(len(f) for f in t)
+    cols = [[t[r][c] for r in range(len(t)) if c < len(t[r])]
+            for c in range(maxc)]
+    grupos = [list(permutations(col)) for col in cols]
+    vec = [0] * len(indice)
+    for eleccion in product(*grupos):
+        full, signo = {}, 1
+        for col, pg in zip(cols, eleccion):
+            full.update(zip(col, pg))
+            signo *= _h55_signo(dict(zip(col, pg)))
+        filas = tuple(tuple(sorted(full[x] for x in f)) for f in t)
+        vec[indice[filas]] += signo
+    return vec
+
+
+def _h55_specht(lam: tuple, k: int) -> tuple:
+    """Representacion de Specht de `S_k` en la base de politabloides.
+
+    Devuelve `(d, A, relaciones)` con `A = Sum_i (I - M_i)` y `M_i` las
+    matrices de las trasposiciones simples. `relaciones` comprueba las de
+    Coxeter `M_i^2 = I` y `(M_i M_{i+1})^3 = I`.
+    """
+    tabs = _h55_syt(lam, k)
+    tbl = _h55_tabloides(lam, k)
+    indice = {t: i for i, t in enumerate(tbl)}
+    d = len(tabs)
+    T = len(tbl)
+    E = [_h55_politabla(t, indice) for t in tabs]
+    cols = [[E[j][i] for j in range(d)] for i in range(T)]
+    piv, rows = [], []
+    for i in range(T):
+        w = cols[i][:]
+        for bv, pc in piv:
+            if w[pc]:
+                f = w[pc] / bv[pc]
+                w = [a - f * b for a, b in zip(w, bv)]
+        pc = next((j for j, x in enumerate(w) if x), None)
+        if pc is not None:
+            piv.append((w, pc))
+            rows.append(i)
+            if len(rows) == d:
+                break
+    if len(rows) != d:
+        raise ValueError("politabloides dependientes")
+    sub = [[Fraction(cols[i][j]) for j in range(d)] for i in rows]
+    inv = _eb_inversa(sub)
+
+    def coords(v):
+        vr = [Fraction(v[i]) for i in rows]
+        return [sum((inv[a][b] * vr[b] for b in range(d)), Fraction(0))
+                for a in range(d)]
+
+    Ms = []
+    for i in range(1, k):
+        Mi = [[Fraction(0)] * d for _ in range(d)]
+        for j in range(d):
+            v = [0] * T
+            for ti, tab in enumerate(tbl):
+                if E[j][ti]:
+                    v[indice[_h55_swap(tab, i, i + 1)]] += E[j][ti]
+            c = coords(v)
+            for a in range(d):
+                Mi[a][j] = c[a]
+        Ms.append(Mi)
+
+    def matmul(X, Y):
+        m = len(X)
+        return [[sum((X[i][t] * Y[t][j] for t in range(m)), Fraction(0))
+                 for j in range(m)] for i in range(m)]
+
+    ident = [[Fraction(1 if i == j else 0) for j in range(d)]
+             for i in range(d)]
+    relaciones = all(matmul(Ms[i], Ms[i]) == ident for i in range(k - 1))
+    for i in range(k - 2):
+        P = matmul(Ms[i], Ms[i + 1])
+        if matmul(matmul(P, P), P) != ident:
+            relaciones = False
+    A = [[Fraction(0)] * d for _ in range(d)]
+    for i in range(k - 1):
+        for r in range(d):
+            for c in range(d):
+                A[r][c] += (Fraction(1 if r == c else 0) - Ms[i][r][c])
+    return d, A, relaciones
+
+
+def espectro_permutoedro(k: int) -> dict:
+    """H55_2 · espectro exacto del Laplaciano por bloques de Young.
+
+    Para cada particion `lam` de `k`, el bloque isopotipo `V_lam (x) V_lam^*`
+    del algebra de grupo aporta el polinomio caracteristico `q_lam^{d_lam}`,
+    donde `q_lam` es el caracteristico de `(k-1)I - Sum_i M_i` en la
+    representacion de Specht (dimension `d_lam`). El producto de todos los
+    bloques reconstruye el caracteristico completo del Laplaciano.
+    """
+    from math import factorial
+    if not (3 <= k <= 5):
+        raise ValueError("espectro-permutoedro requiere k en 3..5")
+    N = factorial(k)
+    aristas = N * (k - 1) // 2
+    bloques = []
+    full = [1]
+    for lam in _eb_particiones(k):
+        d, A, relaciones = _h55_specht(lam, k)
+        cp = _eb_charpoly(A)
+        q = list(reversed(cp))
+        full = _eb_mul(full, _eb_pot(q, d))
+        fac, resto, _ = _eb_factoriza(cp)
+        bloques.append({
+            "particion": list(lam),
+            "dimension": d,
+            "multiplicidad": d,
+            "caracteristico": q,
+            "factorizacion": fac,
+            "factoriza_completo": resto == 0,
+            "relaciones_coxeter": relaciones,
+        })
+    grado = sum(b["dimension"] ** 2 for b in bloques)
+    traza = sum(b["multiplicidad"] * (-b["caracteristico"][-2])
+                for b in bloques)
+    directo = None
+    coincide = True
+    if k <= 4:
+        L = _eb_lap(k, _h55_generadores(k))[2]
+        directo = _eb_charpoly(L)
+        coincide = list(reversed(full)) == directo
+    prod = 1
+    for b in bloques:
+        if b["particion"] != [k]:
+            prod *= b["caracteristico"][0] ** b["dimension"]
+    tau = Fraction(abs(prod), N)
+    lam_min = None
+    if k == 3:
+        lam_min = {"forma": "1", "polinomio": [-1, 1]}
+    elif k == 4:
+        lam_min = {"forma": "2-sqrt(2)", "polinomio": [2, -4, 1]}
+    leyes = {
+        "grado": grado == N,
+        "traza": traza == N * (k - 1),
+        "directo": coincide,
+        "bloques_coxeter": all(b["relaciones_coxeter"] for b in bloques),
+        "dimensiones": all(len(b["caracteristico"]) - 1 == b["dimension"]
+                           for b in bloques),
+        "arboles_enteros": tau.denominator == 1,
+        "lambda_min": lam_min is not None or k == 5,
+    }
+    return {
+        "metodo": "espectro-permutoedro-v1",
+        "k": k,
+        "vertices": N,
+        "aristas": aristas,
+        "bloques": bloques,
+        "grado": grado,
+        "traza": traza,
+        "caracteristico_completo": full if k <= 4 else None,
+        "caracteristico_directo": directo,
+        "coincide_directo": coincide,
+        "lambda_min": lam_min,
+        "arboles_expansores": {"texto": str(tau.numerator),
+                               "entero": tau.denominator == 1},
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def resistencias_kirchhoff(k: int) -> dict:
+    """H55_3 · resistencias efectivas exactas del permutoedro.
+
+    Se calcula la pseudoinversa `L^+ = (L + J/N)^{-1} - J/N` y
+    `R_ij = L^+_ii + L^+_jj - 2 L^+_ij`. Cierran Foster `Sum_e R_e = N - 1`,
+    `traza(L) = 2|E|`, la desigualdad triangular y el diametro resistivo.
+    """
+    if not (3 <= k <= 4):
+        raise ValueError("resistencias-kirchhoff requiere k en 3..4")
+    verts, _, L = _eb_lap(k, _h55_generadores(k))
+    N = len(verts)
+    _, aristas = _h55_aristas_permutoedro(k)
+    J = Fraction(1, N)
+    A = [[L[i][j] + J for j in range(N)] for i in range(N)]
+    inv = _eb_inversa(A)
+    Lp = [[inv[i][j] - J for j in range(N)] for i in range(N)]
+    R = [[Lp[i][i] + Lp[j][j] - 2 * Lp[i][j] for j in range(N)]
+         for i in range(N)]
+    traza = sum(L[i][i] for i in range(N))
+    foster = sum(R[a][b] for a, b in aristas)
+    diametro = max(R[i][j] for i in range(N) for j in range(N))
+    simetrica = all(R[i][j] == R[j][i]
+                    for i in range(N) for j in range(N))
+    diag_cero = all(R[i][i] == 0 for i in range(N))
+    positiva = all(R[i][j] > 0 for i in range(N) for j in range(N)
+                   if i != j)
+    triangulo = all(R[i][j] <= R[i][l] + R[l][j]
+                    for i in range(N) for j in range(N)
+                    for l in range(N))
+    perfil = {}
+    for i in range(N):
+        for j in range(i + 1, N):
+            d = _h55_distancia(verts[i], verts[j])
+            perfil.setdefault(d, set()).add(R[i][j])
+    por_distancia = [{"distancia": d,
+                      "valores": [_racional(x) for x in sorted(v)],
+                      "constante": len(v) == 1}
+                     for d, v in sorted(perfil.items())]
+    cuenta = {}
+    for i in range(N):
+        for j in range(i + 1, N):
+            cuenta[R[i][j]] = cuenta.get(R[i][j], 0) + 1
+    valores = [{"valor": _racional(x), "pares": cuenta[x]}
+               for x in sorted(cuenta)]
+    conocidos = {3: {Fraction(5, 6): 6, Fraction(4, 3): 6,
+                     Fraction(3, 2): 3},
+                 4: {Fraction(625, 1008): 24, Fraction(341, 504): 12,
+                     Fraction(45, 56): 12, Fraction(109, 112): 48,
+                     Fraction(1081, 1008): 24, Fraction(137, 126): 24,
+                     Fraction(1153, 1008): 24, Fraction(19, 16): 48,
+                     Fraction(69, 56): 12, Fraction(629, 504): 12,
+                     Fraction(1273, 1008): 24, Fraction(9, 7): 12}}[k]
+    diametros = {3: Fraction(3, 2), 4: Fraction(9, 7)}
+    leyes = {
+        "foster": foster == N - 1,
+        "traza": traza == 2 * len(aristas),
+        "diametro": diametro == diametros[k],
+        "simetrica": simetrica,
+        "diagonal_cero": diag_cero,
+        "positiva": positiva,
+        "triangulo": triangulo,
+        "valores": cuenta == conocidos,
+        "distancia_constante": (all(x["constante"] for x in por_distancia)
+                                if k == 3 else True),
+    }
+    return {
+        "metodo": "kirchhoff-permutoedro-v1",
+        "k": k,
+        "vertices": N,
+        "aristas": len(aristas),
+        "traza_laplaciano": traza,
+        "foster": _racional(foster),
+        "diametro": _racional(diametro),
+        "por_distancia": por_distancia,
+        "valores": valores,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
 def acoplamiento_k(raiz: Path, union: dict,
                    clases: tuple[str, ...] = CLASES_K,
                    clasificador=clase_k) -> dict:
@@ -9380,6 +9836,17 @@ def acoplamiento_k(raiz: Path, union: dict,
         bloque["conservacion_grados_libertad"] = conservacion_grados_libertad(
             bloque["rigidez_maxwell"], bloque["golay_sindrome"],
             bloque["cono_nilpotente"])
+        # H55_1 · Gram de la polarizacion de la energia de Dirichlet por
+        # jugador sobre el permutoedro real (solo trasposiciones simples),
+        # H55_2 · su espectro exacto por bloques de Specht y H55_3 · las
+        # resistencias de Kirchhoff exactas de ese mismo grafo.
+        if 3 <= len(clases) <= 5:
+            bloque["energia_gram_phi"] = energia_gram_phi(len(clases))
+            bloque["espectro_permutoedro"] = espectro_permutoedro(
+                len(clases))
+        if 3 <= len(clases) <= 4:
+            bloque["kirchhoff_permutoedro"] = resistencias_kirchhoff(
+                len(clases))
         # H29_1 · proyeccion euclidea exacta de Shapley y Banzhaf eficiente
         # sobre el least core, con certificado KKT y holgura pitagorica.
         if len(clases) <= 4:
@@ -13838,6 +14305,60 @@ def _self_test() -> int:
             and _cd54["cono_nilpotente_r8"]["jacobiano_rango"] == 4)
         casos.append(("conservacion_grados_libertad", ok_cd54,
                       "Golay 24=12+12, Kron 3/2/8, cono 8=4+4", None))
+        # H55_1 · Gram de la polarizacion de la energia de Dirichlet por
+        # jugador: rango 2^k-1-k, filas singletone nulas y diagonal
+        # |S|(k-1)! por nivel, con estructura de Johnson en cada nivel.
+        _gp55 = {_k: energia_gram_phi(_k) for _k in (3, 4, 5)}
+        ok_gp55 = (
+            [_gp55[_k]["rango"] for _k in (3, 4, 5)] == [4, 11, 26]
+            and all(_gp55[_k]["verificado"] is True for _k in _gp55)
+            and all(_gp55[_k]["singleton_nulo"] is True for _k in _gp55)
+            and all(_gp55[_k]["johnson"] is True for _k in _gp55)
+            and [_d["valor"]["texto"] for _d in _gp55[3]["diagonal"]]
+            == ["0/1", "4/1", "6/1"]
+            and [_d["valor"]["texto"] for _d in _gp55[4]["diagonal"]]
+            == ["0/1", "12/1", "18/1", "24/1"]
+            and [_d["valor"]["texto"] for _d in _gp55[5]["diagonal"]]
+            == ["0/1", "48/1", "72/1", "96/1", "120/1"]
+            and _gp55[3]["polarizacion"]["discrepancias"] == 0)
+        casos.append(("energia_gram_phi", ok_gp55,
+                      "rangos 4/11/26, diagonal 0/4/6 y 0/12/18/24, "
+                      "singleton nulo", None))
+        # H55_2 · espectro exacto del permutoedro real (solo s_1..s_{k-1})
+        # por bloques de Specht, con reconstruccion directa en k=3,4.
+        _es55 = {_k: espectro_permutoedro(_k) for _k in (3, 4, 5)}
+        ok_es55 = (
+            _es55[3]["vertices"] == 6 and _es55[3]["aristas"] == 6
+            and _es55[4]["vertices"] == 24 and _es55[4]["aristas"] == 36
+            and all(_es55[_k]["verificado"] is True for _k in _es55)
+            and _es55[3]["coincide_directo"] is True
+            and _es55[4]["coincide_directo"] is True
+            and _es55[3]["grado"] == 6 and _es55[4]["grado"] == 24
+            and _es55[5]["grado"] == 120
+            and _es55[3]["traza"] == 12 and _es55[4]["traza"] == 72
+            and _es55[5]["traza"] == 480
+            and _es55[3]["lambda_min"]["forma"] == "1"
+            and _es55[4]["lambda_min"]["forma"] == "2-sqrt(2)"
+            and _es55[3]["arboles_expansores"]["texto"] == "6"
+            and _es55[4]["arboles_expansores"]["texto"] == "101154816")
+        casos.append(("espectro_permutoedro", ok_es55,
+                      "C6 6/6 y permutoedro 24/36; tau 6 y 101154816, "
+                      "lambda_min 1 y 2-sqrt2", None))
+        # H55_3 · resistencias de Kirchhoff exactas sobre el mismo grafo.
+        _ki55 = {_k: resistencias_kirchhoff(_k) for _k in (3, 4)}
+        ok_ki55 = (
+            all(_ki55[_k]["verificado"] is True for _k in _ki55)
+            and _ki55[3]["foster"]["texto"] == "5/1"
+            and _ki55[4]["foster"]["texto"] == "23/1"
+            and _ki55[3]["diametro"]["texto"] == "3/2"
+            and _ki55[4]["diametro"]["texto"] == "9/7"
+            and _ki55[3]["traza_laplaciano"] == 12
+            and _ki55[4]["traza_laplaciano"] == 72
+            and all(x["constante"] for x in _ki55[3]["por_distancia"])
+            and any(not x["constante"] for x in _ki55[4]["por_distancia"]))
+        casos.append(("kirchhoff_permutoedro", ok_ki55,
+                      "Foster 5 y 23, diametro 3/2 y 9/7, R por distancia "
+                      "constante solo en k=3", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 

@@ -2368,6 +2368,15 @@ RAICES_K8_EXTERNAS = {
     "exact-lattice-quantiles-v64": "~/exact-lattice-quantiles",
     "investigacion-espectral-fibracion-m16":
         "~/investigacion-espectral-fibracion",
+    # Acto 55 · H55_4: H55, anillo 48, ELQ v0.69.0, corpus v3.26.0,
+    # M20 y circuitos v2.12.0.
+    "formalizacion-monotile-h55": "~/formalizacion-monotile",
+    "protocol-core-a48": "~/protocol-core",
+    "exact-lattice-quantiles-v65": "~/exact-lattice-quantiles",
+    "sintesis-corpus-b2b-v326": "~/sintesis-corpus-b2b",
+    "investigacion-espectral-fibracion-m20":
+        "~/investigacion-espectral-fibracion",
+    "auditoria-circuitos-fp-v212": "~/auditoria-circuitos-fp",
 }
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
@@ -2967,6 +2976,45 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
     "investigacion-espectral-fibracion-m16": {
         "commit": "4484ca9",
         "artefactos": {"m16": "EVIDENCIA_M16.json"},
+        "textos": {},
+    },
+    # Acto 55 · H55_4: H55 y su layout; el anillo 48 con censo, contrafirma,
+    # COMPOSICION y ancla; ELQ v0.69.0; corpus v3.26.0; M20 y v2.12.0.
+    "formalizacion-monotile-h55": {
+        "commit": "87573a9",
+        "artefactos": {
+            "publicacion55": "PUBLICACION_H55.json",
+            "layout55": "LAYOUT_H55_Z12.json",
+        },
+        "textos": {},
+    },
+    "protocol-core-a48": {
+        "commit": "8f3b71c",
+        "artefactos": {
+            "censo48": "examples/predicado-censo.json",
+            "contrafirma48": "examples/contrafirma-censo.json",
+        },
+        "textos": {"anillos48": "COMPOSICION.md",
+                   "ancla48": "examples/ancla-declarada.txt"},
+    },
+    "exact-lattice-quantiles-v65": {
+        "commit": "91bad6c",
+        "artefactos": {},
+        "textos": {"readme65": "README.md"},
+    },
+    "sintesis-corpus-b2b-v326": {
+        "commit": "d0b9941",
+        "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
+        "textos": {},
+    },
+    "investigacion-espectral-fibracion-m20": {
+        "commit": "93a90a7",
+        "artefactos": {"m20": "EVIDENCIA_M20.json"},
+        "textos": {},
+    },
+    "auditoria-circuitos-fp-v212": {
+        "commit": "383181c",
+        "artefactos": {"recibo212": "RECIBO_CIRCUITO_FP.json"},
         "textos": {},
     },
 }
@@ -18260,6 +18308,444 @@ def k8_ief_m16(reg: Registro, rel: str, doc: dict) -> None:
             "M16 conserva 1296 pares de Fricke, 122 manifiestos y 488 bytes")
 
 
+# --------------------------------------------------------------------------
+# Acto 55 · H55_4: H55, anillo 48, ELQ v0.69.0, corpus v3.26.0,
+# M20 y circuitos v2.12.0.
+# --------------------------------------------------------------------------
+
+
+def k8_fm_h55_publicacion(reg: Registro, rel: str, doc: dict) -> None:
+    """PUBLICACION_H55: escision T2+T2, complejo de cuatro terminos."""
+    _k8_ley(reg, f"K8.{rel}.h55p.hito", rel, "H55", doc.get("hito"),
+            "la publicacion declara el hito H55")
+    _k8_ley(reg, f"K8.{rel}.h55p.esquema", rel, "publicacion-h55-v1",
+            doc.get("esquema"), "la publicacion usa el esquema v1")
+    _k8_ley(reg, f"K8.{rel}.h55p.conteos", rel,
+            {"archivos": 12, "artefactos": 96, "modulos": 60,
+             "teoremas": 1027},
+            {"archivos": len(doc.get("archivos") or {}),
+             "artefactos": doc.get("artefactos"),
+             "modulos": doc.get("modulos"),
+             "teoremas": doc.get("teoremas")},
+            "H55 declara 60 modulos, 1027 teoremas y 96 artefactos")
+    _k8_ley(reg, f"K8.{rel}.h55p.sha", rel,
+            "f3d029c6fd274f76b5c449b05fdbfd3149e33982b72e8544a87cc00424"
+            "f1ab0f", doc.get("sha256"),
+            "la publicacion conserva su sello")
+    _k8_ley(reg, f"K8.{rel}.h55p.axiomas", rel,
+            ["propext", "Classical.choice", "Quot.sound"],
+            doc.get("axiomas"), "H55 no anade axiomas")
+    s = (doc.get("determinante_rango8_complejo4_separacion")
+         if isinstance(doc.get(
+             "determinante_rango8_complejo4_separacion"), dict)
+         else {})
+    _k8_ley(reg, f"K8.{rel}.h55p.cierre", rel, True, s.get("cierre"),
+            "el payload H55 declara su cierre")
+    _k8_ley(reg, f"K8.{rel}.h55p.simbolico", rel, True,
+            s.get("simbolico"),
+            "el payload H55 certifica de forma simbolica")
+    _k8_ley(reg, f"K8.{rel}.h55p.total", rel, 2125, s.get("comprobaciones"),
+            "H55 mide 2125 comprobaciones exactas")
+    esc = s.get("escision") if isinstance(s.get("escision"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.h55p.escision", rel,
+            {"muestras": 40, "comprobaciones": 160},
+            {k: esc.get(k) for k in ("muestras", "comprobaciones")},
+            "la escision T2+T2 recorre 40 muestras y 160 comprobaciones")
+    c4 = s.get("complejo4") if isinstance(s.get("complejo4"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.h55p.complejo", rel,
+            {"acciones": 24, "comprobaciones": 1700, "familias": 4,
+             "testigos": 400},
+            {k: c4.get(k) for k in ("acciones", "comprobaciones",
+                                    "familias", "testigos")},
+            "el complejo de cuatro terminos usa 24 acciones y 400 testigos")
+    sep = s.get("separacion") if isinstance(s.get("separacion"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.h55p.separacion", rel,
+            {"comprobaciones": 265, "contraejemplo": 2, "funcionales": 8,
+             "pares_geometricos": 36, "umbrales": 3, "ventana": 10,
+             "vertices": 9},
+            {k: sep.get(k) for k in ("comprobaciones", "contraejemplo",
+                                     "funcionales", "pares_geometricos",
+                                     "umbrales", "ventana", "vertices")},
+            "el umbral de separacion mide 265 comprobaciones y 9 vertices")
+
+
+def k8_fm_h55_layout(reg: Registro, rel: str, doc: dict) -> None:
+    """LAYOUT_H55_Z12: 77 vertices, 5852 pares y cero colisiones."""
+    _k8_ley(reg, f"K8.{rel}.h55l.esquema", rel, "b2b-layout-v1",
+            doc.get("esquema"), "el layout usa el esquema b2b-layout-v1")
+    _k8_ley(reg, f"K8.{rel}.h55l.caso", rel,
+            "h55-determinante-rango8-complejo4-separacion", doc.get("caso"),
+            "el layout identifica el caso H55")
+    _k8_ley(reg, f"K8.{rel}.h55l.geometria", rel,
+            {"n": 77, "escala": 2, "pares_ordenados": 5852,
+             "vertices": 1001},
+            {k: doc.get(k) for k in ("n", "escala", "pares_ordenados",
+                                     "vertices")},
+            "el layout mide 77 vertices, escala 2 y 5852 pares")
+    _k8_ley(reg, f"K8.{rel}.h55l.conteo", rel,
+            {"COLISION_INTERIOR": 0, "SIN_SOLAPE": 5852},
+            doc.get("conteo"), "los 5852 pares no colisionan")
+    _k8_ley(reg, f"K8.{rel}.h55l.aristas", rel,
+            {"contactos": 1988, "pares": 494494, "poda_num": 491886,
+             "poda_proj1": 491886},
+            {k: (doc.get("aristas") or {}).get(k)
+             for k in ("contactos", "pares", "poda_num", "poda_proj1")},
+            "el layout conserva 1988 contactos y poda 491886 pares")
+    _k8_ley(reg, f"K8.{rel}.h55l.veredicto", rel, "SIN_COLISION",
+            doc.get("veredicto"), "el layout se declara SIN_COLISION")
+    _k8_ley(reg, f"K8.{rel}.h55l.sha", rel,
+            "e07a4856d61b4670a7a02b4b5a45863b72df351928fbc053aa3921ae"
+            "08417dec", doc.get("sha256"), "el layout conserva su sello")
+    _k8_ley(reg, f"K8.{rel}.h55l.aritmetica", rel, True,
+            "int exacto en Z[zeta12] y Fraction en Q(sqrt3); sin float; "
+            "sin red" == doc.get("aritmetica"),
+            "el layout declara aritmetica exacta sin red")
+    s = (doc.get("determinante_rango8_complejo4_separacion")
+         if isinstance(doc.get(
+             "determinante_rango8_complejo4_separacion"), dict)
+         else {})
+    c4 = s.get("complejo4") if isinstance(s.get("complejo4"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.h55l.det", rel,
+            {"comprobaciones": 2125, "acciones": 24, "testigos": 400},
+            {"comprobaciones": s.get("comprobaciones"),
+             "acciones": c4.get("acciones"),
+             "testigos": c4.get("testigos")},
+            "el layout replica las 2125 comprobaciones del complejo")
+
+
+def k8_protocol_a48_censo(reg: Registro, rel: str, doc: dict) -> None:
+    """`predicado-censo` del anillo 48: dieciseis archivos y discrepancia cero."""
+    entradas = doc.get("entradas") if isinstance(doc.get("entradas"), list) else []
+    codigo = doc.get("codigo") if isinstance(doc.get("codigo"), list) else []
+    salida = doc.get("salida") if isinstance(doc.get("salida"), dict) else {}
+    entorno = doc.get("entorno") if isinstance(doc.get("entorno"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.48c.afirmacion", rel,
+            "el universo protocol-core.src.protocol cuenta 16 (archivo); "
+            "la declaracion vigente dice 16; la discrepancia es 0",
+            doc.get("afirmacion"), "la afirmacion fija 16 y discrepancia 0")
+    _k8_ley(reg, f"K8.{rel}.48c.entradas", rel, 16, len(entradas),
+            "el censo enumera los dieciseis archivos del universo")
+    rutas = [e.get("ruta") for e in entradas if isinstance(e, dict)]
+    _k8_ley(reg, f"K8.{rel}.48c.rutas", rel, 16, len(set(rutas)),
+            "las dieciseis rutas del censo son distintas")
+    hashes = [e.get("sha256") for e in entradas if isinstance(e, dict)]
+    validos = sum(1 for h in hashes
+                  if isinstance(h, str) and len(h) == 64
+                  and all(c in "0123456789abcdef" for c in h))
+    _k8_ley(reg, f"K8.{rel}.48c.sha_entradas", rel, 16, validos,
+            "cada entrada lleva un sha256 hexadecimal de 64 digitos")
+    _k8_ley(reg, f"K8.{rel}.48c.composicion", rel,
+            "3e653d14faf950a2911ff5bdaab32c46ddc2449bb041e0f19579e0d10f"
+            "f09f5f",
+            (entradas[7] or {}).get("sha256")
+            if len(entradas) > 7 and isinstance(entradas[7], dict) else None,
+            "el anillo 48 sella composicion.py con 3e653d14")
+    _k8_ley(reg, f"K8.{rel}.48c.codigo", rel, 4, len(codigo),
+            "el censo declara cuatro piezas de codigo")
+    _k8_ley(reg, f"K8.{rel}.48c.salida", rel,
+            "examples/censo-vigente.txt", salida.get("ruta"),
+            "la pagina del censo vive en examples/censo-vigente.txt")
+    _k8_ley(reg, f"K8.{rel}.48c.digesto", rel,
+            "36e8642a34e76e6dd6303002b29ad0f3532ebe41bfb8bbec0e0660587c"
+            "72a289", salida.get("sha256"),
+            "el censo sella su pagina con 36e8642a")
+    _k8_ley(reg, f"K8.{rel}.48c.veredicto", rel, "conforme",
+            doc.get("veredicto"), "el censo se declara conforme")
+    _k8_ley(reg, f"K8.{rel}.48c.h_prev", rel, None, doc.get("h_prev"),
+            "el censo no encadena un predicado anterior")
+    _k8_ley(reg, f"K8.{rel}.48c.entorno", rel,
+            {"plataforma": "darwin", "runtime": "CPython 3.9.6"},
+            {"plataforma": entorno.get("plataforma"),
+             "runtime": entorno.get("runtime")},
+            "el censo corre en darwin con CPython 3.9.6")
+    _k8_ley(reg, f"K8.{rel}.48c.no_medido", rel, 3,
+            len(entorno.get("no_medido") or []),
+            "el censo declara tres limites de medida")
+
+
+def k8_protocol_a48_contrafirma(reg: Registro, rel: str, doc: dict) -> None:
+    """`contrafirma-censo` del anillo 48: ancla 9983bab9 y digesto 1a6a4d2e."""
+    cf = (doc.get("contrafirma")
+          if isinstance(doc.get("contrafirma"), dict) else {})
+    entorno = doc.get("entorno") if isinstance(doc.get("entorno"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.48f.ancla", rel,
+            "9983bab971e1db2358e3b44410038bd80c7d9921", doc.get("ancla"),
+            "la contrafirma ata el ancla 9983bab9")
+    _k8_ley(reg, f"K8.{rel}.48f.cf_ancla", rel,
+            "github.com/alexisromtz-lab/protocol-core@9983bab971e1 · "
+            "2026-12-08T19:25:31Z", cf.get("ancla"),
+            "la contrafirma nombra el repositorio y el instante del ancla")
+    _k8_ley(reg, f"K8.{rel}.48f.digesto", rel,
+            "1a6a4d2e500bc5cbb0be242674b6885c163763a0e10e50028ce315f503"
+            "78ed0d", cf.get("digest_del_predicado"),
+            "el digesto del predicado es 1a6a4d2e")
+    _k8_ley(reg, f"K8.{rel}.48f.veredicto", rel, "confirma",
+            cf.get("veredicto"), "la contrafirma confirma el censo")
+    _k8_ley(reg, f"K8.{rel}.48f.verificador", rel,
+            "protocol-core/examples/contrafirmar_censo.py (auto-contrafirma)",
+            cf.get("verificador"), "el verificador se declara auto-contrafirma")
+    _k8_ley(reg, f"K8.{rel}.48f.repositorio", rel,
+            "github.com/alexisromtz-lab/protocol-core", doc.get("repositorio"),
+            "la contrafirma pertenece a protocol-core")
+    _k8_ley(reg, f"K8.{rel}.48f.ruta", rel, "examples/predicado-censo.json",
+            doc.get("ruta"), "la contrafirma apunta al predicado del censo")
+    _k8_ley(reg, f"K8.{rel}.48f.plataforma", rel, "darwin",
+            entorno.get("plataforma"), "la corrida declara darwin")
+    _k8_ley(reg, f"K8.{rel}.48f.runtime", rel, "python 3.9",
+            entorno.get("runtime"), "la corrida declara python 3.9")
+    _k8_ley(reg, f"K8.{rel}.48f.no_medido", rel, 2,
+            len(entorno.get("no_medido") or []),
+            "la contrafirma declara dos limites de medida")
+
+
+def k8_protocol_a48_anillos(reg: Registro, rel: str, texto: str) -> None:
+    """COMPOSICION, anillo 48: Sturm, matroide de circuitos y pesos primos."""
+    _k8_ley(reg, f"K8.{rel}.48a.seccion", rel, True,
+            "### El certificado de Sturm, el matroide de circuitos y "
+            "los pesos primos" in texto,
+            "la seccion 48 abre con Sturm y el matroide")
+    _k8_ley(reg, f"K8.{rel}.48a.cadena", rel, True,
+            "`espectro_steklov_frontera` → `certificado_sturm_steklov` (48a) →"
+            in texto,
+            "el anillo 48 apila Sturm, matroide e invariancia")
+    _k8_ley(reg, f"K8.{rel}.48a.k4", rel, True,
+            "t³ − 8t² + 16t`, `λ₂ = 4` exacto" in texto,
+            "48a aisla lambda_2 = 4 en el K4 de cuatro modulos")
+    _k8_ley(reg, f"K8.{rel}.48b.rueda", rel, True,
+            "| rueda de 5 | 8 | 3 | `∅` | `(0 1 2 3 4 5 6 7)` |" in texto,
+            "48b da rango 3 y una sola clase en la rueda de 5")
+    _k8_ley(reg, f"K8.{rel}.48c.barrido", rel, True,
+            "1.099 grafos, 1.513" in texto,
+            "48c barre 1099 grafos y 1513 componentes")
+    _k8_ley(reg, f"K8.{rel}.48c.divergen", rel, True,
+            "diverge en 27 componentes" in texto,
+            "48c ve divergir la particion en 27 componentes")
+    _k8_ley(reg, f"K8.{rel}.48c.estados", rel, True,
+            "16 estados" in texto,
+            "la cascada de quince banderas alcanza 16 estados")
+    _k8_ley(reg, f"K8.{rel}.48c.firma", rel, True,
+            "`9842d1a5…`" in texto,
+            "las quince banderas firman 9842d1a5")
+
+
+def k8_protocol_a48_ancla(reg: Registro, rel: str, texto: str) -> None:
+    """`ancla-declarada`: ancla, fecha y digesto del anillo 48."""
+    _k8_ley(reg, f"K8.{rel}.48l.marca", rel, True,
+            "ancla=9983bab971e1db2358e3b44410038bd80c7d9921" in texto,
+            "el ancla declarada es 9983bab9")
+    _k8_ley(reg, f"K8.{rel}.48l.fecha", rel, True,
+            "# 2026-12-08: el anillo 48 certifica con Sturm que ninguna raiz "
+            "de la parte" in texto,
+            "la entrada del 2026-12-08 documenta el anillo 48")
+    _k8_ley(reg, f"K8.{rel}.48l.digesto", rel, True,
+            "digest (44aff993… -> 1a6a4d2e…). Se reancla en el commit que"
+            in texto,
+            "el ancla registra el cambio de digesto 44aff993 a 1a6a4d2e")
+
+
+def k8_elq_v65(reg: Registro, rel: str, texto: str) -> None:
+    """README v0.69.0: escalera, moneda de seccion y banda afin."""
+    _k8_ley(reg, f"K8.{rel}.65.escalera", rel, True,
+            "`RAD30_P55` is the six periods" in texto,
+            "el README fija los seis periodos RAD30_P55")
+    _k8_ley(reg, f"K8.{rel}.65.anclaje", rel, True,
+            "Anchored: `k = 5, 7, 8` of `ESCALERA_47` and all three" in texto,
+            "el README ancla tres filas de ESCALERA_47")
+    _k8_ley(reg, f"K8.{rel}.65.hermano", rel, True,
+            "`ESCALERA_64` — a design" in texto,
+            "el README usa ESCALERA_64 como diseno hermano")
+    _k8_ley(reg, f"K8.{rel}.65.moneda", rel, True,
+            "cells are stretched by `45 / 44`" in texto,
+            "la rejilla impar 45 estira las celdas por 45/44")
+    _k8_ley(reg, f"K8.{rel}.65.fila4", rel, True,
+            "k = 4` goes `2/33 → 1/15`" in texto,
+            "la fila k = 4 pasa de 2/33 a 1/15")
+    _k8_ley(reg, f"K8.{rel}.65.cota", rel, True,
+            "buys `1/15 = 6.67 %` here against the `2/33 = 6.06 %`" in texto,
+            "el README contrasta 1/15 con la cota 2/33")
+    _k8_ley(reg, f"K8.{rel}.65.ley", rel, True,
+            "the P54/P55 ceiling law lives in" in texto,
+            "la ley de techo P54/P55 vive en la escalera")
+
+
+def k8_scb_v326(reg: Registro, rel: str, doc: dict) -> None:
+    """`RECIBO_MAESTRO_CORPUS` v3.26.0: octadas, Leech y Theta."""
+    _k8_ley(reg, f"K8.{rel}.326.version", rel, "3.26.0",
+            doc.get("version"), "el pin mide la version 3.26.0")
+    _k8_ley(reg, f"K8.{rel}.326.esquema", rel, "recibo-maestro-corpus-v2",
+            doc.get("esquema"), "el maestro usa el esquema v2")
+    _k8_ley(reg, f"K8.{rel}.326.sha", rel,
+            "bc281066ff4fb3a7a552b8386f9b865e20d9df48d356b8b0f3420dd8"
+            "03dcd4f1", doc.get("sha256"),
+            "el maestro v3.26.0 conserva su sello")
+    _k8_ley(reg, f"K8.{rel}.326.leyes", rel, [4, 5],
+            [len(doc.get("leyes") or []), len(doc.get("dominios") or [])],
+            "el maestro declara cuatro leyes y cinco dominios")
+    r = doc.get("reticulo") if isinstance(doc.get("reticulo"), dict) else {}
+    mo = (r.get("mathieu_octadas")
+          if isinstance(r.get("mathieu_octadas"), dict) else {})
+    est = (mo.get("estabilizador")
+           if isinstance(mo.get("estabilizador"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.326.octadas", rel,
+            {"orden": 322560, "traslaciones": 16, "a8": 20160},
+            {k: est.get(k) for k in ("orden", "traslaciones", "a8")},
+            "el estabilizador de las octadas tiene orden 322560")
+    inter = (mo.get("interseccion")
+             if isinstance(mo.get("interseccion"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.326.interseccion", rel,
+            {"0": 11385, "2": 170016, "4": 106260},
+            {k: inter.get(k) for k in ("0", "2", "4")},
+            "las octadas solo se cortan en 0, 2 o 4 puntos")
+    leech = (r.get("leech_sindromes")
+             if isinstance(r.get("leech_sindromes"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.326.leech", rel,
+            {"cosets": 4096, "grados_libertad": 12},
+            {k: leech.get(k) for k in ("cosets", "grados_libertad")},
+            "Leech reparte 4096 cosets en 12 grados de libertad")
+    theta = (r.get("theta_leech_golay")
+             if isinstance(r.get("theta_leech_golay"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.326.theta", rel,
+            {"c0": 1, "c2": 196560, "c3": 16773120},
+            {k: theta.get(k) for k in ("c0", "c2", "c3")},
+            "Theta_Leech mide 196560 en c2 y 16773120 en c3")
+    conway = (r.get("conway_leech")
+              if isinstance(r.get("conway_leech"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.326.conway", rel,
+            {"co1": 4157776806543360000, "co2": 42305421312000},
+            {k: conway.get(k) for k in ("co1", "co2")},
+            "Conway fija los ordenes co1 y co2")
+    d4 = (r.get("celda24_d4")
+          if isinstance(r.get("celda24_d4"), dict) else {})
+    h4 = (r.get("celda600_h4")
+          if isinstance(r.get("celda600_h4"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.326.politopos", rel,
+            {"d4_aristas": 96, "d4_celdas": 24, "h4_aristas": 720,
+             "h4_celdas": 600},
+            {"d4_aristas": d4.get("aristas"), "d4_celdas": d4.get("celdas"),
+             "h4_aristas": h4.get("aristas"), "h4_celdas": h4.get("celdas")},
+            "la celda 24 tiene 96 aristas y la 600 tiene 720")
+    _k8_ley(reg, f"K8.{rel}.326.resumen", rel,
+            {"dominios": 5, "en_curso": 0, "medidas": 37, "origenes": 17,
+             "origenes_verificados": 17, "sellados": 5,
+             "sellados_metadata": 0}, doc.get("resumen"),
+            "el resumen sella cinco dominios y 37 medidas")
+
+
+def k8_ief_m20(reg: Registro, rel: str, doc: dict) -> None:
+    """`EVIDENCIA_M20`: seis teoremas, 278 chequeos y cero fallos."""
+    teoremas = doc.get("teoremas") if isinstance(doc.get("teoremas"), list) else []
+    resumen = doc.get("resumen") if isinstance(doc.get("resumen"), dict) else {}
+    verificacion = doc.get("verificacion")
+    verificacion = verificacion if isinstance(verificacion, dict) else {}
+    _k8_ley(reg, f"K8.{rel}.m20.resumen", rel,
+            {"chequeos": 278, "fallos": 0, "teoremas": 6,
+             "veredicto": "OK"}, resumen,
+            "el resumen declara 278 chequeos, cero fallos y seis teoremas")
+    _k8_ley(reg, f"K8.{rel}.m20.teoremas", rel, 6, len(teoremas),
+            "la evidencia enumera seis teoremas")
+    estatus: dict[str, int] = {}
+    for t in teoremas:
+        if isinstance(t, dict) and isinstance(t.get("estatus"), str):
+            clave = t["estatus"]
+            estatus[clave] = estatus.get(clave, 0) + 1
+    _k8_ley(reg, f"K8.{rel}.m20.estatus", rel,
+            {"CONFIRMADA": 5, "DEMOSTRADO": 1}, estatus,
+            "M20.0 es DEMOSTRADO y M20.1-M20.5 son CONFIRMADA")
+    _k8_ley(reg, f"K8.{rel}.m20.filas", rel, True,
+            all(isinstance(t, dict)
+                and t.get("chequeos") == len(t.get("filas") or [])
+                and t.get("fallos") == 0
+                and len(t.get("lista_fallos") or []) == 0
+                for t in teoremas),
+            "cada teorema tiene una fila por chequeo y cero fallos")
+    _k8_ley(reg, f"K8.{rel}.m20.suma", rel, 278,
+            sum(t.get("chequeos", 0) for t in teoremas
+                if isinstance(t, dict)),
+            "los seis teoremas suman 278 chequeos")
+    _k8_ley(reg, f"K8.{rel}.m20.version", rel, "20.0.0",
+            doc.get("version"), "la evidencia declara la version 20.0.0")
+    _k8_ley(reg, f"K8.{rel}.m20.alcance", rel,
+            "h201_heilmann_ramanujan_h202_tl_catalan_chebyshev_h203_fox_"
+            "grupos_forma_h204_ulc_bezout_planaridad_h205_recibo_sellado",
+            doc.get("alcance"), "el alcance encadena H201 a H205")
+    _k8_ley(reg, f"K8.{rel}.m20.huella", rel,
+            "HUELLA-M20-PUENTES-ESPECTRALES-TOPOLOGICOS-20261208",
+            doc.get("huella"), "la huella fija puentes espectrales y topologicos")
+    _k8_ley(reg, f"K8.{rel}.m20.instrumento", rel, "verificador_m20.py",
+            doc.get("instrumento"), "el instrumento es verificador_m20.py")
+    _k8_ley(reg, f"K8.{rel}.m20.flags", rel,
+            {"mutacion": None, "no_escribio": True, "pin_ok": True,
+             "sin_temporal": True},
+            {"mutacion": doc.get("mutacion"),
+             "no_escribio": doc.get("no_escribio"),
+             "pin_ok": doc.get("pin_ok"),
+             "sin_temporal": doc.get("sin_temporal")},
+            "la evidencia no muta, no escribe, fija el pin y no usa reloj")
+    _k8_ley(reg, f"K8.{rel}.m20.sha", rel,
+            "9748ee14ce3092b4c3ff87d5313f23c12d2cfa3a492b55ef4f8133f937"
+            "ea471d", doc.get("sha256"), "la evidencia conserva su sello")
+    _k8_ley(reg, f"K8.{rel}.m20.recomputa", rel,
+            ["M20.0", "M20.1", "M20.2", "M20.3", "M20.4", "M20.5"],
+            verificacion.get("recomputa"),
+            "el verificador recomputa los seis")
+
+
+def k8_acfp_v212_recibo(reg: Registro, rel: str, doc: dict) -> None:
+    """`RECIBO_CIRCUITO_FP` v2.12.0: red, torsión y simetría platónica."""
+    _k8_ley(reg, f"K8.{rel}.212.version", rel, "2.12.0",
+            doc.get("version"), "el pin mide la version 2.12.0")
+    _k8_ley(reg, f"K8.{rel}.212.esquema", rel,
+            "auditoria-circuitos-fp/recibo-v212", doc.get("esquema"),
+            "el recibo usa el esquema v212")
+    _k8_ley(reg, f"K8.{rel}.212.sha", rel,
+            "5c51570f1f374af8244ed363d6dbe0d275a4c46cd1988eb7654d082608"
+            "a8242f", doc.get("sha256"), "el recibo v2.12.0 conserva su sello")
+    _k8_ley(reg, f"K8.{rel}.212.campo", rel, 101, doc.get("p"),
+            "el recibo trabaja sobre p = 101")
+    _k8_ley(reg, f"K8.{rel}.212.tamano", rel, {"casos": 3, "algebra": 5},
+            {"casos": len(doc.get("casos") or []),
+             "algebra": len(doc.get("algebra") or [])},
+            "el recibo conserva tres casos y cinco bloques de algebra")
+    hen = doc.get("hensel") if isinstance(doc.get("hensel"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.212.hensel", rel,
+            {"k": 2, "p": 101,
+             "unico": {"raiz_mod_pk": 9602, "raices_congruentes": 1}},
+            {"k": hen.get("k"), "p": hen.get("p"),
+             "unico": {k: (hen.get("unico") or {}).get(k)
+                       for k in ("raiz_mod_pk", "raices_congruentes")}},
+            "Hensel levanta la raiz 7 a 9602 modulo 101^2")
+    tor = (doc.get("torsion_calibre")
+           if isinstance(doc.get("torsion_calibre"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.212.torsion", rel,
+            {"campo": "int", "grafos": 11},
+            {"campo": tor.get("campo"), "grafos": len(tor.get("grafos") or {})},
+            "la torsion de calibre mide once grafos sobre int")
+    exp = (doc.get("exponente_simetria")
+           if isinstance(doc.get("exponente_simetria"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.212.exponente", rel,
+            {"campo": "int", "cumplen": 4, "es_ley": False, "solidos": 5},
+            {"campo": exp.get("campo"), "cumplen": exp.get("cumplen"),
+             "es_ley": exp.get("es_ley"),
+             "solidos": len(exp.get("solidos") or [])},
+            "cuatro de cinco solidos cumplen la ley de exponente")
+    red = (doc.get("energia_red")
+           if isinstance(doc.get("energia_red"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.212.red", rel,
+            {"metodo": "tellegen_joule_trifasico_y_colapso_tension",
+             "verificado": True, "colapsos": 2},
+            {"metodo": red.get("metodo"), "verificado": red.get("verificado"),
+             "colapsos": len(red.get("colapso") or [])},
+            "la energia de red usa Tellegen-Joule y dos colapsos")
+    potts = (doc.get("tutte_potts_fk")
+             if isinstance(doc.get("tutte_potts_fk"), dict) else {})
+    c3 = ((potts.get("grafos") or {}).get("C3")
+          if isinstance(potts.get("grafos"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.212.potts", rel,
+            {"1,1": 8, "2,-1": 0, "2,1": 28, "2,2": 72, "3,-1": 6,
+             "4,-1": 24}, c3.get("evaluaciones"),
+            "Potts-FK reproduce T(C3) en seis puntos")
+
+
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
     ("protocol-core", "anillos10_12"): k8_protocol_anillos,
@@ -18457,6 +18943,10 @@ K8_TEXTOS = {
     ("protocol-core-a46", "anillos46"): k8_protocol_a46_anillos,
     ("protocol-core-a46", "ancla46"): k8_protocol_a46_ancla,
     ("exact-lattice-quantiles-v64", "readme64"): k8_elq_v64,
+    # Acto 55 · H55_4.
+    ("protocol-core-a48", "anillos48"): k8_protocol_a48_anillos,
+    ("protocol-core-a48", "ancla48"): k8_protocol_a48_ancla,
+    ("exact-lattice-quantiles-v65", "readme65"): k8_elq_v65,
 }
 
 
@@ -18575,6 +19065,23 @@ def auditar_externos(raices: dict[str, Path],
             k8_protocol_a46_contrafirma(reg, rel, doc)
         elif nombre == "investigacion-espectral-fibracion-m16" and clave == "m16":
             k8_ief_m16(reg, rel, doc)
+        elif (nombre == "formalizacion-monotile-h55"
+              and clave == "publicacion55"):
+            k8_fm_h55_publicacion(reg, rel, doc)
+        elif nombre == "formalizacion-monotile-h55" and clave == "layout55":
+            k8_fm_h55_layout(reg, rel, doc)
+        elif nombre == "protocol-core-a48" and clave == "censo48":
+            k8_protocol_a48_censo(reg, rel, doc)
+        elif nombre == "protocol-core-a48" and clave == "contrafirma48":
+            k8_protocol_a48_contrafirma(reg, rel, doc)
+        elif nombre == "sintesis-corpus-b2b-v326" and clave == "maestro":
+            k8_scb_v326(reg, rel, doc)
+        elif (nombre == "investigacion-espectral-fibracion-m20"
+              and clave == "m20"):
+            k8_ief_m20(reg, rel, doc)
+        elif (nombre == "auditoria-circuitos-fp-v212"
+              and clave == "recibo212"):
+            k8_acfp_v212_recibo(reg, rel, doc)
         elif nombre == "protocol-core" and clave == "recibo":
             k8_protocol_nodal(reg, rel, doc)
         elif nombre == "auditoria-circuitos-fp" and clave == "recibo":
@@ -20340,6 +20847,22 @@ _MUTACIONES_EXTERNAS = (
      ("contrafirma", "digest_del_predicado")),
     ("investigacion-espectral-fibracion-m16", "m16",
      ("resumen", "chequeos")),
+    # Acto 55 · H55_4: H55, anillo 48, corpus v3.26.0, M20 y v2.12.0.
+    ("formalizacion-monotile-h55", "publicacion55", ("teoremas",)),
+    ("formalizacion-monotile-h55", "publicacion55",
+     ("determinante_rango8_complejo4_separacion", "complejo4", "testigos")),
+    ("formalizacion-monotile-h55", "layout55", ("vertices",)),
+    ("formalizacion-monotile-h55", "layout55", ("aristas", "poda_proj1")),
+    ("protocol-core-a48", "censo48", ("entradas", 7, "sha256")),
+    ("protocol-core-a48", "contrafirma48",
+     ("contrafirma", "digest_del_predicado")),
+    ("sintesis-corpus-b2b-v326", "maestro",
+     ("reticulo", "mathieu_octadas", "estabilizador", "orden")),
+    ("sintesis-corpus-b2b-v326", "maestro", ("resumen", "sellados")),
+    ("investigacion-espectral-fibracion-m20", "m20",
+     ("resumen", "chequeos")),
+    ("auditoria-circuitos-fp-v212", "recibo212",
+     ("exponente_simetria", "cumplen")),
 )
 
 
@@ -20656,6 +21179,12 @@ _MUTACIONES_EXTERNAS_TEXTO = (
     ("protocol-core-a46", "ancla46", "d670dd0c… -> 10bb5ad4…"),
     ("exact-lattice-quantiles-v64", "readme64",
      "`0/8` combinatorial spheres"),
+    # Acto 55 · H55_4: una aguja por texto nuevo.
+    ("protocol-core-a48", "anillos48", "`9842d1a5…`"),
+    ("protocol-core-a48", "ancla48",
+     "ancla=9983bab971e1db2358e3b44410038bd80c7d9921"),
+    ("exact-lattice-quantiles-v65", "readme65",
+     "k = 4` goes `2/33 → 1/15`"),
 )
 
 
