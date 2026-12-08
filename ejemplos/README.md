@@ -3500,6 +3500,108 @@ Límites medidos:
   commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
 - `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.
 
+## Acto 51 · triángulo euleriano, Worpitzky y geometría de Harsanyi–Weber
+
+Acto 51 mide el triángulo euleriano de descensos sobre `S_n`, contrasta la
+identidad de Worpitzky y cuenta la fibra `des = inv` como sumas directas de
+bloques identidad `1` y trasposiciones `21`. Sobre el mismo juego, separa
+núcleo y Shapley por sus dividendos de Harsanyi: distancia euclídea exacta
+`‖ν − φ‖₂²` y varianza de los `k!` marginales de Weber. Propaga ambos
+bloques a plantilla, empaquetador y paquetes, y suma dos pines externos con
+`28` leyes nuevas. Aritmética `int` y `Fraction`; cero `float`, cero red,
+cero reloj.
+
+**H51_1 · triángulo euleriano, Worpitzky y la fibra `des = inv`.**
+`euleriano_worpitzky(clases)` enumera las `n!` permutaciones para `n=2..5`,
+cuenta descensos y contrasta la fila con la recurrencia
+`A(n,k) = (k+1) A(n−1,k) + (n−k) A(n−1,k−1)`, la palindromía, la suma
+`n!` y la identidad de Worpitzky `x^n = Σ_k A(n,k) C(x+k,n)` para
+`x = 0..8`. Mide `1, 1`; `1, 4, 1`; `1, 11, 11, 1` y
+`1, 26, 66, 26, 1`, con sumas `2, 6, 24, 120`. La cota `des ≤ inv` se
+comprueba en todo `S_n`; la fibra de igualdad se cuenta dos veces —por
+igualdad de las dos estadísticas y por descomposición directa en bloques
+`1`/`21`— y da `2, 3, 5, 8` órdenes, es decir `F(n+1)`. Siete leyes:
+`palindromia`, `suma_factorial`, `recurrencia`, `worpitzky`,
+`des_menor_igual_inv`, `descenso_inversion_fibonacci` y
+`estructura_bloques_1_21`.
+
+**H51_2 · distancia `ν–φ` y varianza de Weber.**
+`geometria_harsanyi_weber(deltas, clases, dividendos, nucleolo)` reutiliza
+el bloque `harsanyi-mobius-v1`: la reconstrucción `w(S) = Σ_{T⊆S} d_T` y el
+Shapley–Harsanyi `φ_i = Σ_{T∋i} d_T/|T|` en los `15` dividendos de `k=4`.
+Sobre ese punto publica `‖ν − φ‖₂²` componente a componente y la varianza
+de los `k!` marginales de Weber sobre el baricentro `φ`. Cinco leyes:
+`reconstruccion_harsanyi`, `shapley_harsanyi`, `distancia_no_negativa`,
+`varianza_no_negativa` y `baricentro_shapley`. En el aditivo ambas medidas
+se anulan; en `cubierta` valen `1/36` y `7/4`; en `solape`, `cuadratico` y
+`noConvCore` la distancia es `0` y la varianza vale `43/2`, `20` y `13/3`:
+el núcleo coincide con Shapley pero la sinergia de orden superior existe.
+Las dos columnas no se deducen una de la otra.
+
+**H51_3 · leyes externas: Anillo 42 y H48.** Dos pines sufijados nuevos, sin
+tocar los anteriores:
+
+- `protocol-core-a42` (`7789088`, `COMPOSICION.md`): el anillo 42 apila tres
+  lecturas sobre el 41 con la cascada
+  `distancia_regular_platonicos → kirchhoff_menor_forests (42a) →
+  energia_dirichlet_armonicas (42b) → arboles_generadores_platonicos (42c)`;
+  `42a` publica los cofactores del tetraedro (`16`, `64`, `48`, `3/4`) y
+  del icosaedro (`5 184 000`, `62 208 000`, `145 152 000`, `7/3`), `42b` ata
+  la energía de Dirichlet a `E(g) = gᵀ L g = 1/R` y publica las capas del
+  cubo (`(144/7, 16, 24/5)` y `(7, 9, 10/3)`), y `42c` cierra el perfil
+  forestal del dodecaedro (`98 496 000`, borde `19`, `190` pares); firma de
+  red `b309f445`, `P-421h` y `P-421i`. `8` leyes.
+- `formalizacion-monotile-h48` (`36b1eda2`, `README.md` y
+  `PUBLICACION_H48.json`): simetría generacional `M_Spec^{±n}` con
+  polarización bilateral `Q_H(u,v) = (u² + 3v²) G_H + 6uv G_K`,
+  recurrencia de coeficiente `14`
+  (`a_{2(n+2)} = 14 a_{2(n+1)} − a_{2n}`), característico
+  `det(tI − J) = (t² − 3)²`, escisión del cono con `1 645` cadenas y
+  `66 040` comprobaciones, puentes de Pell-3
+  (`a_n a_{n+1} − 3 b_n b_{n+1} = 2`) y congruencias `3 ∤ a_n`,
+  `3 | b_n ⟺ 3 | n`; Lean de `660` líneas y `26 448` bytes, layout de
+  `13 585` bytes con sha `a6e4bb41…4c63521b`; la publicación declara
+  esquema `publicacion-h48-v1`, `12` archivos, `88` artefactos, `53`
+  módulos, `798` teoremas, sello `b9906cb2…` y axiomas
+  `[propext, Classical.choice, Quot.sound]`. `20` leyes.
+
+Se miden `28` leyes nuevas: el corpus externo pasa de `3341` a `3369`, con
+`0` divergencias y `0` `NO_MEDIDO`. Cada texto nuevo lleva una aguja única y
+su mutante de un dígito; el limpio cierra `RC 0` y el canario externo exige
+`204/204` (`2` textos y `1` artefacto mutados).
+
+Los tres paquetes se regeneran desde los commits fijados (`6323df5`,
+`8d36465`, `a1fdf91`) y viajan con la plantilla nueva, que ya verifica
+`euleriano_worpitzky` y `geometria_harsanyi_weber` en `k=4`:
+
+| paquete | digesto | veredicto | RC | `‖ν − φ‖₂²` | `Var(W)` | `F(3..6)` |
+|---|---|---|---:|---:|---:|---|
+| `agent-browser` | `cce8ba76de7cd000` | `APTO` | 0 | `2/3` | `2/1` | `2, 3, 5, 8` |
+| `formalizacion-monotile` | `ebb6fcc7197b169c` | `APTO_CON_FRONTERA` | 0 | `0/1` | `785/2` | `2, 3, 5, 8` |
+| `ace-step-ui` | `2e5cdccc7f3a8df8` | `NO_APTO` | 1 | `0/1` | `8/1` | `2, 3, 5, 8` |
+
+- Dos emisiones son idénticas byte a byte (`12` ficheros), `shasum -a 256 -c`
+  cierra en los tres, los verificadores son byte a byte la plantilla nueva
+  (`h16 7f7f85a5f3a77438`), `0` rutas absolutas y `0` recibos ajenos.
+- El paquete `agent-browser` separa lo que el resto no: núcleo y Shapley
+  distan `2/3` y la varianza de Weber vale `2/1`; en los otros dos la
+  distancia se anula pero la sinergia de orden superior sigue viva
+  (`785/2` y `8/1`).
+- `ace-step-ui` mantiene `NO_APTO` con `RC 1` por su frontera, igual que en
+  el Acto 50; el paquete se emite y se verifica igualmente.
+
+Límites medidos:
+
+- El triángulo euleriano se enumera hasta `n=5` (`120` permutaciones); la
+  identidad de Worpitzky se comprueba en `x = 0..8`.
+- `geometria_harsanyi_weber` reutiliza los dividendos y el núcleo ya
+  calculados: no resuelve otro LP ni reenumera vértices.
+- Los dos pines contrastan aritmética entera y textos de commits fijados; no
+  ejecutan Lean, Sage, Rust, Julia ni verificadores externos.
+- Las leyes nuevas se aceptan de forma condicional en la plantilla para no
+  invalidar recibos anteriores a H51.
+- `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.
+
 ## Acto 50 · Kendall–Cayley, Ollivier–Ricci y núcleo minimax
 
 Acto 50 mide dos métricas del retículo de Bruhat débil sin suponerlas: la

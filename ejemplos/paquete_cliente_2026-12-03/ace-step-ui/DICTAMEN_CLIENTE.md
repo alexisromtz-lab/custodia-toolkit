@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 1 | 5 | 0 | `fb60265473dcc7b2` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `1469f733d47bf627` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `477b58a847d726ad` |
+| `D` | deriva declarativa | sí | 1 | 5 | 0 | `931c745299820899` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `2953c7634cab9158` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `61811a3da31b284d` |
 
 - materia medida: 17
 - identidad entre aristas: cierra

@@ -2349,6 +2349,8 @@ RAICES_K8_EXTERNAS = {
     "exact-lattice-quantiles-v61": "~/exact-lattice-quantiles",
     "auditoria-circuitos-fp-v28": "~/auditoria-circuitos-fp",
     "puente-unificado-obstruccion-v20": "~/puente-unificado-obstruccion",
+    "protocol-core-a42": "~/protocol-core",
+    "formalizacion-monotile-h48": "~/formalizacion-monotile",
 }
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
@@ -2851,6 +2853,18 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "artefactos": {"recibo28": "RECIBO_CIRCUITO_FP.json"},
         "textos": {"readme52": "README.md",
                    "teoria52": "TEORIA_CIRCUITOS_FP.md"},
+    },
+    # Acto 51 · H51_3: anillo 42 (Matrix-Tree, Dirichlet y perfil
+    # forestal) y H48 (simetria generacional, Pell-3 y congruencias).
+    "protocol-core-a42": {
+        "commit": "7789088",
+        "artefactos": {},
+        "textos": {"anillos42": "COMPOSICION.md"},
+    },
+    "formalizacion-monotile-h48": {
+        "commit": "36b1eda2",
+        "artefactos": {"publicacion48": "PUBLICACION_H48.json"},
+        "textos": {"readme48": "README.md"},
     },
     "puente-unificado-obstruccion-v20": {
         "commit": "1cae53d",
@@ -17230,6 +17244,146 @@ def k8_puente_v20_teoria(reg: Registro, rel: str, texto: str) -> None:
             "la sintesis declara 7 limites y 5 leyes")
 
 
+def k8_protocol_a42(reg: Registro, rel: str, texto: str) -> None:
+    """COMPOSICION anillo 42: Matrix-Tree, Dirichlet y perfil forestal."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.a42.titulo", rel, True,
+            "El anillo 42 apila tres lecturas nuevas sobre el 41" in texto,
+            "el anillo 42 abre con sus tres lecturas")
+    _k8_ley(reg, f"K8.{rel}.a42.cascada", rel, True,
+            "`distancia_regular_platonicos` → "
+            "`kirchhoff_menor_forests` (42a) →" in plano,
+            "la cascada opt-in encadena las tres banderas")
+    _k8_ley(reg, f"K8.{rel}.a42.cofactores", rel, True,
+            "| tetraedro | `16` | `64` | `48` | `3/4` |" in texto,
+            "42a publica el tetraedro con 64, 48 y traza 3/4")
+    _k8_ley(reg, f"K8.{rel}.a42.kirchhoff", rel, True,
+            "| icosaedro | `5184000` | `62208000` | `145152000` | "
+            "`7/3` |" in texto,
+            "el icosaedro conserva tau, cofactores y traza 7/3")
+    _k8_ley(reg, f"K8.{rel}.a42.dirichlet", rel, True,
+            "E(g) = gᵀ L g = 1/R" in texto,
+            "42b ata la energia de Dirichlet a 1/R")
+    _k8_ley(reg, f"K8.{rel}.a42.capas", rel, True,
+            "| cubo | `(144/7, 16, 24/5)` | `(7, 9, 10/3)` |" in texto,
+            "el cubo publica energia y resistencia por capa")
+    _k8_ley(reg, f"K8.{rel}.a42.bosques", rel, True,
+            "| dodecaedro | `5184000` | `98496000` | `19` | "
+            "`(190, 5)` |" in texto,
+            "42c publica el borde forestal y los 190 pares del dodecaedro")
+    _k8_ley(reg, f"K8.{rel}.a42.firma", rel, True,
+            "b309f445" in plano,
+            "la red de cuatro modulos firma b309f445")
+
+
+def k8_fm_h48_readme(reg: Registro, rel: str, texto: str) -> None:
+    """README H48: simetria bilateral, recurrencia 14 y Pell-3."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.h48.titulo", rel, True,
+            "## 60. `H48`: simetría generacional `M_Spec^{±n}`" in texto,
+            "el README abre la seccion 60 de H48")
+    _k8_ley(reg, f"K8.{rel}.h48.bilateral", rel, True,
+            "Q_H(u,v) = (u² + 3v²) G_H + 6uv G_K," in texto,
+            "la polarizacion bilateral abre las formas de Gram")
+    _k8_ley(reg, f"K8.{rel}.h48.recurrencia", rel, True,
+            "a_{2(n+2)} = 14 a_{2(n+1)} − a_{2n},   "
+            "b_{2(n+2)} = 14 b_{2(n+1)} − b_{2n}," in texto,
+            "la recurrencia generacional usa el coeficiente 14")
+    _k8_ley(reg, f"K8.{rel}.h48.caracteristico", rel, True,
+            "det(tI − J) = (t² − 3)² = t⁴ − 6t² + 9." in texto,
+            "el polinomio caracteristico de J es (t^2-3)^2")
+    _k8_ley(reg, f"K8.{rel}.h48.pell", rel, True,
+            "a_n a_{n+1} − 3 b_n b_{n+1} = 2" in texto,
+            "el puente de Pell-3 ata el par de indices")
+    _k8_ley(reg, f"K8.{rel}.h48.congruencias", rel, True,
+            "3 ∤ a_n para todo n,        3 | b_n ⟺ 3 | n." in texto,
+            "las congruencias separan los multiples de 3")
+    _k8_ley(reg, f"K8.{rel}.h48.lean", rel, True,
+            "(660 líneas, 26 448 bytes, namespace "
+            "`SimetriaGeneracionalSpectreEscisionConoCongruenciaPellH48`)"
+            in texto,
+            "el certificado Lean declara lineas y bytes")
+    _k8_ley(reg, f"K8.{rel}.h48.cierre", rel, True,
+            "**53 módulos y 798 teoremas** con axiomas" in texto,
+            "el cierre declara 53 modulos y 798 teoremas")
+    _k8_ley(reg, f"K8.{rel}.h48.layout", rel, True,
+            "13 585 bytes, sha256 `a6e4bb41…4c63521b`" in texto,
+            "el layout H48 conserva bytes y sha256")
+
+
+def k8_fm_h48_publicacion(reg: Registro, rel: str, doc: dict) -> None:
+    """PUBLICACION_H48: el recibo de H48 y sus cinco bloques."""
+    _k8_ley(reg, f"K8.{rel}.h48p.hito", rel, "H48", doc.get("hito"),
+            "la publicacion declara el hito H48")
+    _k8_ley(reg, f"K8.{rel}.h48p.esquema", rel, "publicacion-h48-v1",
+            doc.get("esquema"), "la publicacion usa el esquema v1")
+    _k8_ley(reg, f"K8.{rel}.h48p.conteos", rel,
+            {"archivos": 12, "artefactos": 88, "modulos": 53,
+             "teoremas": 798},
+            {"archivos": len(doc.get("archivos") or {}),
+             "artefactos": doc.get("artefactos"),
+             "modulos": doc.get("modulos"),
+             "teoremas": doc.get("teoremas")},
+            "H48 declara 53 modulos, 798 teoremas y 88 artefactos")
+    _k8_ley(reg, f"K8.{rel}.h48p.sha", rel,
+            "b9906cb283d626b524f5ed306255c7a51ced57e6c4b8ef9c2cd87d74"
+            "cf248f89",
+            doc.get("sha256"), "la publicacion conserva su sello")
+    _k8_ley(reg, f"K8.{rel}.h48p.axiomas", rel,
+            ["propext", "Classical.choice", "Quot.sound"],
+            doc.get("axiomas"), "H48 declara sus tres axiomas")
+    s = (doc.get("simetria_generacional_spectre_escision")
+         if isinstance(doc.get("simetria_generacional_spectre_escision"),
+                       dict) else {})
+    fb = (s.get("formas_bilaterales")
+          if isinstance(s.get("formas_bilaterales"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.h48p.formas", rel,
+            {"QH": "a_{2n} G_H + 3 b_{2n} G_K",
+             "QK": "b_{2n} G_H + a_{2n} G_K",
+             "antisimetrica": "QH_n - QH_-n = 6 b_{2n} G_K",
+             "comprobaciones": 88,
+             "simetrica": "QH_n + QH_-n = 2 a_{2n} G_H", "tope": 10},
+            {k: fb.get(k) for k in ("QH", "QK", "antisimetrica",
+                                    "comprobaciones", "simetrica", "tope")},
+            "las formas bilaterales conservan 88 comprobaciones")
+    ca = (s.get("caracteristico")
+          if isinstance(s.get("caracteristico"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.h48p.caracteristico", rel,
+            {"comprobaciones": 59,
+             "polinomio": "(t^2 - 3)^2 = t^4 - 6 t^2 + 9",
+             "recurrencia": "a_{2(n+2)} = 14 a_{2(n+1)} - a_{2n}",
+             "recurrencia_tope": 10, "tope": 6},
+            {k: ca.get(k) for k in ("comprobaciones", "polinomio",
+                                    "recurrencia", "recurrencia_tope",
+                                    "tope")},
+            "el bloque caracteristico conserva 59 comprobaciones")
+    ec = (s.get("escision_cono")
+          if isinstance(s.get("escision_cono"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.h48p.escision", rel,
+            {"cadenas": 1645, "comprobaciones": 66040, "dominio": [-2, 2],
+             "naturalidad": True},
+            {k: ec.get(k) for k in ("cadenas", "comprobaciones", "dominio",
+                                    "naturalidad")},
+            "la escision del cono mide 1645 cadenas y 66040 casos")
+    pp = (s.get("pell_puentes")
+          if isinstance(s.get("pell_puentes"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.h48p.pell", rel,
+            {"comprobaciones": 217, "leyes": 5, "tope": 30},
+            {"comprobaciones": pp.get("comprobaciones"),
+             "leyes": len(pp.get("leyes") or []), "tope": pp.get("tope")},
+            "los puentes de Pell-3 declaran cinco leyes")
+    cg = (s.get("congruencias")
+          if isinstance(s.get("congruencias"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.h48p.congruencias", rel,
+            {"clases": 124, "comprobaciones": 248, "paridad": 124,
+             "tope": 30},
+            {k: cg.get(k) for k in ("clases", "comprobaciones", "paridad",
+                                    "tope")},
+            "las congruencias cubren 124 clases y 248 casos")
+    _k8_ley(reg, f"K8.{rel}.h48p.cierre", rel, True, s.get("cierre"),
+            "el payload H48 declara su cierre")
+
+
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
     ("protocol-core", "anillos10_12"): k8_protocol_anillos,
@@ -17402,6 +17556,9 @@ K8_TEXTOS = {
     ("exact-lattice-quantiles-v61", "readme61"): k8_elq_v61,
     ("auditoria-circuitos-fp-v28", "readme52"): k8_acfp_v28_readme,
     ("auditoria-circuitos-fp-v28", "teoria52"): k8_acfp_v28_teoria,
+    # Acto 51 · H51_3.
+    ("protocol-core-a42", "anillos42"): k8_protocol_a42,
+    ("formalizacion-monotile-h48", "readme48"): k8_fm_h48_readme,
     ("puente-unificado-obstruccion-v20", "readme20"): k8_puente_v20_readme,
     ("puente-unificado-obstruccion-v20", "teoria20"): k8_puente_v20_teoria,
 }
@@ -17503,6 +17660,9 @@ def auditar_externos(raices: dict[str, Path],
             k8_scb_v318(reg, rel, doc)
         elif nombre == "auditoria-circuitos-fp-v28" and clave == "recibo28":
             k8_acfp_v28_recibo(reg, rel, doc)
+        elif (nombre == "formalizacion-monotile-h48"
+              and clave == "publicacion48"):
+            k8_fm_h48_publicacion(reg, rel, doc)
         elif nombre == "protocol-core" and clave == "recibo":
             k8_protocol_nodal(reg, rel, doc)
         elif nombre == "auditoria-circuitos-fp" and clave == "recibo":
@@ -19242,6 +19402,8 @@ _MUTACIONES_EXTERNAS = (
     ("formalizacion-monotile-h47", "publicacion47", ("artefactos",)),
     ("sintesis-corpus-b2b-v318", "maestro",
      ("transporte", "espectro_platonico", "n_solidos")),
+    # Acto 51 · H51_3: H48.
+    ("formalizacion-monotile-h48", "publicacion48", ("teoremas",)),
     ("auditoria-circuitos-fp-v28", "recibo28",
      ("tutte_ciclos_cortes_f2", "grafos", "C4", "flujo_2")),
 )
@@ -19520,6 +19682,11 @@ _MUTACIONES_EXTERNAS_TEXTO = (
      "| \\(K_4\\) | 3 | 3 | 8 | 8 | 4 | 16 | 64 | 38 | 38 | 0 | no |"),
     ("puente-unificado-obstruccion-v20", "readme20",
      "det^*(L_1) = 40310784"),
+    # Acto 51 · H51_3: una aguja por texto nuevo.
+    ("protocol-core-a42", "anillos42",
+     "| tetraedro | `16` | `64` | `48` | `3/4` |"),
+    ("formalizacion-monotile-h48", "readme48",
+     "**53 módulos y 798 teoremas**"),
     ("puente-unificado-obstruccion-v20", "teoria20", "Q^F2 = [0,0,0],"),
 )
 

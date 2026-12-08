@@ -3495,6 +3495,31 @@ def _self_test() -> int:
                       _resellar(doc_n50, raiz / "cliente-k-h50-n") == 3,
                       "fila de theta incoherente -> rc 3"))
 
+        # --- H51_1/H51_2 · Euleriano-Worpitzky y geometria Harsanyi-Weber:
+        # los dos bloques viajan y dos mutaciones independientes —la fila
+        # euleriana y la distancia euclidea— deben romper el sello con rc 3.
+        _b51 = res_k["rec"]["acoplamiento_k"]
+        casos.append(("cliente_k_h51_presente",
+                      _b51.get("euleriano_worpitzky", {}).get("verificado")
+                      is True
+                      and _b51.get("geometria_harsanyi_weber", {}).get(
+                          "verificado") is True,
+                      "bloques H51 publicados y verificados"))
+        doc_e51 = _copy.deepcopy(res_k["rec"])
+        fila = doc_e51["acoplamiento_k"]["euleriano_worpitzky"]["fila"]
+        fila[0] += 1
+        casos.append(("cliente_k_euleriano_fila",
+                      _resellar(doc_e51, raiz / "cliente-k-h51-e") == 3,
+                      "fila euleriana incoherente -> rc 3"))
+        doc_h51 = _copy.deepcopy(res_k["rec"])
+        fila = doc_h51["acoplamiento_k"]["geometria_harsanyi_weber"][
+            "distancia"]["d2"]
+        fila["num"] += fila["den"]
+        fila["texto"] = f"{fila['num']}/{fila['den']}"
+        casos.append(("cliente_k_harsanyi_distancia",
+                      _resellar(doc_h51, raiz / "cliente-k-h51-h") == 3,
+                      "distancia de Harsanyi incoherente -> rc 3"))
+
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,
                                       "2026-12-03")

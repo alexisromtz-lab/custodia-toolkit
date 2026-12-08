@@ -6813,6 +6813,19 @@ CRITERIO_NUCLEOLO_FIJO = (
     "contencion en el nucleo cuando este es no vacio y nu = phi si el juego "
     "es simetrico.")
 
+CRITERIO_EULERIANO = (
+    "Triangulo euleriano de descensos: filas palindromicas con suma n! y "
+    "recurrencia A(n,k) = (k+1) A(n-1,k) + (n-k) A(n-1,k-1); identidad de "
+    "Worpitzky x^n = Sum_k A(n,k) C(x+k,n) para x = 0..8; cota des <= inv en "
+    "todo S_n y fibra des = inv contada como sumas directas de bloques 1 y 21 "
+    "con cardinal F(n+1).")
+CRITERIO_HARSANYI_WEBER = (
+    "Distancia euclidea exacta entre nucleolo y Shapley a traves de los "
+    "dividendos de Harsanyi (w(S) = Sum_{T sub S} d_T y phi_i = Sum_{T ni i} "
+    "d_T/|T|) y varianza de los k! marginales de Weber sobre el baricentro "
+    "Shapley: nula en juegos aditivos y positiva cuando hay sinergia de orden "
+    "superior.")
+
 
 def _ciclos_permutacion(p: tuple[int, ...]) -> tuple[int, tuple[int, ...]]:
     """Numero de ciclos y tipo ciclico decreciente de una permutacion."""
@@ -7389,6 +7402,161 @@ def _medir_parte(raiz: Path, clases: tuple[str, ...], clasificador) -> tuple[int
         shutil.rmtree(temporal, ignore_errors=True)
 
 
+def _descensos_permutacion(p: tuple[int, ...]) -> int:
+    """Numero de descensos `p[i] > p[i+1]` de una permutacion."""
+    return sum(1 for i in range(len(p) - 1) if p[i] > p[i + 1])
+
+
+def _bloques_uno_veintiuno(p: tuple[int, ...]) -> bool:
+    """`p` se lee como bloques identidad `1` y trasposiciones `21`.
+
+    Un prefijo identidad consume un elemento y un prefijo `(i+1, i)` consume
+    dos. Es el criterio exacto de las permutaciones con `des = inv`.
+    """
+    i = 0
+    while i < len(p):
+        if p[i] == i + 1:
+            i += 1
+        elif i + 1 < len(p) and (p[i], p[i + 1]) == (i + 2, i + 1):
+            i += 2
+        else:
+            return False
+    return True
+
+
+def euleriano_worpitzky(clases: tuple[str, ...] = CLASES_K) -> dict:
+    """Triangulo euleriano, Worpitzky y descensos contra inversiones.
+
+    La fila se cuenta permutando y se contrasta con la recurrencia exacta,
+    la suma `m!`, la palindromia, la identidad de Worpitzky para `x = 0..8`,
+    la cota `des <= inv` y la fibra `des = inv` como sumas directas de
+    bloques `1` y `21`, cuyo cardinal es `F(n+1)`.
+    """
+    from itertools import permutations
+    from math import comb, factorial
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (2 <= n <= 5):
+        raise ValueError("euleriano-worpitzky requiere entre dos y cinco "
+                         "clases")
+    ordenes = list(permutations(range(1, n + 1)))
+    fila = [0] * n
+    for p in ordenes:
+        fila[_descensos_permutacion(p)] += 1
+    filas = {1: [1]}
+    for m in range(2, n + 1):
+        prev = filas[m - 1]
+        filas[m] = [(k + 1) * (prev[k] if k < len(prev) else 0)
+                    + (m - k) * (prev[k - 1] if k >= 1 else 0)
+                    for k in range(m)]
+    fib_prev, fib = 0, 1
+    for _ in range(n + 1):
+        fib_prev, fib = fib, fib_prev + fib
+    igualdad = [p for p in ordenes
+                if _descensos_permutacion(p) == _inversiones(p)]
+    bloques = [p for p in ordenes if _bloques_uno_veintiuno(p)]
+    leyes = {
+        "palindromia": all(filas[m] == filas[m][::-1]
+                           for m in range(1, n + 1)),
+        "suma_factorial": all(sum(filas[m]) == factorial(m)
+                              for m in range(1, n + 1)),
+        "recurrencia": fila == filas[n],
+        "worpitzky": all(x ** n == sum(fila[k] * comb(x + k, n)
+                                       for k in range(n))
+                         for x in range(9)),
+        "des_menor_igual_inv": all(
+            _descensos_permutacion(p) <= _inversiones(p) for p in ordenes),
+        "descenso_inversion_fibonacci": (len(igualdad) == fib_prev
+                                         and len(igualdad) == len(bloques)),
+        "estructura_bloques_1_21": set(igualdad) == set(bloques),
+    }
+    return {
+        "metodo": "euleriano-worpitzky-v1",
+        "criterio": CRITERIO_EULERIANO,
+        "clases": list(clases),
+        "n": n,
+        "ordenes": len(ordenes),
+        "fila": fila,
+        "filas": [{"n": m, "coeficientes": filas[m]}
+                  for m in range(1, n + 1)],
+        "worpitzky_x": 9,
+        "fibonacci": fib_prev,
+        "igualdades_descenso_inversion": len(igualdad),
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def geometria_harsanyi_weber(deltas: dict[tuple[str, ...], int],
+                             clases: tuple[str, ...] = CLASES_K,
+                             dividendos=None, nucleolo=None) -> dict:
+    """Distancia nucleolo-Shapley y varianza de Weber, exactas.
+
+    Los dividendos de Harsanyi reconstruyen el juego y dan el Shapley como
+    `phi_i = Sum_{T ni i} d_T/|T|`. Sobre ese punto se mide `||nu - phi||^2`
+    y la varianza de los `k!` marginales de Weber, nula en juegos aditivos y
+    positiva cuando hay sinergia de orden superior.
+    """
+    from math import factorial
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("geometria-harsanyi-weber requiere entre dos y "
+                         "cinco clases")
+    if nucleolo is None:
+        nucleolo = nucleolo_simplex_y_dual(deltas, clases)
+    if dividendos is None:
+        dividendos = _bloque_dividendos(
+            deltas, clases, _shapley_diferencias(deltas, clases))
+    xv = {v["clase"]: Fraction(v["num"], v["den"])
+          for v in nucleolo["valores"]}
+    pv = {v["clase"]: Fraction(v["valor"]["num"], v["valor"]["den"])
+          for v in dividendos["shapley_dividendos"]["valores"]}
+    x = [xv[c] for c in clases]
+    phi = [pv[c] for c in clases]
+    componentes = [(x[i] - phi[i]) ** 2 for i in range(k)]
+    d2 = sum(componentes, Fraction(0))
+    marginales = _marginales_weber(_g(deltas), clases)
+    baricentro = [sum((m[i] for m in marginales), Fraction(0))
+                  / len(marginales) for i in range(k)]
+    var = sum((_d2(m, phi) for m in marginales),
+              Fraction(0)) / factorial(k)
+    leyes = {
+        "reconstruccion_harsanyi": dividendos["reconstruccion"]["cierra"],
+        "shapley_harsanyi": dividendos["shapley_dividendos"]["cierra"],
+        "distancia_no_negativa": d2 >= 0,
+        "varianza_no_negativa": var >= 0,
+        "baricentro_shapley": baricentro == phi,
+    }
+    return {
+        "metodo": "geometria-harsanyi-weber-v1",
+        "criterio": CRITERIO_HARSANYI_WEBER,
+        "clases": list(clases),
+        "dividendos": {
+            "total": len(dividendos["dividendos"]),
+            "reconstruccion": dividendos["reconstruccion"],
+            "shapley_harsanyi": {
+                "discrepancias":
+                    dividendos["shapley_dividendos"]["discrepancias"],
+                "cierra": dividendos["shapley_dividendos"]["cierra"],
+            },
+        },
+        "nucleolo": [{"clase": c, "valor": _racional(x[i])}
+                     for i, c in enumerate(clases)],
+        "shapley": [{"clase": c, "valor": _racional(phi[i])}
+                    for i, c in enumerate(clases)],
+        "componentes": [_racional(v) for v in componentes],
+        "distancia": {"d2": _racional(d2), "no_negativa": d2 >= 0},
+        "varianza_weber": {
+            "valor": _racional(var),
+            "vertices": len(marginales),
+            "no_negativa": var >= 0,
+        },
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
 def acoplamiento_k(raiz: Path, union: dict,
                    clases: tuple[str, ...] = CLASES_K,
                    clasificador=clase_k) -> dict:
@@ -7580,6 +7748,16 @@ def acoplamiento_k(raiz: Path, union: dict,
         # frente a Shapley, baricentro de Weber y contencion en el nucleo.
         bloque["nucleolo_punto_fijo"] = nucleolo_punto_fijo(
             deltas, clases, nucleolo=bloque["nucleolo_simplex"])
+        # H51_1 · triangulo euleriano, Worpitzky y la fibra des = inv
+        # como sumas directas de bloques 1 y 21.
+        if 2 <= len(clases) <= 5:
+            bloque["euleriano_worpitzky"] = euleriano_worpitzky(clases)
+        # H51_2 · distancia euclidea nucleolo-Shapley por dividendos de
+        # Harsanyi y varianza de los marginales de Weber.
+        if 2 <= len(clases) <= 5:
+            bloque["geometria_harsanyi_weber"] = geometria_harsanyi_weber(
+                deltas, clases, nucleolo=bloque["nucleolo_simplex"],
+                dividendos=bloque["dividendos_harsanyi"])
         # H29_1 · proyeccion euclidea exacta de Shapley y Banzhaf eficiente
         # sobre el least core, con certificado KKT y holgura pitagorica.
         if len(clases) <= 4:
@@ -11835,6 +12013,48 @@ def _self_test() -> int:
                       f"cubierta soporte={_nu50['baricentro']['soporte']} "
                       f"simetrico nu=phi={_nu50s['nucleolo'] == _nu50s['shapley']}",
                       None))
+        # H51_1 · triangulo euleriano en n=2..5 con Worpitzky y Fibonacci.
+        _e51 = {m: euleriano_worpitzky(tuple("abcde"[:m]))
+                for m in (2, 3, 4, 5)}
+        ok_e51 = (
+            all(set(_e51[m]) == {"metodo", "criterio", "clases", "n",
+                                 "ordenes", "fila", "filas", "worpitzky_x",
+                                 "fibonacci", "igualdades_descenso_inversion",
+                                 "leyes", "verificado"} for m in _e51)
+            and [_e51[m]["fila"] for m in (2, 3, 4, 5)]
+            == [[1, 1], [1, 4, 1], [1, 11, 11, 1], [1, 26, 66, 26, 1]]
+            and [_e51[m]["fibonacci"] for m in (2, 3, 4, 5)]
+            == [2, 3, 5, 8]
+            and all(len(_e51[m]["leyes"]) == 7 for m in _e51)
+            and all(_e51[m]["verificado"] is True for m in _e51))
+        casos.append(("euleriano_worpitzky", ok_e51,
+                      "filas 1/1, 1/4/1, 1/11/11/1, 1/26/66/26/1 y "
+                      "F(3..6)=2,3,5,8", None))
+        # H51_2 · distancia y varianza en aditivo, cubierta y sinergia.
+        _hw51 = {nom: geometria_harsanyi_weber(g, _cl48w)
+                 for nom, g, _sub in _juegos48}
+        ok_hw51 = (
+            all(set(_hw51[nom]) == {"metodo", "criterio", "clases",
+                                    "dividendos", "nucleolo", "shapley",
+                                    "componentes", "distancia",
+                                    "varianza_weber", "leyes", "verificado"}
+                for nom in _hw51)
+            and all(len(_hw51[nom]["leyes"]) == 5 for nom in _hw51)
+            and all(_hw51[nom]["verificado"] is True for nom in _hw51)
+            and _hw51["aditivo"]["distancia"]["d2"]["texto"] == "0/1"
+            and _hw51["aditivo"]["varianza_weber"]["valor"]["texto"] == "0/1"
+            and _hw51["cubierta"]["distancia"]["d2"]["texto"] == "1/36"
+            and _hw51["cubierta"]["varianza_weber"]["valor"]["texto"] == "7/4"
+            and _hw51["solape"]["distancia"]["d2"]["texto"] == "0/1"
+            and _hw51["solape"]["varianza_weber"]["valor"]["texto"] == "43/2"
+            and _hw51["cuadratico"]["distancia"]["d2"]["texto"] == "0/1"
+            and _hw51["cuadratico"]["varianza_weber"]["valor"]["texto"] == "20/1"
+            and _hw51["noConvCore"]["distancia"]["d2"]["texto"] == "0/1"
+            and _hw51["noConvCore"]["varianza_weber"]["valor"]["texto"]
+            == "13/3")
+        casos.append(("geometria_harsanyi_weber", ok_hw51,
+                      "aditivo 0/0, cubierta 1/36 y 7/4, sinergias 43/2, "
+                      "20 y 13/3", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 

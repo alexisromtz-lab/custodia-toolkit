@@ -4826,6 +4826,22 @@ def _nk_criterio_nucleolo_fijo():
             "si el juego es simetrico.")
 
 
+def _nk_criterio_euleriano():
+    return ("Triangulo euleriano de descensos: filas palindromicas con suma "
+            "n! y recurrencia A(n,k) = (k+1) A(n-1,k) + (n-k) A(n-1,k-1); "
+            "identidad de Worpitzky x^n = Sum_k A(n,k) C(x+k,n) para x = "
+            "0..8; cota des <= inv en todo S_n y fibra des = inv contada como "
+            "sumas directas de bloques 1 y 21 con cardinal F(n+1).")
+
+
+def _nk_criterio_harsanyi_weber():
+    return ("Distancia euclidea exacta entre nucleolo y Shapley a traves de "
+            "los dividendos de Harsanyi (w(S) = Sum_{T sub S} d_T y phi_i = "
+            "Sum_{T ni i} d_T/|T|) y varianza de los k! marginales de Weber "
+            "sobre el baricentro Shapley: nula en juegos aditivos y positiva "
+            "cuando hay sinergia de orden superior.")
+
+
 def _nk_w1(adj, mu, nu, D):
     """W1 exacto entre dos medidas enteras por flujo de coste minimo."""
     N = len(adj)
@@ -5029,6 +5045,142 @@ def _nk_nucleolo_fijo(g, clases, nucleolo):
                    "en_nucleo": (not v0) or exceso <= 0,
                    "exceso_maximo": _nk_rat(exceso)},
         "grados_libertad": bloque.get("grados_libertad"),
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _nk_descensos(p):
+    """Numero de descensos `p[i] > p[i+1]` de una permutacion."""
+    return sum(1 for i in range(len(p) - 1) if p[i] > p[i + 1])
+
+
+def _nk_bloques_uno_veintiuno(p):
+    """`p` se lee como bloques identidad `1` y trasposiciones `21`."""
+    i = 0
+    while i < len(p):
+        if p[i] == i + 1:
+            i += 1
+        elif i + 1 < len(p) and (p[i], p[i + 1]) == (i + 2, i + 1):
+            i += 2
+        else:
+            return False
+    return True
+
+
+def _nk_euleriano(clases):
+    """Triangulo euleriano, Worpitzky y descensos contra inversiones."""
+    from itertools import permutations
+    from math import comb, factorial
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (2 <= n <= 5):
+        raise ValueError("euleriano-worpitzky requiere entre dos y cinco "
+                         "clases")
+    ordenes = list(permutations(range(1, n + 1)))
+    fila = [0] * n
+    for p in ordenes:
+        fila[_nk_descensos(p)] += 1
+    filas = {1: [1]}
+    for m in range(2, n + 1):
+        prev = filas[m - 1]
+        filas[m] = [(k + 1) * (prev[k] if k < len(prev) else 0)
+                    + (m - k) * (prev[k - 1] if k >= 1 else 0)
+                    for k in range(m)]
+    fib_prev, fib = 0, 1
+    for _ in range(n + 1):
+        fib_prev, fib = fib, fib_prev + fib
+    igualdad = [p for p in ordenes
+                if _nk_descensos(p) == _nk_inv_perm(p)]
+    bloques = [p for p in ordenes if _nk_bloques_uno_veintiuno(p)]
+    leyes = {
+        "palindromia": all(filas[m] == filas[m][::-1]
+                           for m in range(1, n + 1)),
+        "suma_factorial": all(sum(filas[m]) == factorial(m)
+                              for m in range(1, n + 1)),
+        "recurrencia": fila == filas[n],
+        "worpitzky": all(x ** n == sum(fila[k] * comb(x + k, n)
+                                       for k in range(n))
+                         for x in range(9)),
+        "des_menor_igual_inv": all(
+            _nk_descensos(p) <= _nk_inv_perm(p) for p in ordenes),
+        "descenso_inversion_fibonacci": (len(igualdad) == fib_prev
+                                         and len(igualdad) == len(bloques)),
+        "estructura_bloques_1_21": set(igualdad) == set(bloques),
+    }
+    return {
+        "metodo": "euleriano-worpitzky-v1",
+        "criterio": _nk_criterio_euleriano(),
+        "clases": list(clases),
+        "n": n,
+        "ordenes": len(ordenes),
+        "fila": fila,
+        "filas": [{"n": m, "coeficientes": filas[m]}
+                  for m in range(1, n + 1)],
+        "worpitzky_x": 9,
+        "fibonacci": fib_prev,
+        "igualdades_descenso_inversion": len(igualdad),
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _nk_harsanyi(g, clases, nucleolo):
+    """Distancia nucleolo-Shapley y varianza de Weber, exactas."""
+    from math import factorial
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (2 <= k <= 5):
+        raise ValueError("geometria-harsanyi-weber requiere entre dos y "
+                         "cinco clases")
+    bloque = nucleolo if isinstance(nucleolo, dict) else {}
+    xv = {v["clase"]: Fraction(v["num"], v["den"])
+          for v in (bloque.get("valores") or [])}
+    if len(xv) != k:
+        raise ValueError("geometria-harsanyi-weber: sin nucleolo de "
+                         "referencia")
+    phi_d = _nk_shapley_exacto(g, clases)
+    dividendos = _nk_bloque_dividendos(g, clases, phi_d)
+    x = [xv[c] for c in clases]
+    phi = [phi_d[c] for c in clases]
+    componentes = [(x[i] - phi[i]) ** 2 for i in range(k)]
+    d2 = sum(componentes, Fraction(0))
+    marginales = _nk_marginales(g, clases)
+    baricentro = [sum((m[i] for m in marginales), Fraction(0))
+                  / len(marginales) for i in range(k)]
+    var = sum((_nk_d2(m, phi) for m in marginales),
+              Fraction(0)) / factorial(k)
+    leyes = {
+        "reconstruccion_harsanyi": dividendos["reconstruccion"]["cierra"],
+        "shapley_harsanyi": dividendos["shapley_dividendos"]["cierra"],
+        "distancia_no_negativa": d2 >= 0,
+        "varianza_no_negativa": var >= 0,
+        "baricentro_shapley": baricentro == phi,
+    }
+    return {
+        "metodo": "geometria-harsanyi-weber-v1",
+        "criterio": _nk_criterio_harsanyi_weber(),
+        "clases": list(clases),
+        "dividendos": {
+            "total": len(dividendos["dividendos"]),
+            "reconstruccion": dividendos["reconstruccion"],
+            "shapley_harsanyi": {
+                "discrepancias":
+                    dividendos["shapley_dividendos"]["discrepancias"],
+                "cierra": dividendos["shapley_dividendos"]["cierra"],
+            },
+        },
+        "nucleolo": [{"clase": c, "valor": _nk_rat(x[i])}
+                     for i, c in enumerate(clases)],
+        "shapley": [{"clase": c, "valor": _nk_rat(phi[i])}
+                    for i, c in enumerate(clases)],
+        "componentes": [_nk_rat(v) for v in componentes],
+        "distancia": {"d2": _nk_rat(d2), "no_negativa": d2 >= 0},
+        "varianza_weber": {
+            "valor": _nk_rat(var),
+            "vertices": len(marginales),
+            "no_negativa": var >= 0,
+        },
         "leyes": leyes,
         "verificado": all(leyes.values()),
     }
@@ -6390,6 +6542,13 @@ def nucleolo_k(ak, g, clases, phi, e):
         if ak.get("nucleolo_punto_fijo") != _nk_nucleolo_fijo(
                 g, clases, ak.get("nucleolo_simplex") or {}):
             e.append("nucleolo_punto_fijo: no coincide")
+    if ak.get("euleriano_worpitzky") is not None:
+        if ak.get("euleriano_worpitzky") != _nk_euleriano(clases):
+            e.append("euleriano_worpitzky: no coincide")
+    if ak.get("geometria_harsanyi_weber") is not None:
+        if ak.get("geometria_harsanyi_weber") != _nk_harsanyi(
+                g, clases, ak.get("nucleolo_simplex") or {}):
+            e.append("geometria_harsanyi_weber: no coincide")
     if ak.get("dualidad_bondareva") != _nk_dualidad(g, clases):
         e.append("dualidad_bondareva: no coincide")
     if ak.get("sensibilidad_dual") != _nk_sensibilidad(g, clases):
@@ -6465,7 +6624,8 @@ def acop_k(c, e):
     extra = extra | ({"bruhat_mahoniano", "weber_nucleo_exacto",
                       "stanley_birkhoff", "zonotopo_soporte",
                       "kendall_cayley", "ollivier_ricci",
-                      "nucleolo_punto_fijo"} & set(ak))
+                      "nucleolo_punto_fijo", "euleriano_worpitzky",
+                      "geometria_harsanyi_weber"} & set(ak))
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),
         "acoplamiento_k: claves")
