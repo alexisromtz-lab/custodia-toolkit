@@ -3500,6 +3500,134 @@ Límites medidos:
   commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
 - `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.
 
+## Acto 52 · juego de descensos, Gram de Weber y espectro de Bruhat
+
+Acto 52 lee las clases de descenso de `S_n` como un juego cooperativo de
+`n−1` jugadores, contrasta su varianza de Weber con la forma cuadrática
+`dᵀGd` del Gram de Weber y separa el espectro del permutoedro en la rama de
+Kendall (no entera en `n=4`) y la de Cayley (entera por ganchos). Sobre esa
+geometría resuelve la resistencia efectiva exacta del permutoedro y cierra
+la identidad de Foster. Propaga los tres bloques a plantilla y
+empaquetador, y suma seis pines externos con `63` leyes nuevas. Aritmética
+`int` y `Fraction`; cero `float`, cero red, cero reloj.
+
+**H52_1 · juego de descensos.** `juego_descensos(clases)` toma `n = k`
+clases y `m = n−1` jugadores, con
+`v(S) = #{σ ∈ S_n : Des(σ) ⊆ S}` sobre las `n!` permutaciones. La inversión
+de Möbius booleana devuelve exactamente las clases de descenso —los números
+de cintas de las composiciones— y el Shapley de los `m` jugadores es
+eficiente. La fila euleriana coincide con
+`A(n,k) = (k+1)A(n−1,k) + (n−k)A(n−1,k−1)` y suma `n!`; la varianza de los
+`m!` marginales de Weber coincide con `dᵀGd` del Gram. La fibra `des = inv`
+es cerrada por meet (`3`, `5` y `8` órdenes para `n = 3, 4, 5`) y no por
+join: el contraejemplo mínimo es `213 ∨ 132 = 321`. En `n=4` la varianza
+vale `36/1` y en `n=5`, `60347/36`. Ocho leyes: `mobius_cintas`,
+`suma_cintas`, `euleriano_recurrencia`, `euleriano_suma`,
+`shapley_eficiencia`, `varianza_gram`, `fibra_meet` y `fibra_join_no`.
+
+**H52_2 · Gram de Weber.** `gram_weber(clases, dividendos, varianza)`
+publica la forma cerrada
+`G_{T,T'} = |T ∩ T'| (1/|T ∪ T'| − 1/(|T||T'|))` y la contrasta con la suma
+directa sobre los `k!` órdenes para `k ≤ 4`; en `k=5` conserva la cerrada y
+mide rango y núcleo. Las filas de singletones son nulas, `ker G` es el
+subespacio aditivo de dimensión `k` y `rango G = 2^k − 1 − k`: `4`, `11` y
+`26` para `k = 3, 4, 5`, con `7`, `15` y `31` coaliciones. El cruce
+`dᵀGd = Var(W)` se hace sobre `k = n−1` clases y solo para `n = 4, 5`
+(`36/1` y `60347/36`), porque la validación directa exige `k ≥ 3`. Seis
+leyes: `simetria`, `singleton_nulo`, `validacion_directa`,
+`rango_universal`, `nucleo_aditivo` y `varianza_gram`.
+
+**H52_3 · espectro de Bruhat y `R_eff`.** `espectro_bruhat(clases)`
+factoriza el Laplaciano de Kendall y el de Cayley sobre `S_n` para
+`n = 3, 4`. El de Kendall es entero en `n=3`, pero en `n=4` aparecen las
+cuadráticas irreducibles `x² − 8x + 14`, `x² − 6x + 6` y `x² − 4x + 2`
+sobre `Q(√2, √3)`; el de Cayley es siempre entero, con autovalores
+`n(n−1)/2 − contenido` y multiplicidades `(f^μ)²` por la fórmula de
+ganchos (`6`, `24` y `120` en `n = 3, 4, 5`). La resistencia efectiva del
+permutoedro se obtiene invirtiendo el Laplaciano reducido; para `n ≥ 4` no
+depende solo de la distancia de Kendall (en `n=4` las distancias `1` a `5`
+tienen dos valores). Foster cierra
+`Σ_e R_e = |V| − 1 = 5` en `n=3` y `23` en `n=4`. Nueve leyes:
+`kendall_factoriza`, `cayley_factoriza`, `kendall_no_entero`,
+`cayley_entero`, `joven_suma`, `joven_autovalores`, `foster`,
+`r3_constante` y `r4_no_constante`.
+
+**H52_4 · leyes externas: H52, corpus v3.21.0, ELQ v0.64.0, anillos 43/44,
+circuitos v2.9.0 y puente v0.21.0.** Seis pines sufijados nuevos, sin tocar
+los anteriores:
+
+- `formalizacion-monotile-h52` (`f4cde16`, `README.md` y
+  `PUBLICACION_H52.json`): cotización racional exacta de `√3` con `49`
+  conos, `36` acciones y `48` aciclicos sobre `295 323` comprobaciones;
+  centralizador de dimensión `2` con `0` nilpotentes no nulos (`1 237`
+  comprobaciones); naturalidad de `6` unidades (`109 350` casos); `3 963`
+  cotizaciones con tope `30`; `556` líneas y `22 967` bytes, `36` teoremas
+  sin `sorry`; esquema `publicacion-h52-v1`, `12` archivos, `93`
+  artefactos, `57` módulos, `928` teoremas, sello `61dd578b…acebd93f` y
+  axiomas `[propext, Classical.choice, Quot.sound]`. `15` leyes.
+- `sintesis-corpus-b2b-v321` (`fd44b69`, `SINTESIS_TEORICA_CORPUS.md` y
+  `RECIBO_MAESTRO_CORPUS.json` v3.21.0): las `759` octadas de Mathieu
+  cubren `287 661` pares, con intersección `11 385` / `170 016` / `106 260`,
+  `30` / `448` / `280` por octada y ningún par en `1, 3, 5, 6, 7`; los
+  `11 385` complementos disjuntos forman `3 795` tríos y el estabilizador
+  `2^4 : A_8` tiene orden `322 560 = 20 160 × 16`, con
+  `|M_24| = 244 823 040`; resistencia platónica de los cinco sólidos con
+  `K_f = 3, 58/3, 13/2, 28, 548/3`, Kemeny `9/4, 29/4, 13/3, 35/3,
+  137/5` y trazas Penrose `3/4, 29/12, 13/12, 7/3, 137/15`; sello
+  `c4e6ffa4…bab1666c`. `20` leyes.
+- `exact-lattice-quantiles-v62` (`f2fc591`, `README.md`): clausura de
+  Galois `cl({6}) = {2, 3}`, `4 595` pares de Möbius, `512` aristas y
+  `2 043` triángulos con curvatura total `6 653` y óptimos propios `2, 8,
+  35`; sello `764b35fb…7d9bc28b`. `6` leyes.
+- `protocol-core-a4344` (`b8d9e55`, `COMPOSICION.md`): el anillo 43
+  (Kron–Schur, Foster y espectro antipodal) publica la fila del tetraedro
+  (`16`, `8`, `2`, `1/2`, `3`, `16/3`) y la del icosaedro (`12`, `30`,
+  `19`, `0`, `11`), con `|P'_L(0)| = nτ` y firma `7ca32027`; el anillo 44
+  (triángulo, Dirichlet–Neumann y bosques) da la terna `(4/3, 4/3, 4/3)`
+  del tetraedro, `R' = R/(1+R)` y la factorización
+  `(x² + 10x + 20)³` del icosaedro con firma `1e87e9ec`. `8` leyes.
+- `auditoria-circuitos-fp-v29` (`9e66497`, `README.md` y
+  `TEORIA_CIRCUITOS_FP.md`): biciclos sobre `F_2` con `b(K_4) = 2` y
+  `T_G(−1,−1) = (−1)^{|E|}(−2)^{b(G)}`; redundancia de restricciones
+  `(n_cables − 1) − dof = m − redundancia = r`. `6` leyes.
+- `puente-unificado-obstruccion-v21` (`fe801df`, `README.md` y
+  `TEORIA_UNIFICADA.md`): rigidez exacta sobre `1 098` grafos con `n ≤ 5`,
+  `128` con `|E| = 2n−3` y `108` de Laman frente a `20` que no; la 16-celda
+  da `24` aristas frente a `18` restricciones; el icosaedro en `Q(√5)` con
+  `arista² = 4`, `R² = 5/2 + (1/2)√5` y `h = [1, 9, 9, 1]`. `8` leyes.
+
+Se miden `63` leyes nuevas: el corpus externo pasa de `3369` a `3432`, con
+`0` divergencias y `0` `NO_MEDIDO`. Hay `74` pines y `217` mutantes (`52` de
+artefacto y `165` de texto); cada
+texto nuevo lleva una aguja única y su mutante de un dígito.
+
+Los tres paquetes se regeneran desde los commits fijados (`6323df5`,
+`8d36465`, `a1fdf91`) y viajan con la plantilla nueva, que ya verifica
+`juego_descensos`, `gram_weber` y `espectro_bruhat` en `k=4`.
+`empaquetar_auditoria_b2b.py` añade cuatro casos H52 —presencia de los tres
+bloques y tres mutaciones re-selladas con `RC 3`— y la sección
+`### Descensos, Gram de Weber y espectro de Bruhat` en el dictamen:
+
+| paquete | digesto | veredicto | RC | `Var(W)` | `rango G` | `des=inv` | Foster |
+|---|---|---|---:|---:|---:|---:|---:|
+| `agent-browser` | `b37a56328b721ec8` | `APTO` | 0 | `36/1` | 4 | 5 | `23/1` |
+| `formalizacion-monotile` | `3dc49bc0beb53a7f` | `APTO_CON_FRONTERA` | 0 | `36/1` | 4 | 5 | `23/1` |
+| `ace-step-ui` | `25477c0126b956dd` | `NO_APTO` | 1 | `36/1` | 4 | 5 | `23/1` |
+
+Dos emisiones son idénticas byte a byte (`cmp` en `12` ficheros),
+`shasum -a 256 -c` cierra en los tres, los verificadores son byte a byte la
+plantilla (`h16 66cf8da9b6aaa36f`), `0` rutas absolutas y `0` recibos ajenos. El self-test del
+verificador cierra en `RC 0` en los tres.
+
+Límites del acto: la fibra `des = inv` se mide hasta `n=5` y el canario
+`juego_descensos` solo cubre `n=3,4,5`; el espectro de Bruhat no invierte el
+`120×120` de `S_5`, solo usa los ganchos de `n=5`; `gram_weber` valida la
+forma cerrada contra la directa solo en `k ≤ 4`, y el cruce con la varianza
+se publica en `k = n−1` (no en `k=n`) para no repetir el juego. Las leyes
+de los pines nuevos contrastan aritmética entera y textos de commits
+fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
+`--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.
+
 ## Acto 51 · triángulo euleriano, Worpitzky y geometría de Harsanyi–Weber
 
 Acto 51 mide el triángulo euleriano de descensos sobre `S_n`, contrasta la

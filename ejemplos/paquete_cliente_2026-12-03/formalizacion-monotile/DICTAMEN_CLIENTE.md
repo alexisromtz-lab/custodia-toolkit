@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `b4139cac2dce1dca` |
-| `A` | atestación Lean | sí | 0 | 0 | 0 | `33e2f0d9e8e43731` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `5348b18153476fa6` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `69536c47279732b9` |
+| `A` | atestación Lean | sí | 0 | 0 | 0 | `58f8077f9bf39611` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `f5c75637d0e09781` |
 
 - materia medida: 59
 - identidad entre aristas: cierra
@@ -269,6 +269,22 @@ recíproca se miden, no se postulan.
 - órdenes: 24 · marginales distintos: 4 · eficientes: sí · en el núcleo: 24/24
 - baricentro = Shapley: sí · φ en el núcleo: sí · δ de segundo orden: 0/-35 · submodular: sí
 - dim W: 2 · dim C: 2 · hiperplano eficiente: 3 · C ⊆ W: sí · W = C: sí
+
+
+### Descensos, Gram de Weber y espectro de Bruhat
+
+El juego de descensos pondera `v(S) = #{σ : Des(σ) ⊆ S}` sobre las
+`n!` permutaciones; la inversión de Möbius devuelve las cintas de
+las composiciones y el Shapley de los `n−1` jugadores es eficiente.
+La fibra `des = inv` es cerrada por meet y no por join, y el Gram de
+Weber `G_{T,T'}` tiene rango `2^k − 1 − k` con núcleo aditivo. El
+Laplaciano de Kendall no es entero en `n=4`, el de Cayley sí lo es
+por ganchos, y la resistencia efectiva cierra la identidad de
+Foster `Σ_e R_e = |V| − 1`.
+
+- órdenes: 24 · jugadores: 3 · cintas: 24 · `Var(W)`: 36/1 · fibra `des=inv`: 5 (meet: sí · join: no)
+- `rango G`: 4 · núcleo aditivo: 3 · coaliciones: 7 · `dᵀGd = Var(W)`: sí
+- Kendall entero: no · Cayley entero: sí · Foster: 23/1 · vértices: 24
 
 
 ### Índice de Banzhaf y proyección eficiente

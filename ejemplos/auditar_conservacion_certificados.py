@@ -2351,6 +2351,13 @@ RAICES_K8_EXTERNAS = {
     "puente-unificado-obstruccion-v20": "~/puente-unificado-obstruccion",
     "protocol-core-a42": "~/protocol-core",
     "formalizacion-monotile-h48": "~/formalizacion-monotile",
+    # Acto 52 · H52_4: seis frentes nuevos, con su commit explicito.
+    "formalizacion-monotile-h52": "~/formalizacion-monotile",
+    "sintesis-corpus-b2b-v321": "~/sintesis-corpus-b2b",
+    "exact-lattice-quantiles-v62": "~/exact-lattice-quantiles",
+    "protocol-core-a4344": "~/protocol-core",
+    "auditoria-circuitos-fp-v29": "~/auditoria-circuitos-fp",
+    "puente-unificado-obstruccion-v21": "~/puente-unificado-obstruccion",
 }
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
@@ -2871,6 +2878,41 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "artefactos": {},
         "textos": {"readme20": "README.md",
                    "teoria20": "TEORIA_UNIFICADA.md"},
+    },
+    # Acto 52 · H52_4: H52 (Pell-3), corpus v3.21.0, ELQ v0.64.0,
+    # anillos 43/44, circuitos v2.9.0 y puente v0.21.0.
+    "formalizacion-monotile-h52": {
+        "commit": "f4cde16",
+        "artefactos": {"publicacion52": "PUBLICACION_H52.json"},
+        "textos": {"readme52h": "README.md"},
+    },
+    "sintesis-corpus-b2b-v321": {
+        "commit": "fd44b69",
+        "artefactos": {"maestro": "RECIBO_MAESTRO_CORPUS.json"},
+        "textos": {"scb321": "SINTESIS_TEORICA_CORPUS.md"},
+    },
+    "exact-lattice-quantiles-v62": {
+        "commit": "f2fc591",
+        "artefactos": {},
+        "textos": {"readme62": "README.md"},
+    },
+    "protocol-core-a4344": {
+        "commit": "b8d9e55",
+        "artefactos": {},
+        "textos": {"anillos43": "COMPOSICION.md",
+                   "anillos44": "COMPOSICION.md"},
+    },
+    "auditoria-circuitos-fp-v29": {
+        "commit": "9e66497",
+        "artefactos": {},
+        "textos": {"readme53": "README.md",
+                   "teoria53": "TEORIA_CIRCUITOS_FP.md"},
+    },
+    "puente-unificado-obstruccion-v21": {
+        "commit": "fe801df",
+        "artefactos": {},
+        "textos": {"readme21": "README.md",
+                   "teoria21": "TEORIA_UNIFICADA.md"},
     },
 }
 
@@ -17383,6 +17425,315 @@ def k8_fm_h48_publicacion(reg: Registro, rel: str, doc: dict) -> None:
     _k8_ley(reg, f"K8.{rel}.h48p.cierre", rel, True, s.get("cierre"),
             "el payload H48 declara su cierre")
 
+def k8_fm_h52_publicacion(reg: Registro, rel: str, doc: dict) -> None:
+    """PUBLICACION_H52: la cotizacion de sqrt3 y el cono matricial."""
+    _k8_ley(reg, f"K8.{rel}.h52p.hito", rel, "H52", doc.get("hito"),
+            "la publicacion declara el hito H52")
+    _k8_ley(reg, f"K8.{rel}.h52p.esquema", rel, "publicacion-h52-v1",
+            doc.get("esquema"), "la publicacion usa el esquema v1")
+    _k8_ley(reg, f"K8.{rel}.h52p.conteos", rel,
+            {"archivos": 12, "artefactos": 93, "modulos": 57,
+             "teoremas": 928},
+            {"archivos": len(doc.get("archivos") or {}),
+             "artefactos": doc.get("artefactos"),
+             "modulos": doc.get("modulos"),
+             "teoremas": doc.get("teoremas")},
+            "H52 declara 57 modulos, 928 teoremas y 93 artefactos")
+    _k8_ley(reg, f"K8.{rel}.h52p.sha", rel,
+            "61dd578be0a8b8ff56b6acbcf178a10df558662ed69bb3f700899328"
+            "acebd93f", doc.get("sha256"),
+            "la publicacion conserva su sello")
+    _k8_ley(reg, f"K8.{rel}.h52p.axiomas", rel,
+            ["propext", "Classical.choice", "Quot.sound"],
+            doc.get("axiomas"), "H52 no anade axiomas")
+    s = (doc.get("cotizacion_pell3_cono_matricial")
+         if isinstance(doc.get("cotizacion_pell3_cono_matricial"), dict)
+         else {})
+    co = s.get("cono") if isinstance(s.get("cono"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.h52p.cono", rel,
+            {"acciones": 36, "aciclicos": 48, "comprobaciones": 295323,
+             "conos": 49},
+            {k: co.get(k) for k in ("acciones", "aciclicos",
+                                    "comprobaciones", "conos")},
+            "el cono mide 49 conos, 36 acciones y 48 aciclicos")
+    _k8_ley(reg, f"K8.{rel}.h52p.grados", rel, [0, 1, 2, 3],
+            co.get("grados"), "el cono publica sus cuatro grados")
+    ce = (s.get("centralizador")
+          if isinstance(s.get("centralizador"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.h52p.centralizador", rel,
+            {"comprobaciones": 1237, "dimension": 2,
+             "nilpotentes_no_nulos": 0, "tope": 8},
+            {k: ce.get(k) for k in ("comprobaciones", "dimension",
+                                    "nilpotentes_no_nulos", "tope")},
+            "el centralizador tiene dimension 2 y cero nilpotentes")
+    na = s.get("naturalidad") if isinstance(s.get("naturalidad"), dict)         else {}
+    _k8_ley(reg, f"K8.{rel}.h52p.naturalidad", rel,
+            {"comprobaciones": 109350, "unidades": 6},
+            {k: na.get(k) for k in ("comprobaciones", "unidades")},
+            "la naturalidad mide 6 unidades y 109350 casos")
+    cq = s.get("cotizacion") if isinstance(s.get("cotizacion"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.h52p.cotizacion", rel,
+            {"comprobaciones": 3963, "salto_tope": 28, "tope": 30},
+            {k: cq.get(k) for k in ("comprobaciones", "salto_tope", "tope")},
+            "la cotizacion cierra 3963 casos con tope 30")
+    _k8_ley(reg, f"K8.{rel}.h52p.cierre", rel, True, s.get("cierre"),
+            "el payload H52 declara su cierre")
+
+
+def k8_fm_h52_readme(reg: Registro, rel: str, texto: str) -> None:
+    """README H52: la cotizacion racional exacta de sqrt3."""
+    _k8_ley(reg, f"K8.{rel}.h52r.seccion", rel, True,
+            "## 64. `H52`: cotización racional exacta de `√3`" in texto,
+            "el README abre la seccion 64 de H52")
+    _k8_ley(reg, f"K8.{rel}.h52r.lineas", rel, True,
+            "556 líneas, 22 967 bytes" in texto,
+            "H52 mide 556 lineas y 22967 bytes")
+    _k8_ley(reg, f"K8.{rel}.h52r.teoremas", rel, True,
+            "36 teoremas, 0 `sorry` y 0 `native_decide`" in texto,
+            "H52 declara 36 teoremas sin sorry")
+    _k8_ley(reg, f"K8.{rel}.h52r.comprobaciones", rel, True,
+            "409 873" in texto,
+            "H52 cita 409873 comprobaciones")
+
+
+def k8_scb_v321(reg: Registro, rel: str, doc: dict) -> None:
+    """`RECIBO_MAESTRO_CORPUS` v3.21.0: octadas de Mathieu y Penrose."""
+    _k8_ley(reg, f"K8.{rel}.321.version", rel, "3.21.0",
+            doc.get("version"), "el pin mide la version 3.21.0")
+    _k8_ley(reg, f"K8.{rel}.321.esquema", rel, "recibo-maestro-corpus-v2",
+            doc.get("esquema"), "el maestro usa el esquema v2")
+    _k8_ley(reg, f"K8.{rel}.321.sha", rel,
+            "c4e6ffa4c8a81acb6fac0dce59cf3c2250d474af333681591f6b4df7"
+            "bab1666c", doc.get("sha256"),
+            "el maestro v3.21.0 conserva su sello")
+    _k8_ley(reg, f"K8.{rel}.321.leyes", rel, [4, 5],
+            [len(doc.get("leyes") or []), len(doc.get("dominios") or [])],
+            "el corpus declara cuatro leyes y cinco dominios")
+    ret = doc.get("reticulo") if isinstance(doc.get("reticulo"), dict)         else {}
+    mo = (ret.get("mathieu_octadas")
+          if isinstance(ret.get("mathieu_octadas"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.321.octadas", rel,
+            {"octadas": 759, "pares": 287661, "suma_pares": 287661,
+             "suma_por_octada": 759},
+            {k: mo.get(k) for k in ("octadas", "pares", "suma_pares",
+                                    "suma_por_octada")},
+            "las 759 octadas cubren 287661 pares")
+    _k8_ley(reg, f"K8.{rel}.321.interseccion", rel,
+            {"0": 11385, "2": 170016, "4": 106260},
+            mo.get("interseccion"),
+            "el espectro de interseccion es 11385/170016/106260")
+    _k8_ley(reg, f"K8.{rel}.321.prohibida", rel,
+            {"1": 0, "3": 0, "5": 0, "6": 0, "7": 0},
+            mo.get("interseccion_prohibida"),
+            "ninguna interseccion cae en 1, 3, 5, 6 o 7")
+    _k8_ley(reg, f"K8.{rel}.321.reparto", rel,
+            {"0": 30, "2": 448, "4": 280}, mo.get("por_octada"),
+            "cada octada reparte 30/448/280")
+    co = (mo.get("complemento")
+          if isinstance(mo.get("complemento"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.321.complemento", rel,
+            {"pares_disjuntos": 11385, "particionan": True, "trios": 3795,
+             "validos": 11385},
+            {k: co.get(k) for k in ("pares_disjuntos", "particionan",
+                                    "trios", "validos")},
+            "los 11385 complementos forman 3795 trios")
+    es = (mo.get("estabilizador")
+          if isinstance(mo.get("estabilizador"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.321.estabilizador", rel,
+            {"a8": 20160, "estructura": "2^4 : A_8", "orden": 322560,
+             "traslaciones": 16},
+            {k: es.get(k) for k in ("a8", "estructura", "orden",
+                                    "traslaciones")},
+            "el estabilizador 2^4:A_8 tiene orden 322560")
+    ma = mo.get("mathieu") if isinstance(mo.get("mathieu"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.321.mathieu", rel,
+            {"coincide": True, "formula": "24 * 23 * 22 * 21 * 20 * 48",
+             "orden": 244823040},
+            {k: ma.get(k) for k in ("coincide", "formula", "orden")},
+            "el orden de M_24 es 244823040")
+    tr = (doc.get("transporte")
+          if isinstance(doc.get("transporte"), dict) else {})
+    rp = (tr.get("resistencia_platonica")
+          if isinstance(tr.get("resistencia_platonica"), dict) else {})
+    _k8_ley(reg, f"K8.{rel}.321.resistencia", rel,
+            {"esquema": "resistencia-platonica-v1", "n_solidos": 5},
+            {k: rp.get(k) for k in ("esquema", "n_solidos")},
+            "la resistencia platonica cubre los cinco solidos")
+    _k8_ley(reg, f"K8.{rel}.321.kemeny", rel,
+            {"cubo": "29/4", "dodecaedro": "137/5", "icosaedro": "35/3",
+             "octaedro": "13/3", "tetraedro": "9/4"},
+            rp.get("kemeny"), "la constante de Kemeny cierra los cinco")
+    solidos = rp.get("solidos") if isinstance(rp.get("solidos"), list)         else []
+    trazas = {s.get("nombre"): (s.get("penrose") or {}).get("traza")
+              for s in solidos if isinstance(s, dict)}
+    _k8_ley(reg, f"K8.{rel}.321.trazas", rel,
+            {"cubo": "29/12", "dodecaedro": "137/15",
+             "icosaedro": "7/3", "octaedro": "13/12",
+             "tetraedro": "3/4"}, trazas,
+            "la traza de L+ es K_f/V en los cinco solidos")
+    perfiles = {s.get("nombre"): [(p.get("N"), p.get("R"))
+                                  for p in (s.get("perfil") or [])]
+                for s in solidos if isinstance(s, dict)}
+    _k8_ley(reg, f"K8.{rel}.321.perfiles", rel,
+            {"cubo": [(12, "7/12"), (12, "3/4"), (4, "5/6")],
+             "dodecaedro": [(30, "19/30"), (60, "9/10"), (60, "16/15"),
+                            (30, "17/15"), (10, "7/6")],
+             "icosaedro": [(30, "11/30"), (30, "7/15"), (6, "1/2")],
+             "octaedro": [(12, "5/12"), (3, "1/2")],
+             "tetraedro": [(6, "1/2")]}, perfiles,
+            "el perfil radial es uniforme por distancia")
+
+
+def k8_scb_v321_teoria(reg: Registro, rel: str, texto: str) -> None:
+    """SINTESIS v3.21.0: octadas de Mathieu y Moore-Penrose."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.321t.seccion", rel, True,
+            "### 4.22 Octadas de Mathieu y resistencia efectiva "
+            "platónica — H_SINT_56 y H_SINT_57" in texto,
+            "la sintesis abre la seccion 4.22")
+    _k8_ley(reg, f"K8.{rel}.321t.interseccion", rel, True,
+            "`11,385` disjuntos, `170,016` con intersección `2` y "
+            "`106,260` con intersección `4`" in texto,
+            "4.22 fija el espectro 11385/170016/106260")
+    _k8_ley(reg, f"K8.{rel}.321t.mathieu", rel, True,
+            "$|M_{24}|=759\cdot322\,560=244\,823\,040"
+            "=24\cdot23\cdot22\cdot21\cdot20\cdot48$" in plano,
+            "4.22 da el orden 244823040 de M_24")
+    _k8_ley(reg, f"K8.{rel}.321t.traza", rel, True,
+            "`137/15`" in texto,
+            "4.22 publica la traza 137/15 del dodecaedro")
+    _k8_ley(reg, f"K8.{rel}.321t.kirchhoff", rel, True,
+            "$58/3$, $13/2$, $28$ y $548/3$" in plano,
+            "4.22 cierra Kirchhoff con 548/3 en el dodecaedro")
+
+
+def k8_elq_v62(reg: Registro, rel: str, texto: str) -> None:
+    """README v0.64.0: clausura de Galois, Forman-Ricci y primoriales."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.62.sello", rel, True,
+            "764b35fb...7d9bc28b" in texto,
+            "51-53 fijan el sello 764b35fb del payload")
+    _k8_ley(reg, f"K8.{rel}.62.mobius", rel, True,
+            "`4,595` pairs inside the `187` periods" in texto,
+            "51c mide 4595 pares de Mobius")
+    _k8_ley(reg, f"K8.{rel}.62.forman", rel, True,
+            "`512` edges and `2,043` triangles" in plano,
+            "52a mide 512 aristas y 2043 triangulos")
+    _k8_ley(reg, f"K8.{rel}.62.suma", rel, True,
+            "sums to `6,653`" in texto,
+            "52a suma la curvatura a 6653")
+    _k8_ley(reg, f"K8.{rel}.62.optimos", rel, True,
+            "The proper optima are `2`, `8` and `35`" in plano,
+            "53b da los optimos propios 2, 8 y 35")
+    _k8_ley(reg, f"K8.{rel}.62.carrier", rel, True,
+            "cl({6}) = {2, 3}" in texto,
+            "51a refuta que la rejilla 6 sea portadora")
+
+
+def k8_protocol_a43(reg: Registro, rel: str, texto: str) -> None:
+    """COMPOSICION, anillo 43: Kron-Schur, Foster y espectro antipodal."""
+    _k8_ley(reg, f"K8.{rel}.43a.schur", rel, True,
+            "| tetraedro | `16` | `8` | `2` | `1/2` | `3` | `16/3` | "
+            "`(1/2, 1/2, 1/2)` |" in texto,
+            "43a publica Schur con 16 arboles y R 1/2")
+    _k8_ley(reg, f"K8.{rel}.43b.foster", rel, True,
+            "| icosaedro | `12` | `30` | `19` | `0` | `11` | sí |" in texto,
+            "43b da 19 ciclos y tr P_cut 11 al icosaedro")
+    _k8_ley(reg, f"K8.{rel}.43c.lineal", rel, True,
+            "`|P'_L(0)| = n · τ`" in texto,
+            "43c recupera el arbol generador por la derivada")
+    _k8_ley(reg, f"K8.{rel}.43.firma", rel, True,
+            "Con las tres banderas encendidas la red de cuatro módulos "
+            "firma `7ca32027…`" in re.sub(r"\s+", " ", texto),
+            "el anillo 43 firma 7ca32027")
+
+
+def k8_protocol_a44(reg: Registro, rel: str, texto: str) -> None:
+    """COMPOSICION, anillo 44: triangulo, Dirichlet-Neumann y bosques."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.44a.triangulo", rel, True,
+            "| tetraedro | `4` | `6` | `24` | `0` | `1/2` | "
+            "`(4/3, 4/3, 4/3)` |" in texto,
+            "44a mide 24 ternas y exceso 1/2 al tetraedro")
+    _k8_ley(reg, f"K8.{rel}.44b.rayleigh", rel, True,
+            "R' = R / (1 + R),        τ' = τ (1 + R)," in texto,
+            "44b publica la identidad de Rayleigh-Foster")
+    _k8_ley(reg, f"K8.{rel}.44c.bosques", rel, True,
+            "| icosaedro | grado `11` | `11` | `62208000` | `500697337` | "
+            "`(x² + 10x + 20)³` |" in texto,
+            "44c factoriza los bosques del icosaedro")
+    _k8_ley(reg, f"K8.{rel}.44.firma", rel, True,
+            "Con las tres banderas encendidas la red de cuatro módulos "
+            "firma `1e87e9ec…`" in plano,
+            "el anillo 44 firma 1e87e9ec")
+
+
+def k8_acfp_v29_readme(reg: Registro, rel: str, texto: str) -> None:
+    """README v2.9.0: biciclos F2 y redundancia de restricciones."""
+    _k8_ley(reg, f"K8.{rel}.29r.biciclos", rel, True,
+            "## Biciclos sobre \\(\\mathbb F_2\\) `v2.9.0`: H_ZK_65"
+            in texto,
+            "el README abre los biciclos F2 de v2.9.0")
+    _k8_ley(reg, f"K8.{rel}.29r.k4", rel, True,
+            "| \\(K_4\\) | 2 | 4 | 4 | 3 | 3 | sí |" in texto,
+            "la tabla da b(K4)=2 y cuatro biciclos")
+    _k8_ley(reg, f"K8.{rel}.29r.redundancia", rel, True,
+            "## Redundancia de restricciones `v2.9.0`: H_ZK_67" in texto,
+            "el README abre la redundancia de v2.9.0")
+
+
+def k8_acfp_v29_teoria(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA v2.9.0: Tutte en (-1,-1) y la identidad de rango."""
+    _k8_ley(reg, f"K8.{rel}.29t.biciclos", rel, True,
+            "## 67. Biciclos sobre \\(\\mathbb F_2\\) (H_ZK_65)"
+            in texto,
+            "la teoria abre la seccion 67")
+    _k8_ley(reg, f"K8.{rel}.29t.tutte", rel, True,
+            "T_G(-1,-1)=(-1)^{|E|}(-2)^{b(G)}." in texto,
+            "67 publica la evaluacion de Tutte en (-1,-1)")
+    _k8_ley(reg, f"K8.{rel}.29t.redundancia", rel, True,
+            "## 69. Redundancia de restricciones (H_ZK_67)" in texto,
+            "la teoria abre la seccion 69")
+
+
+def k8_puente_v21_readme(reg: Registro, rel: str, texto: str) -> None:
+    """README v0.21.0: rigidez, Laman y geometria platonica."""
+    plano = re.sub(r"\s+", " ", texto)
+    _k8_ley(reg, f"K8.{rel}.21r.seccion", rel, True,
+            "## 21. Rigidez exacta, grados de libertad y geometría "
+            "platónica (`v0.21.0`)" in texto,
+            "el README abre la seccion 21 de v0.21.0")
+    _k8_ley(reg, f"K8.{rel}.21r.barrido", rel, True,
+            "`1098` grafos con `n ≤ 5`" in texto,
+            "21 barre 1098 grafos con n <= 5")
+    _k8_ley(reg, f"K8.{rel}.21r.laman", rel, True,
+            "`128` grafos tienen `|E| = 2n − 3`, de los cuales `108` son "
+            "de Laman y `20` no" in plano,
+            "21 separa 108 Laman de 20 no Laman")
+    _k8_ley(reg, f"K8.{rel}.21r.maxwell", rel, True,
+            "`24` aristas frente a `18` restricciones independientes"
+            in texto,
+            "21 da seis auto-esfuerzos a la 16-celda")
+
+
+def k8_puente_v21_teoria(reg: Registro, rel: str, texto: str) -> None:
+    """TEORIA v0.21.0: rigidez exacta y Q(sqrt5)."""
+    _k8_ley(reg, f"K8.{rel}.21t.seccion", rel, True,
+            "## 26. Rigidez, Laman y la geometría del icosaedro "
+            "(`v0.21.0`)" in texto,
+            "la teoria abre la seccion 26")
+    _k8_ley(reg, f"K8.{rel}.21t.arista", rel, True,
+            "arista²(ico) = 4,          R²(ico) = 5/2 + (1/2)√5," in texto,
+            "26 publica la arista 4 y el radio del icosaedro")
+    _k8_ley(reg, f"K8.{rel}.21t.hvector", rel, True,
+            "h = [1, 9, 9, 1]" in texto,
+            "26 da el h-vector palindromo del icosaedro")
+    _k8_ley(reg, f"K8.{rel}.21t.barrido", rel, True,
+            "`1098` grafos con `n ≤ 5`" in texto,
+            "26 repite el barrido de 1098 grafos")
+
+
+
 
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
@@ -17561,6 +17912,16 @@ K8_TEXTOS = {
     ("formalizacion-monotile-h48", "readme48"): k8_fm_h48_readme,
     ("puente-unificado-obstruccion-v20", "readme20"): k8_puente_v20_readme,
     ("puente-unificado-obstruccion-v20", "teoria20"): k8_puente_v20_teoria,
+    # Acto 52 · H52_4.
+    ("formalizacion-monotile-h52", "readme52h"): k8_fm_h52_readme,
+    ("sintesis-corpus-b2b-v321", "scb321"): k8_scb_v321_teoria,
+    ("exact-lattice-quantiles-v62", "readme62"): k8_elq_v62,
+    ("protocol-core-a4344", "anillos43"): k8_protocol_a43,
+    ("protocol-core-a4344", "anillos44"): k8_protocol_a44,
+    ("auditoria-circuitos-fp-v29", "readme53"): k8_acfp_v29_readme,
+    ("auditoria-circuitos-fp-v29", "teoria53"): k8_acfp_v29_teoria,
+    ("puente-unificado-obstruccion-v21", "readme21"): k8_puente_v21_readme,
+    ("puente-unificado-obstruccion-v21", "teoria21"): k8_puente_v21_teoria,
 }
 
 
@@ -17663,6 +18024,11 @@ def auditar_externos(raices: dict[str, Path],
         elif (nombre == "formalizacion-monotile-h48"
               and clave == "publicacion48"):
             k8_fm_h48_publicacion(reg, rel, doc)
+        elif (nombre == "formalizacion-monotile-h52"
+              and clave == "publicacion52"):
+            k8_fm_h52_publicacion(reg, rel, doc)
+        elif nombre == "sintesis-corpus-b2b-v321" and clave == "maestro":
+            k8_scb_v321(reg, rel, doc)
         elif nombre == "protocol-core" and clave == "recibo":
             k8_protocol_nodal(reg, rel, doc)
         elif nombre == "auditoria-circuitos-fp" and clave == "recibo":
@@ -19406,6 +19772,15 @@ _MUTACIONES_EXTERNAS = (
     ("formalizacion-monotile-h48", "publicacion48", ("teoremas",)),
     ("auditoria-circuitos-fp-v28", "recibo28",
      ("tutte_ciclos_cortes_f2", "grafos", "C4", "flujo_2")),
+    # Acto 52 · H52_4: artefactos de H52 y corpus v3.21.0.
+    ("formalizacion-monotile-h52", "publicacion52", ("teoremas",)),
+    ("formalizacion-monotile-h52", "publicacion52",
+     ("cotizacion_pell3_cono_matricial", "cono", "conos")),
+    ("sintesis-corpus-b2b-v321", "maestro",
+     ("reticulo", "mathieu_octadas", "pares")),
+    ("sintesis-corpus-b2b-v321", "maestro",
+     ("transporte", "resistencia_platonica", "solidos", 4, "perfil", 0,
+      "N")),
 )
 
 
@@ -19688,6 +20063,25 @@ _MUTACIONES_EXTERNAS_TEXTO = (
     ("formalizacion-monotile-h48", "readme48",
      "**53 módulos y 798 teoremas**"),
     ("puente-unificado-obstruccion-v20", "teoria20", "Q^F2 = [0,0,0],"),
+    # Acto 52 · H52_4: una aguja por texto nuevo.
+    ("formalizacion-monotile-h52", "readme52h",
+     "556 líneas, 22 967 bytes"),
+    ("sintesis-corpus-b2b-v321", "scb321", "`137/15`"),
+    ("exact-lattice-quantiles-v62", "readme62", "sums to `6,653`"),
+    ("protocol-core-a4344", "anillos43",
+     "| tetraedro | `16` | `8` | `2` | `1/2` | `3` | `16/3` | "
+     "`(1/2, 1/2, 1/2)` |"),
+    ("protocol-core-a4344", "anillos44",
+     "| tetraedro | `4` | `6` | `24` | `0` | `1/2` | "
+     "`(4/3, 4/3, 4/3)` |"),
+    ("auditoria-circuitos-fp-v29", "readme53",
+     "| \\(K_4\\) | 2 | 4 | 4 | 3 | 3 | sí |"),
+    ("auditoria-circuitos-fp-v29", "teoria53",
+     "T_G(-1,-1)=(-1)^{|E|}(-2)^{b(G)}."),
+    ("puente-unificado-obstruccion-v21", "readme21",
+     "`1098` grafos con `n ≤ 5`"),
+    ("puente-unificado-obstruccion-v21", "teoria21",
+     "arista²(ico) = 4,          R²(ico) = 5/2 + (1/2)√5,"),
 )
 
 

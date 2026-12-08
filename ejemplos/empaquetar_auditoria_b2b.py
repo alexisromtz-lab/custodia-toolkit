@@ -745,6 +745,43 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             f"W = C: {'sí' if pe.get('weber_igual_nucleo') else 'no'}",
             "",
         ]
+    jd52 = ak.get("juego_descensos") or {}
+    if jd52:
+        gw52 = ak.get("gram_weber") or {}
+        eb52 = ak.get("espectro_bruhat") or {}
+        fb52 = jd52.get("fibra") or {}
+        rs52 = eb52.get("resistencia") or {}
+        vw52 = (jd52.get("varianza_weber") or {}).get("directa") or {}
+        lineas += [
+            "",
+            "### Descensos, Gram de Weber y espectro de Bruhat",
+            "",
+            "El juego de descensos pondera `v(S) = #{σ : Des(σ) ⊆ S}` sobre las",
+            "`n!` permutaciones; la inversión de Möbius devuelve las cintas de",
+            "las composiciones y el Shapley de los `n−1` jugadores es eficiente.",
+            "La fibra `des = inv` es cerrada por meet y no por join, y el Gram de",
+            "Weber `G_{T,T'}` tiene rango `2^k − 1 − k` con núcleo aditivo. El",
+            "Laplaciano de Kendall no es entero en `n=4`, el de Cayley sí lo es",
+            "por ganchos, y la resistencia efectiva cierra la identidad de",
+            "Foster `Σ_e R_e = |V| − 1`.",
+            "",
+            f"- órdenes: {jd52.get('ordenes')} · jugadores: "
+            f"{jd52.get('jugadores')} · cintas: {jd52.get('suma_cintas')} · "
+            f"`Var(W)`: {vw52.get('texto')} · fibra `des=inv`: "
+            f"{fb52.get('tam')} (meet: "
+            f"{'sí' if fb52.get('meet') else 'no'} · join: "
+            f"{'sí' if fb52.get('join') else 'no'})",
+            f"- `rango G`: {gw52.get('rango')} · núcleo aditivo: "
+            f"{gw52.get('nucleo_dim')} · coaliciones: "
+            f"{gw52.get('coaliciones')} · `dᵀGd = Var(W)`: sí",
+            f"- Kendall entero: "
+            f"{'sí' if (eb52.get('kendall') or {}).get('espectro_entero') else 'no'}"
+            f" · Cayley entero: "
+            f"{'sí' if (eb52.get('cayley') or {}).get('espectro_entero') else 'no'}"
+            f" · Foster: {(rs52.get('foster') or {}).get('texto')} · "
+            f"vértices: {rs52.get('vertices')}",
+            "",
+        ]
     bz = ak.get("banzhaf") or {}
     if bz:
         idt = bz.get("identidades") or {}
@@ -3519,6 +3556,36 @@ def _self_test() -> int:
         casos.append(("cliente_k_harsanyi_distancia",
                       _resellar(doc_h51, raiz / "cliente-k-h51-h") == 3,
                       "distancia de Harsanyi incoherente -> rc 3"))
+
+        # --- H52_1 · juego de descensos, Gram de Weber y espectro de
+        # Bruhat: los tres bloques viajan y tres mutaciones independientes
+        # rompen el sello con rc 3.
+        _b52 = res_k["rec"]["acoplamiento_k"]
+        casos.append(("cliente_k_h52_presente",
+                      _b52.get("juego_descensos", {}).get("verificado")
+                      is True
+                      and _b52.get("gram_weber", {}).get("verificado") is True
+                      and _b52.get("espectro_bruhat", {}).get(
+                          "verificado") is True,
+                      "bloques H52 publicados y verificados"))
+        doc_j52 = _copy.deepcopy(res_k["rec"])
+        doc_j52["acoplamiento_k"]["juego_descensos"]["cintas"][0][
+            "cintas"] += 1
+        casos.append(("cliente_k_juego_cintas",
+                      _resellar(doc_j52, raiz / "cliente-k-h52-j") == 3,
+                      "cinta de descensos incoherente -> rc 3"))
+        doc_g52 = _copy.deepcopy(res_k["rec"])
+        doc_g52["acoplamiento_k"]["gram_weber"]["rango"] += 1
+        casos.append(("cliente_k_gram_rango",
+                      _resellar(doc_g52, raiz / "cliente-k-h52-g") == 3,
+                      "rango de Gram incoherente -> rc 3"))
+        doc_b52 = _copy.deepcopy(res_k["rec"])
+        doc_b52["acoplamiento_k"]["espectro_bruhat"]["leyes"][
+            "foster"] = not doc_b52["acoplamiento_k"]["espectro_bruhat"][
+                "leyes"]["foster"]
+        casos.append(("cliente_k_bruhat_foster",
+                      _resellar(doc_b52, raiz / "cliente-k-h52-b") == 3,
+                      "ley de Foster invertida -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,

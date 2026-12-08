@@ -4842,6 +4842,29 @@ def _nk_criterio_harsanyi_weber():
             "cuando hay sinergia de orden superior.")
 
 
+def _nk_criterio_juego_descensos():
+    return ("Juego de descensos: v(S) = #{sigma en S_n : Des(sigma) sub S} "
+            "con n = k; la inversion de Mobius booleana devuelve las clases "
+            "de descenso, el Shapley de los n-1 jugadores es eficiente, la "
+            "varianza coincide con d^T G d y la fibra des = inv es cerrada "
+            "por meet y no por join.")
+
+
+def _nk_criterio_gram_weber():
+    return ("Gram de Weber: G_{T,T'} = |T n T'| (1/|T u T'| - 1/(|T||T'|)) "
+            "igual a la suma directa sobre los k! ordenes para k <= 4, "
+            "filas de singletones nulas, rango 2^k - 1 - k y varianza "
+            "d^T G d igual a la directa.")
+
+
+def _nk_criterio_espectro_bruhat():
+    return ("Espectro de Bruhat: Kendall factoriza con cuadraticas "
+            "irreducibles y Cayley es entero con multiplicidades (f^mu)^2; "
+            "la resistencia efectiva del permutoedro no es solo funcion de "
+            "la distancia para n = 4 y la identidad de Foster "
+            "Sum_e R_e = |V| - 1 cierra.")
+
+
 def _nk_w1(adj, mu, nu, D):
     """W1 exacto entre dos medidas enteras por flujo de coste minimo."""
     N = len(adj)
@@ -5181,6 +5204,515 @@ def _nk_harsanyi(g, clases, nucleolo):
             "vertices": len(marginales),
             "no_negativa": var >= 0,
         },
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _nk_jd_subconjuntos(els):
+    """Todos los subconjuntos, vacio incluido, en orden canonico."""
+    from itertools import combinations
+    return [frozenset(c) for r in range(len(els) + 1)
+            for c in combinations(els, r)]
+
+
+def _nk_jd_desconjunto(p):
+    """Conjunto de posiciones de descenso de una permutacion."""
+    return frozenset(i + 1 for i in range(len(p) - 1) if p[i] > p[i + 1])
+
+
+def _nk_jd_invconjunto(p):
+    """Conjunto de inversiones `(p[i], p[j])` de una permutacion."""
+    return frozenset((p[i], p[j]) for i in range(len(p))
+                     for j in range(i + 1, len(p)) if p[i] > p[j])
+
+
+def _nk_jd_dividendos(v):
+    """Inversion de Mobius booleana de un juego, vacio incluido."""
+    d = {}
+    for s in sorted(v, key=lambda t: (len(t), sorted(t))):
+        d[s] = v[s] - sum((d[t] for t in d if t < s), 0)
+    return d
+
+
+def _nk_juego_descensos(clases):
+    """El juego de descensos: cintas, Shapley, varianza y fibra des = inv.
+
+    Con `v(S) = #{sigma en S_n : Des(sigma) sub S}` y `n = k`, la inversion de
+    Mobius booleana devuelve exactamente las clases de descenso, que son los
+    numeros de cintas de cada composicion. El Shapley se calcula sobre los
+    `k-1` jugadores (las posiciones de descenso) y la varianza de Weber se
+    contrasta con la forma cuadratica `d^T G d` de `gram_weber`.
+    """
+    from itertools import permutations
+    from math import factorial
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (3 <= n <= 5):
+        raise ValueError("juego-descensos requiere entre tres y cinco clases")
+    m = n - 1
+    ordenes = list(permutations(range(1, n + 1)))
+    jugadores = list(range(1, m + 1))
+    v = {}
+    for sub in _nk_jd_subconjuntos(jugadores):
+        v[sub] = sum(1 for p in ordenes if _nk_jd_desconjunto(p) <= sub)
+    d = _nk_jd_dividendos(v)
+    exactas = {}
+    for p in ordenes:
+        exactas[_nk_jd_desconjunto(p)] = exactas.get(_nk_jd_desconjunto(p), 0) + 1
+    cintas = [{"coalicion": sorted(sub), "cintas": d[sub]}
+              for sub in sorted(d, key=lambda t: (len(t), sorted(t))) if sub]
+    coincide = all(d[sub] == exactas.get(sub, 0)
+                   for sub in _nk_jd_subconjuntos(jugadores))
+    fila = [0] * n
+    for p in ordenes:
+        fila[len(_nk_jd_desconjunto(p))] += 1
+    recurrencia = [1]
+    for t in range(2, n + 1):
+        prev = recurrencia
+        recurrencia = [(j + 1) * (prev[j] if j < len(prev) else 0)
+                       + (t - j) * (prev[j - 1] if j >= 1 else 0)
+                       for j in range(t)]
+    phi = {i: sum((Fraction(d[sub], len(sub))
+                   for sub in d if sub and i in sub), Fraction(0))
+           for i in jugadores}
+    total = Fraction(0)
+    for sigma in permutations(jugadores):
+        pred = frozenset()
+        for i in sigma:
+            total += (Fraction(v[pred | {i}] - v[pred]) - phi[i]) ** 2
+            pred = pred | {i}
+    var = total / factorial(m)
+    G = _nk_gw_cerrada(m)
+    d0 = {frozenset(x - 1 for x in sub): Fraction(val)
+          for sub, val in d.items()}
+    coal = [sub for sub in _nk_jd_subconjuntos(range(m)) if sub]
+    var_gram = sum((d0[t] * G[(t, u)] * d0[u]
+                    for t in coal for u in coal), Fraction(0))
+    invs = {p: _nk_jd_invconjunto(p) for p in ordenes}
+    fibra = [p for p in ordenes if len(_nk_jd_desconjunto(p)) == len(invs[p])]
+
+    def join(a, b):
+        union = invs[a] | invs[b]
+        return min((p for p in ordenes if union <= invs[p]),
+                   key=lambda p: len(invs[p]))
+
+    def meet(a, b):
+        inter = invs[a] & invs[b]
+        return max((p for p in ordenes if invs[p] <= inter),
+                   key=lambda p: len(invs[p]))
+
+    meet_cerrado = all(meet(a, b) in fibra for a in fibra for b in fibra)
+    fallos = [(a, b, join(a, b)) for a in fibra for b in fibra
+              if join(a, b) not in fibra]
+    leyes = {
+        "mobius_cintas": coincide,
+        "suma_cintas": sum(d.values()) == v[frozenset(jugadores)],
+        "euleriano_recurrencia": fila == recurrencia,
+        "euleriano_suma": sum(fila) == factorial(n),
+        "shapley_eficiencia": sum(phi.values(), Fraction(0))
+        == v[frozenset(jugadores)] - v[frozenset()],
+        "varianza_gram": var == var_gram,
+        "fibra_meet": meet_cerrado,
+        "fibra_join_no": bool(fallos),
+    }
+    contraejemplo = [[list(a), list(b), list(c)] for a, b, c in fallos[:1]]
+    return {
+        "metodo": "juego-descensos-v1",
+        "criterio": _nk_criterio_juego_descensos(),
+        "clases": list(clases),
+        "n": n,
+        "jugadores": m,
+        "ordenes": len(ordenes),
+        "v_total": v[frozenset(jugadores)],
+        "cintas": cintas,
+        "suma_cintas": sum(d.values()),
+        "euleriano": {"fila": fila, "recurrencia": recurrencia},
+        "shapley": [{"jugador": i, "valor": _nk_rat(phi[i])}
+                    for i in jugadores],
+        "varianza_weber": {"directa": _nk_rat(var),
+                           "gram": _nk_rat(var_gram)},
+        "fibra": {"tam": len(fibra), "meet": meet_cerrado,
+                  "join": not fallos, "contraejemplo": contraejemplo},
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _nk_gw_cerrada(k: int) -> dict:
+    """Matriz de Gram de la varianza de Weber, forma cerrada exacta."""
+    G = {}
+    for t in _nk_jd_subconjuntos(range(k)):
+        if not t:
+            continue
+        for u in _nk_jd_subconjuntos(range(k)):
+            if not u:
+                continue
+            inter = len(t & u)
+            G[(t, u)] = inter * (Fraction(1, len(t | u))
+                                 - Fraction(1, len(t) * len(u)))
+    return G
+
+
+def _nk_gw_directa(k: int) -> dict:
+    """Gram por suma directa sobre los `k!` ordenes; solo `k <= 4`."""
+    from itertools import permutations
+    from math import factorial
+    ordenes = list(permutations(range(k)))
+    G = {}
+    for t in _nk_jd_subconjuntos(range(k)):
+        if not t:
+            continue
+        for u in _nk_jd_subconjuntos(range(k)):
+            if not u:
+                continue
+            acc = Fraction(0)
+            for sigma in ordenes:
+                rango = {x: i for i, x in enumerate(sigma)}
+                for i in range(k):
+                    a = (Fraction(1) if (i in t
+                                         and max(t, key=lambda x: rango[x]) == i)
+                         else Fraction(0)) - (Fraction(1, len(t))
+                                              if i in t else Fraction(0))
+                    b = (Fraction(1) if (i in u
+                                         and max(u, key=lambda x: rango[x]) == i)
+                         else Fraction(0)) - (Fraction(1, len(u))
+                                              if i in u else Fraction(0))
+                    acc += a * b
+            G[(t, u)] = acc / factorial(k)
+    return G
+
+
+def _nk_gram_weber(clases, dividendos=None, varianza=None):
+    """Forma cuadratica exacta `Var(W) = d^T G d` y rango universal.
+
+    `G_{T,T'} = |T n T'| (1/|T u T'| - 1/(|T||T'|))`; sus filas de
+    singletones son nulas y `ker G` es el subespacio aditivo de dimension `k`,
+    de modo que `rango G = 2^k - 1 - k`. La validacion directa contra la suma
+    sobre los `k!` ordenes se hace para `k = 3, 4`.
+    """
+    clases = tuple(sorted(clases))
+    k = len(clases)
+    if not (3 <= k <= 5):
+        raise ValueError("gram-weber requiere entre tres y cinco clases")
+    G = _nk_gw_cerrada(k)
+    sup = _nk_jd_subconjuntos(range(k))
+    coal = [sub for sub in sup if sub]
+    n = len(coal)
+    M = [[G[(t, u)] for u in coal] for t in coal]
+    rango = 0
+    for c in range(n):
+        piv = next((i for i in range(rango, n) if M[i][c] != 0), None)
+        if piv is None:
+            continue
+        M[rango], M[piv] = M[piv], M[rango]
+        pv = M[rango][c]
+        M[rango] = [x / pv for x in M[rango]]
+        for i in range(n):
+            if i != rango and M[i][c] != 0:
+                f = M[i][c]
+                M[i] = [a - f * b for a, b in zip(M[i], M[rango])]
+        rango += 1
+    singletones = [frozenset([i]) for i in range(k)]
+    filas_nulas = all(G[(s, t)] == 0 and G[(t, s)] == 0
+                      for s in singletones for t in coal)
+    discrepancias = None
+    if k <= 4:
+        D = _nk_gw_directa(k)
+        discrepancias = sum(1 for t in coal for u in coal
+                            if G[(t, u)] != D[(t, u)])
+    var_gram = None
+    if dividendos is not None:
+        d = {frozenset(clases.index(c) for c in sub): Fraction(val)
+             for sub, val in dividendos.items() if sub}
+        var_gram = sum((d[t] * G[(t, u)] * d[u]
+                        for t in coal for u in coal), Fraction(0))
+    leyes = {
+        "simetria": all(G[(t, u)] == G[(u, t)] for t in coal for u in coal),
+        "singleton_nulo": filas_nulas,
+        "validacion_directa": discrepancias == 0 if k <= 4 else True,
+        "rango_universal": rango == 2 ** k - 1 - k,
+        "nucleo_aditivo": rango + k == n,
+        "varianza_gram": (var_gram == varianza
+                          if var_gram is not None else True),
+    }
+    return {
+        "metodo": "gram-weber-v1",
+        "criterio": _nk_criterio_gram_weber(),
+        "clases": list(clases),
+        "k": k,
+        "coaliciones": n,
+        "validacion_directa": {"k": k, "discrepancias": discrepancias},
+        "rango": rango,
+        "rango_esperado": 2 ** k - 1 - k,
+        "nucleo_dim": k,
+        "varianza": {"directa": (_nk_rat(varianza)
+                                 if varianza is not None else None),
+                     "gram": (_nk_rat(var_gram)
+                              if var_gram is not None else None)},
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _nk_eb_lap(n: int, generadores: list) -> tuple:
+    """Laplaciano exacto del grafo de Cayley de `S_n` con esos generadores."""
+    from itertools import permutations
+    ps = list(permutations(range(1, n + 1)))
+    idx = {p: i for i, p in enumerate(ps)}
+    N = len(ps)
+    A = [[0] * N for _ in range(N)]
+    for p in ps:
+        for g in generadores:
+            q = list(p)
+            for i, j in g:
+                q[i], q[j] = q[j], q[i]
+            A[idx[p]][idx[tuple(q)]] += 1
+    return ps, idx, [[(sum(A[i]) if i == j else -A[i][j])
+                      for j in range(N)] for i in range(N)]
+
+
+def _nk_eb_charpoly(M: list) -> list:
+    """Polinomio caracteristico monico en `Z[t]` por trazas de potencias."""
+    n = len(M)
+    P = [row[:] for row in M]
+    tr = []
+    for k in range(1, n + 1):
+        tr.append(sum(P[i][i] for i in range(n)))
+        P = [[sum(P[i][t] * M[t][j] for t in range(n))
+              for j in range(n)] for i in range(n)]
+    c = [Fraction(1)]
+    for k in range(1, n + 1):
+        s = sum((c[k - i] * tr[i - 1] for i in range(1, k + 1)), Fraction(0))
+        c.append(-s / k)
+    assert all(x.denominator == 1 for x in c)
+    return [int(x) for x in c]
+
+
+def _nk_eb_eval(c: list, x: int) -> Fraction:
+    a = Fraction(0)
+    for co in c:
+        a = a * x + co
+    return a
+
+
+def _nk_eb_divlineal(c: list, r: int) -> list:
+    out = [c[0]]
+    for i in range(1, len(c) - 1):
+        out.append(c[i] + out[-1] * r)
+    return out
+
+
+def _nk_eb_factoriza(c: list) -> tuple:
+    """Raices enteras y cuadraticas monicas con multiplicidad; resto."""
+    rem = c[:]
+    deg = len(rem) - 1
+    raices = {}
+    for r in range(-2, 40):
+        while deg > 0 and _nk_eb_eval(rem, r) == 0:
+            rem = _nk_eb_divlineal(rem, r)
+            deg -= 1
+            raices[r] = raices.get(r, 0) + 1
+    cuad = []
+    while deg >= 2:
+        hit = None
+        for p in range(-4, 40):
+            for q in range(-40, 80):
+                if q == 0:
+                    continue
+                out = [rem[0], rem[1] + p * rem[0]]
+                for i in range(2, deg + 1):
+                    out.append(rem[i] + p * out[-1] - q * out[-2])
+                if out[-1] == 0 and out[-2] == 0:
+                    hit = (p, q, out[:deg - 1])
+                    break
+            if hit:
+                break
+        if not hit:
+            break
+        cuad.append((hit[0], hit[1]))
+        rem = hit[2]
+        deg -= 2
+    factores = [{"coefs": [1, -r], "multiplicidad": m}
+                for r, m in raices.items()]
+    for par in sorted(set(cuad)):
+        factores.append({"coefs": [1, -par[0], par[1]],
+                         "multiplicidad": cuad.count(par)})
+    factores.sort(key=lambda f: (len(f["coefs"]), f["coefs"]))
+    return factores, deg, rem
+
+
+def _nk_eb_mul(a: list, b: list) -> list:
+    out = [0] * (len(a) + len(b) - 1)
+    for i, x in enumerate(a):
+        for j, y in enumerate(b):
+            out[i + j] += x * y
+    return out
+
+
+def _nk_eb_pot(a: list, m: int) -> list:
+    out = [1]
+    for _ in range(m):
+        out = _nk_eb_mul(out, a)
+    return out
+
+
+def _nk_eb_particiones(n: int):
+    def rec(resto, maximo, acc):
+        if resto == 0:
+            yield tuple(acc)
+            return
+        for x in range(min(resto, maximo), 0, -1):
+            yield from rec(resto - x, x, acc + [x])
+    yield from rec(n, n, [])
+
+
+def _nk_eb_ganchos(mu: tuple) -> tuple:
+    """Formula de ganchos `f^mu` y contenido `c(mu)` de un diagrama."""
+    from math import factorial
+    conj = [sum(1 for x in mu if x > j) for j in range(mu[0])]
+    f = factorial(sum(mu))
+    for i, fila in enumerate(mu):
+        for j in range(fila):
+            f //= (fila - j) + (conj[j] - i) - 1
+    contenido = sum(j - i for i, fila in enumerate(mu) for j in range(fila))
+    return f, contenido
+
+
+def _nk_eb_inversa(M: list) -> list:
+    n = len(M)
+    aug = [[Fraction(x) for x in row]
+           + [Fraction(int(i == j)) for j in range(n)]
+           for i, row in enumerate(M)]
+    for c in range(n):
+        piv = next(r for r in range(c, n) if aug[r][c] != 0)
+        aug[c], aug[piv] = aug[piv], aug[c]
+        pv = aug[c][c]
+        aug[c] = [x / pv for x in aug[c]]
+        for r in range(n):
+            if r != c and aug[r][c] != 0:
+                f = aug[r][c]
+                aug[r] = [a - f * b for a, b in zip(aug[r], aug[c])]
+    return [row[n:] for row in aug]
+
+
+def _nk_espectro(clases):
+    """Dicotomia espectral Kendall/Cayley y resistencia efectiva exacta.
+
+    El Laplaciano de Kendall se factoriza en `Z[t]` con cuadraticas
+    irreducibles (`Q(sqrt 2, sqrt 3)` en `n=4`); el de Cayley es entero con
+    multiplicidades `(f^mu)^2` por la formula de ganchos. La resistencia
+    efectiva del permutoedro se resuelve invirtiendo el Laplaciano reducido y
+    no depende solo de la distancia de Kendall para `n >= 4`; la identidad de
+    Foster `Sum_e R_e = |V| - 1` cierra.
+    """
+    from itertools import permutations
+    from math import factorial
+    clases = tuple(sorted(clases))
+    n = len(clases)
+    if not (3 <= n <= 4):
+        raise ValueError("espectro-bruhat requiere tres o cuatro clases")
+    adyacentes = [(i, i + 1) for i in range(n - 1)]
+    ps, idx, L = _nk_eb_lap(n, [[g] for g in adyacentes])
+    ck = _nk_eb_charpoly(L)
+    fk, rk, _remk = _nk_eb_factoriza(ck)
+    prodk = [1]
+    for f in fk:
+        prodk = _nk_eb_mul(prodk, _nk_eb_pot(f["coefs"], f["multiplicidad"]))
+    todas = [(i, j) for i in range(n) for j in range(i + 1, n)]
+    _, _, LC = _nk_eb_lap(n, [[g] for g in todas])
+    cc = _nk_eb_charpoly(LC)
+    fc, rc, _remc = _nk_eb_factoriza(cc)
+    prodc = [1]
+    for f in fc:
+        prodc = _nk_eb_mul(prodc, _nk_eb_pot(f["coefs"], f["multiplicidad"]))
+    joven = []
+    for m in (3, 4, 5):
+        filas = []
+        for mu in _nk_eb_particiones(m):
+            f, contenido = _nk_eb_ganchos(mu)
+            filas.append({"particion": list(mu), "ganchos": f,
+                          "contenido": contenido,
+                          "autovalor": m * (m - 1) // 2 - contenido,
+                          "multiplicidad": f * f})
+        joven.append({
+            "n": m, "filas": filas,
+            "suma_multiplicidades": sum(x["multiplicidad"] for x in filas),
+            "suma_autovalores": _nk_rat(
+                sum((Fraction(x["autovalor"]) * x["multiplicidad"]
+                     for x in filas), Fraction(0)))})
+    N = len(ps)
+    red = [[L[i][j] for j in range(1, N)] for i in range(1, N)]
+    inv = _nk_eb_inversa(red)
+    M = [[Fraction(0)] * N for _ in range(N)]
+    for i in range(1, N):
+        for j in range(1, N):
+            M[i][j] = inv[i - 1][j - 1]
+    pares = {}
+    for i in range(N):
+        for j in range(i + 1, N):
+            d = len(_nk_jd_invconjunto(tuple(ps[i].index(x) for x in ps[j])))
+            r = M[i][i] + M[j][j] - 2 * M[i][j]
+            pares.setdefault(d, set()).add(r)
+    por_distancia = [{"distancia": d, "valores": [_nk_rat(x)
+                                                  for x in sorted(vals)],
+                      "constante": len(vals) == 1}
+                     for d, vals in sorted(pares.items())]
+    aristas = {}
+    vistas = set()
+    for p in ps:
+        for gi, g in enumerate(adyacentes):
+            q = list(p)
+            q[g[0]], q[g[1]] = q[g[1]], q[g[0]]
+            a, b = idx[p], idx[tuple(q)]
+            par = (min(a, b), max(a, b))
+            if par in vistas:
+                continue
+            vistas.add(par)
+            r = M[a][a] + M[b][b] - 2 * M[a][b]
+            clave = "s%d" % (gi + 1)
+            aristas.setdefault(clave, {})
+            aristas[clave][r] = aristas[clave].get(r, 0) + 1
+    aristas_json = {clave: [{"valor": _nk_rat(val), "aristas": cuenta}
+                            for val, cuenta in sorted(vals.items())]
+                    for clave, vals in aristas.items()}
+    foster = sum((Fraction(val) * cuenta
+                  for vals in aristas.values()
+                  for val, cuenta in vals.items()), Fraction(0))
+    leyes = {
+        "kendall_factoriza": rk == 0 and prodk == ck,
+        "cayley_factoriza": rc == 0 and prodc == cc,
+        "kendall_no_entero": (any(len(f["coefs"]) == 3 for f in fk)
+                              if n == 4 else True),
+        "cayley_entero": all(len(f["coefs"]) == 2 for f in fc),
+        "joven_suma": all(x["suma_multiplicidades"] == factorial(x["n"])
+                          for x in joven),
+        "joven_autovalores": all(
+            Fraction(x["suma_autovalores"]["num"],
+                     x["suma_autovalores"]["den"])
+            == Fraction(factorial(x["n"]) * x["n"] * (x["n"] - 1) // 2)
+            for x in joven),
+        "foster": foster == N - 1,
+        "r3_constante": (all(x["constante"] for x in por_distancia)
+                         if n == 3 else True),
+        "r4_no_constante": (any(not x["constante"] for x in por_distancia)
+                            if n == 4 else True),
+    }
+    return {
+        "metodo": "espectro-bruhat-v1",
+        "criterio": _nk_criterio_espectro_bruhat(),
+        "clases": list(clases),
+        "n": n,
+        "kendall": {"caracteristico": ck, "factores": fk,
+                    "espectro_entero": not any(len(f["coefs"]) == 3
+                                               for f in fk)},
+        "cayley": {"caracteristico": cc, "factores": fc,
+                   "espectro_entero": all(len(f["coefs"]) == 2
+                                          for f in fc)},
+        "joven": joven,
+        "resistencia": {"por_distancia": por_distancia,
+                        "aristas": aristas_json,
+                        "foster": _nk_rat(foster), "vertices": N},
         "leyes": leyes,
         "verificado": all(leyes.values()),
     }
@@ -6549,6 +7081,21 @@ def nucleolo_k(ak, g, clases, phi, e):
         if ak.get("geometria_harsanyi_weber") != _nk_harsanyi(
                 g, clases, ak.get("nucleolo_simplex") or {}):
             e.append("geometria_harsanyi_weber: no coincide")
+    if ak.get("juego_descensos") is not None:
+        if ak.get("juego_descensos") != _nk_juego_descensos(clases):
+            e.append("juego_descensos: no coincide")
+    if ak.get("gram_weber") is not None:
+        _jd = _nk_juego_descensos(clases)
+        _div = {tuple(clases[i - 1] for i in fila["coalicion"]):
+                Fraction(fila["cintas"]) for fila in _jd["cintas"]}
+        _var = Fraction(_jd["varianza_weber"]["directa"]["num"],
+                        _jd["varianza_weber"]["directa"]["den"])
+        if ak.get("gram_weber") != _nk_gram_weber(
+                clases[:-1], dividendos=_div, varianza=_var):
+            e.append("gram_weber: no coincide")
+    if ak.get("espectro_bruhat") is not None:
+        if ak.get("espectro_bruhat") != _nk_espectro(clases):
+            e.append("espectro_bruhat: no coincide")
     if ak.get("dualidad_bondareva") != _nk_dualidad(g, clases):
         e.append("dualidad_bondareva: no coincide")
     if ak.get("sensibilidad_dual") != _nk_sensibilidad(g, clases):
@@ -6625,7 +7172,9 @@ def acop_k(c, e):
                       "stanley_birkhoff", "zonotopo_soporte",
                       "kendall_cayley", "ollivier_ricci",
                       "nucleolo_punto_fijo", "euleriano_worpitzky",
-                      "geometria_harsanyi_weber"} & set(ak))
+                      "geometria_harsanyi_weber",
+                      "juego_descensos", "gram_weber",
+                      "espectro_bruhat"} & set(ak))
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),
         "acoplamiento_k: claves")
