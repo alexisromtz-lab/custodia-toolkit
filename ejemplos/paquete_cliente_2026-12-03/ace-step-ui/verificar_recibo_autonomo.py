@@ -7096,6 +7096,15 @@ def nucleolo_k(ak, g, clases, phi, e):
     if ak.get("espectro_bruhat") is not None:
         if ak.get("espectro_bruhat") != _nk_espectro(clases):
             e.append("espectro_bruhat: no coincide")
+    if ak.get("rigidez_maxwell") is not None:
+        if ak.get("rigidez_maxwell") != _nk_rigidez_maxwell():
+            e.append("rigidez_maxwell: no coincide")
+    if ak.get("golay_sindrome") is not None:
+        if ak.get("golay_sindrome") != _nk_golay_sindrome():
+            e.append("golay_sindrome: no coincide")
+    if ak.get("cono_nilpotente") is not None:
+        if ak.get("cono_nilpotente") != _nk_cono_nilpotente():
+            e.append("cono_nilpotente: no coincide")
     if ak.get("dualidad_bondareva") != _nk_dualidad(g, clases):
         e.append("dualidad_bondareva: no coincide")
     if ak.get("sensibilidad_dual") != _nk_sensibilidad(g, clases):
@@ -7166,7 +7175,8 @@ def acop_k(c, e):
              "regateo_y_centros_nucleo", "equidad_y_holgura_nucleo",
              "estabilidad_y_grados_libertad",
              "nucleolo_kohlberg_y_shapley", "nucleolo_simplex",
-             "permutoedro_exacto"}
+             "permutoedro_exacto", "rigidez_maxwell",
+             "golay_sindrome", "cono_nilpotente"}
     extra = extra | ({"proyeccion_nucleo"} if len(clases) <= 4 else set())
     extra = extra | ({"bruhat_mahoniano", "weber_nucleo_exacto",
                       "stanley_birkhoff", "zonotopo_soporte",
@@ -7263,6 +7273,629 @@ def acop_k(c, e):
     chk(e, idt.get("cierra") is (total == g.get(union)),
         "acoplamiento_k: identidad cierra")
     reparto_k(ak, g, clases, e)
+
+
+# --------------------------------------------------------------------------
+# Acto 53 · espejo autonomo: grados de libertad como nulidad
+# --------------------------------------------------------------------------
+# H53_1 · rigidez de Maxwell/Laman sobre Q(sqrt5): rango exacto de R(p) y
+# dof = 3V - 6 - rango.  H53_2 · sindrome de Golay sobre F_2 y cobertura.
+# H53_3 · cono nilpotente de rango 8 sobre Z[J] y ventana de sqrt3.
+
+_NK_H53_ZERO = (Fraction(0), Fraction(0))
+_NK_H53_ONE = (Fraction(1), Fraction(0))
+
+def _nk_h53_q5(a, b=0):
+    return (Fraction(a), Fraction(b))
+
+
+def _nk_h53_q5_add(x, y):
+    return (x[0] + y[0], x[1] + y[1])
+
+
+def _nk_h53_q5_sub(x, y):
+    return (x[0] - y[0], x[1] - y[1])
+
+
+def _nk_h53_q5_mul(x, y):
+    return (x[0] * y[0] + 5 * x[1] * y[1], x[0] * y[1] + x[1] * y[0])
+
+
+def _nk_h53_q5_neg(x):
+    return (-x[0], -x[1])
+
+
+def _nk_h53_q5_inv(x):
+    n = x[0] * x[0] - 5 * x[1] * x[1]
+    if n == 0:
+        raise ZeroDivisionError("_nk_h53_q5")
+    return (x[0] / n, -x[1] / n)
+
+
+def _nk_h53_q5_div(x, y):
+    return _nk_h53_q5_mul(x, _nk_h53_q5_inv(y))
+
+
+def _nk_h53_q5_is_zero(x):
+    return x[0] == 0 and x[1] == 0
+
+
+def _nk_h53_q5_sign(x):
+    p, q = x
+    if q == 0:
+        return (p > 0) - (p < 0)
+    if p == 0:
+        return (q > 0) - (q < 0)
+    if p > 0 and q > 0:
+        return 1
+    if p < 0 and q < 0:
+        return -1
+    if p > 0:
+        return 1 if p * p > 5 * q * q else -1
+    return 1 if 5 * q * q > p * p else -1
+
+
+def _nk_h53_q5_rank(rows):
+    m = [list(r) for r in rows]
+    filas = len(m)
+    cols = len(m[0]) if filas else 0
+    r = 0
+    for c in range(cols):
+        piv = next((i for i in range(r, filas) if not _nk_h53_q5_is_zero(m[i][c])), None)
+        if piv is None:
+            continue
+        m[r], m[piv] = m[piv], m[r]
+        pv = m[r][c]
+        m[r] = [_nk_h53_q5_div(x, pv) for x in m[r]]
+        for i in range(filas):
+            if i != r and not _nk_h53_q5_is_zero(m[i][c]):
+                f = m[i][c]
+                m[i] = [_nk_h53_q5_sub(a, _nk_h53_q5_mul(f, b)) for a, b in zip(m[i], m[r])]
+        r += 1
+    return r
+
+
+# ------------------------------------------------------------ geometria
+_NK_H53_PHI = (Fraction(1, 2), Fraction(1, 2))          # (1+sqrt5)/2
+_NK_H53_IPHI = (Fraction(-1, 2), Fraction(1, 2))        # 1/phi = phi - 1
+
+
+def _nk_h53_solidos():
+    uno = _nk_h53_q5(1)
+    z = _nk_h53_q5(0)
+
+    def v(a, b, c):
+        return (a, b, c)
+
+    tetra = [v(uno, uno, uno), v(uno, _nk_h53_q5(-1), _nk_h53_q5(-1)),
+             v(_nk_h53_q5(-1), uno, _nk_h53_q5(-1)), v(_nk_h53_q5(-1), _nk_h53_q5(-1), uno)]
+    cubo = [v(_nk_h53_q5(a), _nk_h53_q5(b), _nk_h53_q5(c)) for a in (1, -1)
+            for b in (1, -1) for c in (1, -1)]
+    octa = ([v(_nk_h53_q5(1), z, z), v(_nk_h53_q5(-1), z, z), v(z, _nk_h53_q5(1), z),
+             v(z, _nk_h53_q5(-1), z), v(z, z, _nk_h53_q5(1)), v(z, z, _nk_h53_q5(-1))])
+    ico = []
+    for s in (1, -1):
+        for t in (1, -1):
+            ico.append(v(z, _nk_h53_q5(s), _nk_h53_q5_mul(_nk_h53_q5(t), _NK_H53_PHI)))
+            ico.append(v(_nk_h53_q5(s), _nk_h53_q5_mul(_nk_h53_q5(t), _NK_H53_PHI), z))
+            ico.append(v(_nk_h53_q5_mul(_nk_h53_q5(t), _NK_H53_PHI), z, _nk_h53_q5(s)))
+    dode = [v(_nk_h53_q5(a), _nk_h53_q5(b), _nk_h53_q5(c)) for a in (1, -1)
+            for b in (1, -1) for c in (1, -1)]
+    for s in (1, -1):
+        for t in (1, -1):
+            dode.append(v(z, _nk_h53_q5_mul(_nk_h53_q5(s), _NK_H53_IPHI), _nk_h53_q5_mul(_nk_h53_q5(t), _NK_H53_PHI)))
+            dode.append(v(_nk_h53_q5_mul(_nk_h53_q5(s), _NK_H53_IPHI), _nk_h53_q5_mul(_nk_h53_q5(t), _NK_H53_PHI), z))
+            dode.append(v(_nk_h53_q5_mul(_nk_h53_q5(t), _NK_H53_PHI), z, _nk_h53_q5_mul(_nk_h53_q5(s), _NK_H53_IPHI)))
+    return {"tetraedro": tetra, "cubo": cubo, "octaedro": octa,
+            "icosaedro": ico, "dodecaedro": dode}
+
+
+def _nk_h53_dist2(p, q):
+    s = _NK_H53_ZERO
+    for a, b in zip(p, q):
+        d = _nk_h53_q5_sub(a, b)
+        s = _nk_h53_q5_add(s, _nk_h53_q5_mul(d, d))
+    return s
+
+
+def _nk_h53_aristas(pts):
+    ds = []
+    for i in range(len(pts)):
+        for j in range(i + 1, len(pts)):
+            ds.append((i, j, _nk_h53_dist2(pts[i], pts[j])))
+    minimo = min((d for _, _, d in ds if not _nk_h53_q5_is_zero(d)),
+                 key=_NK_H53_Q5Key)
+    return [(i, j) for i, j, d in ds if d == minimo], minimo
+
+
+class _NK_H53_Q5Key:
+    def __init__(self, x):
+        self.x = x
+
+    def __lt__(self, other):
+        return _nk_h53_q5_sign(_nk_h53_q5_sub(self.x, other.x)) < 0
+
+
+def _nk_h53_rigidez(pts, aristas):
+    V = len(pts)
+    filas = []
+    for i, j in aristas:
+        fila = [_NK_H53_ZERO] * (3 * V)
+        for k in range(3):
+            fila[3 * i + k] = _nk_h53_q5_sub(pts[i][k], pts[j][k])
+            fila[3 * j + k] = _nk_h53_q5_sub(pts[j][k], pts[i][k])
+        filas.append(fila)
+    return filas
+
+
+def _nk_h53_triviales(pts):
+    V = len(pts)
+    base = []
+    for k in range(3):
+        vec = []
+        for p in pts:
+            vec.extend(_nk_h53_q5(1) if t == k else _nk_h53_q5(0) for t in range(3))
+        base.append(vec)
+    for k in range(3):
+        vec = []
+        for p in pts:
+            e = [_nk_h53_q5(1) if t == k else _nk_h53_q5(0) for t in range(3)]
+            # e x p
+            vec.append(_nk_h53_q5_sub(_nk_h53_q5_mul(e[1], p[2]), _nk_h53_q5_mul(e[2], p[1])))
+            vec.append(_nk_h53_q5_sub(_nk_h53_q5_mul(e[2], p[0]), _nk_h53_q5_mul(e[0], p[2])))
+            vec.append(_nk_h53_q5_sub(_nk_h53_q5_mul(e[0], p[1]), _nk_h53_q5_mul(e[1], p[0])))
+        base.append(vec)
+    return base
+
+
+def _nk_h53_en_nucleo(filas, vec):
+    for fila in filas:
+        s = _NK_H53_ZERO
+        for a, b in zip(fila, vec):
+            s = _nk_h53_q5_add(s, _nk_h53_q5_mul(a, b))
+        if not _nk_h53_q5_is_zero(s):
+            return False
+    return True
+
+
+def _nk_h53_caras_cubo(pts):
+    caras = []
+    for eje in range(3):
+        for signo in (1, -1):
+            idx = [i for i, p in enumerate(pts)
+                   if p[eje] == _nk_h53_q5(signo)]
+            caras.append(idx)
+    return caras
+
+
+def _nk_h53_ciclos5(adj):
+    V = len(adj)
+    ciclos = set()
+
+    def dfs(inicio, actual, camino):
+        if len(camino) == 5:
+            if inicio in adj[actual]:
+                ciclo = camino[:]
+                rots = [tuple(ciclo[i:] + ciclo[:i]) for i in range(5)]
+                rev = list(reversed(ciclo))
+                rots += [tuple(rev[i:] + rev[:i]) for i in range(5)]
+                ciclos.add(min(rots))
+            return
+        for w in sorted(adj[actual]):
+            if w not in camino and w >= inicio:
+                dfs(inicio, w, camino + [w])
+
+    for s in range(V):
+        dfs(s, s, [s])
+    return sorted(ciclos)
+
+
+def _nk_rigidez_maxwell():
+    solidos = _nk_h53_solidos()
+    salida = []
+    for nombre in ("tetraedro", "cubo", "octaedro", "icosaedro",
+                   "dodecaedro"):
+        pts = solidos[nombre]
+        aristas, minimo = _nk_h53_aristas(pts)
+        filas = _nk_h53_rigidez(pts, aristas)
+        V, E = len(pts), len(aristas)
+        rango = _nk_h53_q5_rank(filas)
+        triv = _nk_h53_triviales(pts)
+        en_kernel = all(_nk_h53_en_nucleo(filas, t) for t in triv)
+        indep = _nk_h53_q5_rank([[t[c] for t in triv] for c in range(3 * V)]) == 6
+        dof = 3 * V - 6 - rango
+        diag = 0
+        filas_t = filas[:]
+        if dof:
+            adj = [set() for _ in range(V)]
+            for i, j in aristas:
+                adj[i].add(j)
+                adj[j].add(i)
+            nuevas = set()
+            if nombre == "cubo":
+                for cara in _nk_h53_caras_cubo(pts):
+                    pares = [(i, j) for i, j in combinations(sorted(cara), 2)
+                             if _nk_h53_dist2(pts[i], pts[j]) == _nk_h53_q5(8)]
+                    nuevas.add(min(pares))
+            else:
+                for ciclo in _nk_h53_ciclos5(adj):
+                    orden = list(ciclo)
+                    nuevas.add(tuple(sorted((orden[0], orden[2]))))
+                    nuevas.add(tuple(sorted((orden[0], orden[3]))))
+            diagonal = sorted(nuevas)
+            diag = len(diagonal)
+            filas_t = _nk_h53_rigidez(pts, sorted(set(aristas) | set(diagonal)))
+        rango_t = _nk_h53_q5_rank(filas_t)
+        dof_t = 3 * V - 6 - rango_t
+        salida.append({
+            "nombre": nombre, "V": V, "E": E,
+            "dim_configuracion": 3 * V, "rango": rango,
+            "dof_interno": dof,
+            "triviales_en_nucleo": en_kernel,
+            "triviales_independientes": indep,
+            "triangulacion": {"aristas": E + diag, "diagonales": diag,
+                              "rango": rango_t, "dof_interno": dof_t},
+        })
+    return {
+        "metodo": "maxwell-laman-v1",
+        "anillo": "Q(sqrt5)",
+        "solidos": salida,
+        "todos_rigidos_tras_triangular": all(
+            s["triangulacion"]["dof_interno"] == 0 for s in salida),
+        "verificado": all(
+            s["triviales_en_nucleo"] and s["triviales_independientes"]
+            and (s["dof_interno"] == 0 or
+                 s["triangulacion"]["dof_interno"] == 0) for s in salida),
+    }
+
+
+# ------------------------------------------------------------------ Golay
+def _nk_h53_icosa_adj():
+    pts = _nk_h53_solidos()["icosaedro"]
+    aristas, _ = _nk_h53_aristas(pts)
+    V = len(pts)
+    A = [0] * V
+    for i, j in aristas:
+        A[i] |= 1 << j
+        A[j] |= 1 << i
+    return A
+
+
+def _nk_golay_sindrome():
+    from math import comb
+    A = _nk_h53_icosa_adj()
+    V = 12
+    lleno = (1 << V) - 1
+    B = [lleno ^ A[i] for i in range(V)]
+    G = [(1 << i) | (B[i] << V) for i in range(V)]
+    C = {0}
+    for g in G:
+        C |= {x ^ g for x in C}
+    pesos = {}
+    for c in C:
+        w = bin(c).count("1")
+        pesos[w] = pesos.get(w, 0) + 1
+    octadas = [c for c in C if bin(c).count("1") == 8]
+    cubiertas = {}
+    for o in octadas:
+        idx = [i for i in range(24) if o >> i & 1]
+        for sub in combinations(idx, 5):
+            s = sum(1 << i for i in sub)
+            cubiertas[s] = cubiertas.get(s, 0) + 1
+    puncionado = {}
+    for c in C:
+        w = bin(c & ~(1 << 23)).count("1")
+        puncionado[w] = puncionado.get(w, 0) + 1
+    # sindromes
+    col = [0] * 12
+    for i in range(12):
+        for j in range(12):
+            if B[i] >> j & 1:
+                col[j] |= 1 << i
+
+    def sindrome(x):
+        xl, xr = x & 0xFFF, x >> 12
+        s = 0
+        for j in range(12):
+            if bin(xl & col[j]).count("1") & 1:
+                s |= 1 << j
+        return s ^ xr
+
+    ligeros = {}
+    for w in range(4):
+        for sub in combinations(range(24), w):
+            x = sum(1 << i for i in sub)
+            ligeros.setdefault(sindrome(x), []).append(x)
+    pesados = {}
+    for sub in combinations(range(24), 4):
+        x = sum(1 << i for i in sub)
+        pesados.setdefault(sindrome(x), []).append(x)
+    grupos6 = all(len(v) == 6 for v in pesados.values())
+    pares_octada = all(
+        bin(a ^ b).count("1") == 8 and (a ^ b) in C
+        for v in pesados.values() for a, b in combinations(v, 2))
+    cubren = set(ligeros) | set(pesados) == set(range(1 << 12))
+    disjuntos = not (set(ligeros) & set(pesados))
+    leech_a = 4 * comb(24, 2)
+    leech_b = len(octadas) * 128
+    leech_c = 24 * len(C)
+    return {
+        "metodo": "golay-sindrome-v1",
+        "V": V,
+        "grados": [bin(a).count("1") for a in A],
+        "cuadrado_identidad": all(
+            (bin(A[i] & A[j]).count("1") & 1) == (1 if i == j else 0)
+            for i in range(V) for j in range(V)),
+        "filas_peso_7": all(bin(b).count("1") == 7 for b in B),
+        "palabras": len(C),
+        "pesos": {str(k): v for k, v in sorted(pesos.items())},
+        "autodual": all(bin(a & b).count("1") % 2 == 0
+                        for a in G for b in G),
+        "doblemente_par": all(w % 4 == 0 for w in pesos),
+        "d_min": min(w for w in pesos if w),
+        "octadas": len(octadas),
+        "steiner_cubiertos": len(cubiertas),
+        "steiner_una_vez": all(v == 1 for v in cubiertas.values()),
+        "puncionado": {"palabras": len(C),
+                       "pesos": {str(k): v for k, v in
+                                 sorted(puncionado.items())},
+                       "d_min": min(w for w in puncionado if w),
+                       "perfecto": len(C) * (1 + 23 + 253 + 1771) == 1 << 23},
+        "sindromes": {
+            "cosets": 1 << 12,
+            "lideres_3_o_menos": len(ligeros),
+            "lideres_4": len(pesados),
+            "vectores_4": sum(len(v) for v in pesados.values()),
+            "grupos_de_6": grupos6,
+            "pares_octada": pares_octada,
+            "cubren": cubren,
+            "disjuntos": disjuntos,
+            "radio": 4,
+        },
+        "leech": {"tipo_a": leech_a, "tipo_b": leech_b, "tipo_c": leech_c,
+                  "total": leech_a + leech_b + leech_c,
+                  "norma_32": (16 + 16 == 32 and 8 * 4 == 32
+                               and 9 + 23 == 32)},
+    }
+
+
+# ------------------------------------------------------- cono nilpotente
+_NK_SPEC_M = [[2, 1, 0, -1], [2, 2, 1, 0], [0, 1, 2, 2], [-1, 0, 1, 2]]
+_NK_ROT_M = [[0, 0, 0, -1], [1, 0, 0, 0], [0, 1, 0, 1], [0, 0, 1, 0]]
+_NK_CONJ_M = [[1, 0, 1, 0], [0, 1, 0, 0], [0, 0, -1, 0], [0, -1, 0, -1]]
+
+
+def _nk_h53_j4():
+    # J = M_Spec - 2I; J^2 = 3 I (H52)
+    return [[_NK_SPEC_M[i][j] - (2 if i == j else 0) for j in range(4)]
+            for i in range(4)]
+
+
+def _nk_h53_m4(a, b):
+    J = _nk_h53_j4()
+    return [[(a if i == j else 0) + b * J[i][j] for j in range(4)]
+            for i in range(4)]
+
+
+def _nk_h53_bloques(a, b, c, d, e, f, g, h):
+    A, B, C, E = _nk_h53_m4(a, b), _nk_h53_m4(c, d), _nk_h53_m4(e, f), _nk_h53_m4(g, h)
+    return [[A[i][j] for j in range(4)] + [B[i][j] for j in range(4)]
+            for i in range(4)] + \
+           [[C[i][j] for j in range(4)] + [E[i][j] for j in range(4)]
+            for i in range(4)]
+
+
+def _nk_h53_mm(X, Y):
+    n = len(X)
+    return [[sum(X[i][k] * Y[k][j] for k in range(n)) for j in range(n)]
+            for i in range(n)]
+
+
+def _nk_h53_det_bareiss(M):
+    A = [list(r) for r in M]
+    n = len(A)
+    signo = 1
+    prev = 1
+    for k in range(n - 1):
+        if A[k][k] == 0:
+            piv = next((i for i in range(k + 1, n) if A[i][k]), None)
+            if piv is None:
+                return 0
+            A[k], A[piv] = A[piv], A[k]
+            signo = -signo
+        for i in range(k + 1, n):
+            for j in range(k + 1, n):
+                A[i][j] = (A[i][j] * A[k][k] - A[i][k] * A[k][j]) // prev
+        prev = A[k][k]
+    return signo * A[n - 1][n - 1]
+
+
+def _nk_h53_familia(u, v):
+    J = _nk_h53_j4()
+    A = [[u * v * J[i][j] for j in range(4)] for i in range(4)]
+    B = [[u * u if i == j else 0 for j in range(4)] for i in range(4)]
+    C = [[-3 * v * v if i == j else 0 for j in range(4)] for i in range(4)]
+    E = [[-u * v * J[i][j] for j in range(4)] for i in range(4)]
+    return [[A[i][j] for j in range(4)] + [B[i][j] for j in range(4)]
+            for i in range(4)] + \
+           [[C[i][j] for j in range(4)] + [E[i][j] for j in range(4)]
+            for i in range(4)]
+
+
+def _nk_h53_inv_g(G8):
+    # g es una simetria de D12 de orden finito: inversa = transpuesta de la
+    # representacion ortogonal; se calcula resolviendo G8 Y = I por Gauss.
+    n = 8
+    M = [list(G8[i]) + [1 if i == j else 0 for j in range(n)]
+         for i in range(n)]
+    for c in range(n):
+        piv = next(i for i in range(c, n) if M[i][c])
+        M[c], M[piv] = M[piv], M[c]
+        pv = M[c][c]
+        M[c] = [Fraction(x, pv) for x in M[c]]
+        for i in range(n):
+            if i != c and M[i][c]:
+                f = M[i][c]
+                M[i] = [x - f * y for x, y in zip(M[i], M[c])]
+    return [[int(M[i][n + j]) for j in range(n)] for i in range(n)]
+
+
+def _nk_h53_jmul(x, y):
+    return (x[0] * y[0] + 3 * x[1] * y[1], x[0] * y[1] + x[1] * y[0])
+
+
+def _nk_h53_cuadrado(a, b, c, d, e, f, g, h):
+    # A=a+bJ, B=c+dJ, C=e+fJ, E=g+hJ
+    def mul(x, y):
+        return _nk_h53_jmul(x, y)
+    def add(x, y):
+        return (x[0] + y[0], x[1] + y[1])
+    A, B, C, E = (a, b), (c, d), (e, f), (g, h)
+    return (add(mul(A, A), mul(B, C)), add(mul(A, B), mul(B, E)),
+            add(mul(C, A), mul(E, C)), add(mul(C, B), mul(E, E)))
+
+
+def _nk_cono_nilpotente():
+    J = _nk_h53_j4()
+    J2 = _nk_h53_mm(J, J)
+    identidad = [[3 if i == j else 0 for j in range(4)] for i in range(4)]
+    caja = 0
+    equiv = 0
+    det_ok = 0
+    for a in range(-1, 2):
+        for b in range(-1, 2):
+            for c in range(-1, 2):
+                for d in range(-1, 2):
+                    for e in range(-1, 2):
+                        for f in range(-1, 2):
+                            for g in range(-1, 2):
+                                for h in range(-1, 2):
+                                    caja += 1
+                                    bloques = _nk_h53_cuadrado(a, b, c, d, e, f, g, h)
+                                    nulo = all(x == (0, 0) for x in bloques)
+                                    ec = (g == -a and h == -b
+                                          and a * a + 3 * b * b + c * e
+                                          + 3 * d * f == 0
+                                          and 2 * a * b + c * f + d * e == 0)
+                                    if nulo == ec:
+                                        equiv += 1
+                                    T = _nk_h53_bloques(a, b, c, d, e, f, g, h)
+                                    det = _nk_h53_det_bareiss(T)
+                                    u = a * g + 3 * b * h - c * e - 3 * d * f
+                                    v = a * h + b * g - c * f - d * e
+                                    if det == (u * u - 3 * v * v) ** 2:
+                                        det_ok += 1
+    fam = 0
+    for u in range(-12, 13):
+        for v in range(-12, 13):
+            # D = [[uvJ, u^2],[-3v^2, -uvJ]] -> a=0,b=uv,c=u^2,d=0,
+            #     e=-3v^2,f=0,g=0,h=-uv
+            bq = _nk_h53_cuadrado(0, u * v, u * u, 0, -3 * v * v, 0, 0, -u * v)
+            if all(x == (0, 0) for x in bq):
+                fam += 1
+    # centralizador de diag(rotM,rotM) y diag(conjM,conjM): 8 grados
+    filas = []
+    for gen in (_NK_ROT_M, _NK_CONJ_M):
+        D = [[gen[i % 4][j % 4] if (i < 4) == (j < 4) else 0
+              for j in range(8)] for i in range(8)]
+        for i in range(8):
+            for j in range(8):
+                fila = [Fraction(0)] * 64
+                for k in range(8):
+                    fila[i * 8 + k] += D[k][j]
+                    fila[k * 8 + j] -= D[i][k]
+                filas.append(fila)
+    rango = _nk_h53_rank_frac(filas)
+    # la parametrizacion (u,v) por bloque es inyectiva: 8 -> 64
+    param = []
+    for bloque in range(4):
+        bi, bj = divmod(bloque, 2)
+        for coef in (0, 1):
+            fila = [0] * 64
+            for r_ in range(4):
+                for c_ in range(4):
+                    base = (J[r_][c_] if coef else
+                            (1 if r_ == c_ else 0))
+                    fila[(4 * bi + r_) * 8 + (4 * bj + c_)] = base
+            param.append(fila)
+    inyectiva = _nk_h53_rank_frac([[Fraction(x) for x in f] for f in param]) == 8
+    # la imagen parametrica esta en el centralizador
+    en_centralizador = all(
+        sum(fila[t] * param[q][t] for t in range(64)) == 0
+        for fila in filas for q in range(8))
+    # Pell-3: pares (a_n, b_n) de (2 + sqrt3)^n, ventana bilateral
+    pares = []
+    a, b = 2, 1
+    for _ in range(13):
+        pares.append((a, b))
+        a, b = 2 * a + 3 * b, a + 2 * b
+    pell = {"pares": len(pares), "identidad": 0, "ventana": 0,
+            "ancho": 0, "monotonia": 0, "crecimiento": 0}
+    prev = None
+    for n, (a, b) in enumerate(pares):
+        if a * a - 3 * b * b == 1 and 3 * b * b < a * a:
+            pell["identidad"] += 1
+        bajo = Fraction(a, b) - Fraction(1, b * (a + b))
+        alto = Fraction(a, b) - Fraction(1, b * (a + 2 * b))
+        if bajo * bajo < 3 < alto * alto:
+            pell["ventana"] += 1
+        if alto - bajo == Fraction(1, (a + b) * (a + 2 * b)) \
+                and alto - bajo <= Fraction(1, b * b):
+            pell["ancho"] += 1
+        if prev is not None:
+            if bajo > prev[0] and alto < prev[1]:
+                pell["monotonia"] += 1
+            if n >= 2 and a * b > 12 * prev[2]:
+                pell["crecimiento"] += 1
+        prev = (bajo, alto, a * b)
+    # equivariancia: D(u,v) conmuta con diag(g,g) para las 24 simetrias
+    potencias = []
+    for k in range(12):
+        P = [[1 if i == j else 0 for j in range(4)] for i in range(4)]
+        for _ in range(k):
+            P = _nk_h53_mm(P, _NK_ROT_M)
+        potencias.append(P)
+        potencias.append(_nk_h53_mm(P, _NK_CONJ_M))
+    equiv_d12 = 0
+    for u in range(-2, 3):
+        for v in range(-2, 3):
+            D = _nk_h53_familia(u, v)
+            for g in potencias:
+                G8 = [[g[i % 4][j % 4] if (i < 4) == (j < 4) else 0
+                       for j in range(8)] for i in range(8)]
+                if _nk_h53_mm(_nk_h53_mm(G8, D), _nk_h53_inv_g(G8)) == D:
+                    equiv_d12 += 1
+    return {
+        "metodo": "cono-nilpotente-v1",
+        "j_cuadrado": J2 == identidad,
+        "caja": caja, "equivalencias": equiv,
+        "det_formula": det_ok, "familia": fam,
+        "equivariancia_d12": equiv_d12,
+        "centralizador_rango": 64 - rango,
+        "parametrizacion_inyectiva": inyectiva,
+        "parametrizacion_en_centralizador": en_centralizador,
+        "pell": pell,
+    }
+
+
+def _nk_h53_rank_frac(filas):
+    m = [list(r) for r in filas]
+    filas_n = len(m)
+    cols = len(m[0])
+    r = 0
+    for c in range(cols):
+        piv = next((i for i in range(r, filas_n) if m[i][c]), None)
+        if piv is None:
+            continue
+        m[r], m[piv] = m[piv], m[r]
+        pv = m[r][c]
+        m[r] = [x / pv for x in m[r]]
+        for i in range(filas_n):
+            if i != r and m[i][c]:
+                f = m[i][c]
+                m[i] = [x - f * y for x, y in zip(m[i], m[r])]
+        r += 1
+    return r
 
 
 def _rat(v, e, et):

@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 1 | 5 | 0 | `4390e0101b1deaef` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `88d33445751c330e` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `c9ae46a13d57c736` |
+| `D` | deriva declarativa | sí | 1 | 5 | 0 | `423b8f5d35b74692` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `92d9cdba8e856067` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `05d181ee2c75d8c9` |
 
 - materia medida: 17
 - identidad entre aristas: cierra
@@ -293,6 +293,19 @@ Foster `Σ_e R_e = |V| − 1`.
 - órdenes: 24 · jugadores: 3 · cintas: 24 · `Var(W)`: 36/1 · fibra `des=inv`: 5 (meet: sí · join: no)
 - `rango G`: 4 · núcleo aditivo: 3 · coaliciones: 7 · `dᵀGd = Var(W)`: sí
 - Kendall entero: no · Cayley entero: sí · Foster: 23/1 · vértices: 24
+
+
+### Un invariante, tres aritméticas: grados de libertad
+
+El rango exacto de la matriz de rigidez `R(p)` sobre `Q(√5)`
+da `dof = 3V − 6 − rango`; el síndrome de Golay sobre `F₂`
+reparte los `2¹²` cosets en `2325 + 1771`; y el cono
+nilpotente `T² = 0` sobre `ℤ[J]` tiene centralizador de
+rango `8`.
+
+- rigidez: True · rangos [6, 12, 12, 30, 30] · dof [0, 6, 0, 0, 24]
+- Golay: 4096 palabras · peso mínimo 8 · líderes 2325 + 1771 · Leech 196560
+- cono: caja 6561 · familia 625 · centralizador 8
 
 
 ### Índice de Banzhaf y proyección eficiente

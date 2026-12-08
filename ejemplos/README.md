@@ -3500,6 +3500,104 @@ Límites medidos:
   commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
 - `--handoff-check` mantiene el bloqueo externo intencional: `RC 1`, `2/10`.
 
+## Acto 53 · un invariante, tres aritméticas: grados de libertad
+
+Acto 53 mide el mismo invariante —los grados de libertad de un objeto rígido—
+en tres aritméticas distintas: el rango exacto de la matriz de rigidez del
+icosaedro sobre `Q(√5)`, la dimensión de un código autodual sobre `F₂` y la
+nulidad del centralizador de un cono nilpotente sobre `ℤ[J]`. Los tres bloques
+viajan en `acoplamiento_k` con cualquier número de clases, porque no dependen
+de la tabla k-aria: son propiedades del icosaedro y de su álgebra. Se propagan
+a plantilla y empaquetador, y se añaden cuatro pines externos. Aritmética `int`
+y `Fraction`; cero `float`, cero red, cero reloj.
+
+**H53_1 · rigidez de Maxwell sobre `Q(√5)`.** `_h53_solidos` construye los
+cinco sólidos platónicos con coordenadas en `Q(√5)`: el icosaedro usa
+`φ = (1+√5)/2` y su inverso, el resto coordenadas enteras. Para cada sólido se
+enumeran las aristas por la distancia mínima y se arma la matriz de rigidez
+`R(p)` de tamaño `E × 3V`, con las columnas por vértice y la fila
+`(p_i − p_j, 0, …, p_j − p_i, …)`. El rango se calcula por eliminación de
+Gauss exacta sobre `Q(√5)` (pares `(a, b)` que representan `a + b√5`), sin
+normalizar por `float`: `dof = 3V − 6 − rango`. Los cinco sólidos dan rangos
+`6/12/12/30/30` y grados de libertad `0/6/0/0/24` en el orden tetraedro,
+cubo, octaedro, icosaedro y dodecaedro. Se certifica además que los seis
+movimientos triviales (tres traslaciones y tres rotaciones) están en el
+núcleo y son independientes (`rango 6`), y que la triangulación de cada
+sólido —añadir una diagonal a cada cara— lleva los cinco a `dof 0`. El bloque
+publica `verificado: True` solo si las cinco cuentas cierran.
+
+**H53_2 · el código de Golay y el Leech sobre `F₂`.** La adyacencia del
+icosaedro (`12` vértices, `5` vecinos) genera el código de Golay binario
+`[24, 12, 8]`: `B_i = 1 ⊕ A_i` y las filas `(e_i | B_i)` generan un código
+autodual, doblemente par, de `4096` palabras. El espectro de pesos es
+`1 + 759x⁸ + 2576x¹² + 759x¹⁶ + x²⁴`; hay `759` octadas que forman el sistema
+de Steiner `S(5, 8, 24)` (`42504` bloques de `5` cubiertos exactamente una
+vez). El código punzonado `[23, 12, 7]` es perfecto: sus `4096` bolas de radio
+`3` cubren las `2²³` palabras. Los síndromes reparten los `4096` cosets en
+`2325` líderes de peso `≤ 3` y `1771` de peso `4`; los `10626` vectores de peso
+`4` se agrupan en `1771` grupos de `6` (pares de octadas). El Leech de norma
+mínima `4` se cuenta por tipos: `1104 + 97152 + 98304 = 196560` vectores,
+con `norma_32` verificada.
+
+**H53_3 · el cono nilpotente `T² = 0` sobre `ℤ[J]`.** Sea
+`J = specM − 2I` con `specM = [[2,1,0,−1],[2,2,1,0],[0,1,2,2],[−1,0,1,2]]`;
+entonces `J² = 3I`. Se recorre la caja `{−1,0,1}⁸` de matrices por bloques
+`T = [[A, B],[C, E]]` con `A, B, C, E ∈ ℤ[J]` (`6561` matrices) y se comprueba
+que `T² = 0` equivale exactamente a `g = −a`, `h = −b`,
+`a² + 3b² + ce + 3df = 0` y `2ab + cf + de = 0` (`6561` equivalencias), y que
+`det(T) = (u² − 3v²)²` con `u = ag + 3bh − ce − 3df` y
+`v = ah + bg − cf − de` (`6561` determinantes). La familia `D(u,v)` da `625`
+pares nilpotentes en `[−12,12]²`. El centralizador de `diag(rotM, rotM)` y
+`diag(conjM, conjM)` en `M₈` tiene rango `56` y nulidad `8`; la
+parametrización por bloques es inyectiva (`8 → 64`) y su imagen cae en el
+centralizador. Las `24` simetrías de `D₁₂` actuadas sobre `25` pares dan `600`
+equivariancias. La ventana de Pell-3 `(2+√3)ⁿ` cierra `13` pares con
+identidad, ventana racional, ancho y monotonía; el bloque publica las seis
+cuentas.
+
+**H53_4 · propagación y pines externos.** La plantilla reimplementa
+`_nk_rigidez_maxwell`, `_nk_golay_sindrome` y `_nk_cono_nilpotente` con
+aritmética propia y compara por igualdad estricta; un recibo sin los tres
+bloques no cierra en `k ≤ 5`. El empaquetador añade cuatro canarios
+(`cliente_k_h53_presente` y tres mutaciones de un dígito sobre `rango`,
+`palabras` y `caja`, con `RC 3` esperado) y un bloque legible con los rangos,
+los líderes y el centralizador. Cuatro pines nuevos, sufijados para no mover
+leyes ya medidas:
+
+- `formalizacion-monotile-h54` (`b2f0bf5`, `PUBLICACION_H54.json` y
+  `README.md`): teoremas y cono nilpotente de rango `8` con `12000` testigos;
+  el texto fija `791 líneas` de formalización.
+- `sintesis-corpus-b2b-v322` (`ceaa674`, `RECIBO_MAESTRO_CORPUS.json` y
+  `SINTESIS_TEORICA_CORPUS.md`): corpus v3.22.0 con el retículo de Leech
+  (`4096` cosets, `12` grados) y los `10626` vectores de peso `4` en `1771`
+  grupos de `6`.
+- `exact-lattice-quantiles-v63` (`76f042a`, `README.md`): `36` ápices
+  estériles y `52` vértices activos en el diseño de deconing.
+- `auditoria-circuitos-fp-v210` (`4c9cb37`, `README.md`,
+  `TEORIA_CIRCUITOS_FP.md`): el circuito de `7` cables y la reciprocidad
+  `T_G(2,0) = T_{G*}(0,2)`.
+
+El recibo de circuitos sigue en `v2.8.0`, así que su pin es solo de texto
+(`artefactos: {}`) y no se finge un documento que no existe en el commit.
+
+Se miden `53` leyes nuevas: el corpus externo pasa de `3432` a `3485`, con `0`
+divergencias, `0` `NO_MEDIDO` y `0` `NO_APLICA`. Cada texto nuevo lleva una
+aguja única y su mutante de un dígito; el limpio cierra `RC 0` y el canario
+externo exige `225/225`.
+
+Límites medidos:
+
+- `rigidez_maxwell` enumera la caja completa de `3⁸ = 6561` matrices; no es
+  una prueba de rigidez de todos los politopos, solo de los cinco sólidos y
+  de sus triangulaciones.
+- El código de Golay se genera desde el icosaedro y se contrasta con sus
+  propios recuentos; no se apoya en una tabla externa.
+- Los tres bloques viven fuera del gate `k ≤ 5`: se emiten con cualquier
+  `clases`, y la plantilla los admite sin relajar el resto de claves.
+- Las leyes de los pines nuevos contrastan aritmética entera y textos de
+  commits fijados; no ejecutan Lean, Sage, Rust ni verificadores externos.
+- `--handoff-check` mantiene el bloqueo externo intencional.
+
 ## Acto 52 · juego de descensos, Gram de Weber y espectro de Bruhat
 
 Acto 52 lee las clases de descenso de `S_n` como un juego cooperativo de

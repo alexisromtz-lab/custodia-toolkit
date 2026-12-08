@@ -782,6 +782,33 @@ def _acoplamiento_k_legible(rec: dict) -> list[str]:
             f"vértices: {rs52.get('vertices')}",
             "",
         ]
+    rm53 = ak.get("rigidez_maxwell") or {}
+    gs53 = ak.get("golay_sindrome") or {}
+    cn53 = ak.get("cono_nilpotente") or {}
+    if rm53 or gs53 or cn53:
+        lineas += [
+            "",
+            "### Un invariante, tres aritméticas: grados de libertad",
+            "",
+            "El rango exacto de la matriz de rigidez `R(p)` sobre `Q(√5)`",
+            "da `dof = 3V − 6 − rango`; el síndrome de Golay sobre `F₂`",
+            "reparte los `2¹²` cosets en `2325 + 1771`; y el cono",
+            "nilpotente `T² = 0` sobre `ℤ[J]` tiene centralizador de",
+            "rango `8`.",
+            "",
+            f"- rigidez: {rm53.get('verificado')} · rangos "
+            f"{[s.get('rango') for s in rm53.get('solidos') or []]} · "
+            f"dof {[s.get('dof_interno') for s in rm53.get('solidos') or []]}",
+            f"- Golay: {gs53.get('palabras')} palabras · peso mínimo "
+            f"{gs53.get('d_min')} · líderes "
+            f"{(gs53.get('sindromes') or {}).get('lideres_3_o_menos')} + "
+            f"{(gs53.get('sindromes') or {}).get('lideres_4')} · Leech "
+            f"{(gs53.get('leech') or {}).get('total')}",
+            f"- cono: caja {cn53.get('caja')} · familia "
+            f"{cn53.get('familia')} · centralizador "
+            f"{cn53.get('centralizador_rango')}",
+            "",
+        ]
     bz = ak.get("banzhaf") or {}
     if bz:
         idt = bz.get("identidades") or {}
@@ -3586,6 +3613,33 @@ def _self_test() -> int:
         casos.append(("cliente_k_bruhat_foster",
                       _resellar(doc_b52, raiz / "cliente-k-h52-b") == 3,
                       "ley de Foster invertida -> rc 3"))
+
+        # --- H53 · tres aritmeticas: rigidez, Golay y cono nilpotente.
+        _b53 = res_k["rec"]["acoplamiento_k"]
+        casos.append(("cliente_k_h53_presente",
+                      _b53.get("rigidez_maxwell", {}).get("verificado")
+                      is True
+                      and _b53.get("golay_sindrome", {}).get(
+                          "autodual") is True
+                      and _b53.get("cono_nilpotente", {}).get(
+                          "centralizador_rango") == 8,
+                      "bloques H53 publicados y verificados"))
+        doc_r53 = _copy.deepcopy(res_k["rec"])
+        doc_r53["acoplamiento_k"]["rigidez_maxwell"]["solidos"][0][
+            "rango"] += 1
+        casos.append(("cliente_k_rigidez_rango",
+                      _resellar(doc_r53, raiz / "cliente-k-h53-r") == 3,
+                      "rango de rigidez incoherente -> rc 3"))
+        doc_g53 = _copy.deepcopy(res_k["rec"])
+        doc_g53["acoplamiento_k"]["golay_sindrome"]["palabras"] += 1
+        casos.append(("cliente_k_golay_palabras",
+                      _resellar(doc_g53, raiz / "cliente-k-h53-g") == 3,
+                      "palabras de Golay incoherentes -> rc 3"))
+        doc_c53 = _copy.deepcopy(res_k["rec"])
+        doc_c53["acoplamiento_k"]["cono_nilpotente"]["caja"] += 1
+        casos.append(("cliente_k_cono_caja",
+                      _resellar(doc_c53, raiz / "cliente-k-h53-c") == 3,
+                      "caja del cono incoherente -> rc 3"))
 
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,
