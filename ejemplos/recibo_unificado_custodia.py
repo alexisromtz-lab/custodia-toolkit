@@ -10526,6 +10526,519 @@ def energia_green(k: int, nombres=None) -> dict:
     }
 
 
+# ---------------------------------------------------------------------------
+# Acto 58 · descomposicion de Specht del lapiz
+#
+# H58_1 parte la seccion `Q` en los bloques de Specht que el lapiz respeta.
+# El instrumento son los elementos de Jucys-Murphy `J_t = sum_{s<t} (s t)`:
+# son simetricos, conmutan entre si y conmutan con `M_Phi` y `G`, de modo que
+# sus eigenspaces conjuntos son invariantes del lapiz y tienen dimension
+# `m_lambda` (la multiplicidad del irrep de `S_k` en el cubo de `k` bits).
+# El contenido entero de `J_1..J_{k-1}` identifica `lambda`: `j` contenidos
+# negativos son la particion `(k-j, j)`, lo que se comprueba contra el
+# diagrama sin ningun `float`.
+#
+# H58_2 certifica el espectro exacto de cada bloque: producto de rectas
+# racionales y de cuadraticos `(t-c)^2 - R^2` con `c` y `R^2` racionales. La
+# factorizacion se verifica expandiendo en `Q[t]` y contando raices con
+# Sturm: todas reales, positivas y simples, en un unico cuerpo cuadratico por
+# bloque. Nada se redondea: las raices son pares `c +- sqrt(s)` exactos.
+# ---------------------------------------------------------------------------
+
+
+_E58_MEMO: dict = {}
+
+
+def _e58_isqrt(n: int) -> int:
+    """Raiz cuadrada entera por Newton, sin `float`."""
+    if n < 0:
+        raise ValueError("raiz de un entero negativo")
+    if n < 2:
+        return n
+    x = 1 << ((n.bit_length() + 1) // 2)
+    while True:
+        y = (x + n // x) // 2
+        if y >= x:
+            return x
+        x = y
+
+
+def _e58_binom(n: int, r: int) -> int:
+    """Coeficiente binomial exacto (`n >= 0`, `0 <= r <= n`)."""
+    if r < 0 or r > n:
+        return 0
+    return factorial(n) // (factorial(r) * factorial(n - r))
+
+
+def _e58_rref(M: list) -> tuple:
+    """Forma escalonada reducida exacta; devuelve `(matriz, columnas pivote)`."""
+    A = [[Fraction(x) for x in fila] for fila in M]
+    m = len(A)
+    n = len(A[0]) if m else 0
+    piv = []
+    fila = 0
+    for col in range(n):
+        p = next((i for i in range(fila, m) if A[i][col] != 0), None)
+        if p is None:
+            continue
+        A[fila], A[p] = A[p], A[fila]
+        pivote = A[fila][col]
+        A[fila] = [x / pivote for x in A[fila]]
+        for i in range(m):
+            if i != fila and A[i][col] != 0:
+                f = A[i][col]
+                A[i] = [A[i][j] - f * A[fila][j] for j in range(n)]
+        piv.append(col)
+        fila += 1
+        if fila == m:
+            break
+    return A, piv
+
+
+def _e58_kernel(filas: list, ncols: int) -> list:
+    """Base racional de `{c : Y c = 0}` con `Y` dada por filas."""
+    A, piv = _e58_rref(filas)
+    base = []
+    for libre in (c for c in range(ncols) if c not in piv):
+        v = [Fraction(0)] * ncols
+        v[libre] = Fraction(1)
+        for i, pc in enumerate(piv):
+            v[pc] = -A[i][libre]
+        base.append(v)
+    return base
+
+
+def _e58_resolver(X: list, Y: list) -> list:
+    """Matriz `C` con `X C = Y`, para `X` de rango columna completo."""
+    n = len(X)
+    d = len(X[0])
+    cols = len(Y[0])
+    C = [[Fraction(0)] * cols for _ in range(d)]
+    for j in range(cols):
+        A, piv = _e58_rref([[Fraction(X[i][t]) for t in range(d)]
+                            + [Fraction(Y[i][j])] for i in range(n)])
+        if d in piv:
+            raise ValueError("sistema incompatible")
+        for i, pc in enumerate(piv):
+            if pc < d:
+                C[pc][j] = A[i][d]
+    return C
+
+
+def _e58_det(M: list) -> Fraction:
+    """Determinante exacto por eliminacion con pivoteo."""
+    A = [[Fraction(x) for x in fila] for fila in M]
+    n = len(A)
+    det = Fraction(1)
+    for col in range(n):
+        p = next((i for i in range(col, n) if A[i][col] != 0), None)
+        if p is None:
+            return Fraction(0)
+        if p != col:
+            A[col], A[p] = A[p], A[col]
+            det = -det
+        det *= A[col][col]
+        for i in range(col + 1, n):
+            f = A[i][col] / A[col][col]
+            if f:
+                for j in range(col, n):
+                    A[i][j] -= f * A[col][j]
+    return det
+
+
+def _e58_seccion(k: int) -> tuple:
+    """Seccion `Q` (coaliciones de tamano `>= 2`) y compresiones `A`, `B`."""
+    coal, Mphi = _h55_matriz_phi(k)
+    G = _gw_cerrada(k)
+    sup = [s for s in _jd_subconjuntos(range(k)) if s]
+    seccion = [s for s in sup if len(s) >= 2]
+    clave_m = {frozenset(s): i for i, s in enumerate(coal)}
+    clave_g = {frozenset(s): i for i, s in enumerate(sup)}
+    im = [clave_m[frozenset(x + 1 for x in s)] for s in seccion]
+    ig = [clave_g[frozenset(s)] for s in seccion]
+    A = [[Fraction(Mphi[i][j]) for j in im] for i in im]
+    B = [[Fraction(G[(sup[i], sup[j])]) for j in ig] for i in ig]
+    return seccion, A, B
+
+
+def _e58_pol_mul(p: list, q: list) -> list:
+    """Producto de polinomios con coeficientes ascendentes."""
+    out = [Fraction(0)] * (len(p) + len(q) - 1)
+    for i, a in enumerate(p):
+        for j, b in enumerate(q):
+            out[i + j] += a * b
+    return out
+
+
+def _e58_transposicion(seccion: list, a: int, b: int) -> list:
+    """Matriz de la transposicion `(a b)` en la base `seccion`."""
+    n = len(seccion)
+    pos = {frozenset(s): i for i, s in enumerate(seccion)}
+    P = [[Fraction(0)] * n for _ in range(n)]
+    for j, s in enumerate(seccion):
+        img = frozenset(b if x == a else a if x == b else x for x in s)
+        P[pos[img]][j] = Fraction(1)
+    return P
+
+
+def _e58_jucys_murphy(k: int, seccion: list, t: int) -> list:
+    """`J_t = sum_{s<t} (s t)` sobre la seccion `Q`."""
+    n = len(seccion)
+    M = [[Fraction(0)] * n for _ in range(n)]
+    for s in range(t):
+        P = _e58_transposicion(seccion, s, t)
+        for i in range(n):
+            for j in range(n):
+                M[i][j] += P[i][j]
+    return M
+
+
+def _e58_aplicar(M: list, v: list) -> list:
+    """Producto matriz-vector exacto."""
+    return [sum(M[i][j] * v[j] for j in range(len(v)))
+            for i in range(len(M))]
+
+
+def _e58_split(base: list, M: list, ancho: int) -> list:
+    """Parte la base por los eigenspaces enteros de `M` presentes."""
+    n = len(base[0]) if base else 0
+    d = len(base)
+    imagenes = [_e58_aplicar(M, v) for v in base]
+    salida = []
+    for lam in range(-ancho, ancho + 1):
+        Y = [[imagenes[j][i] - Fraction(lam) * base[j][i]
+              for j in range(d)] for i in range(n)]
+        ker = _e58_kernel(Y, d)
+        if not ker:
+            continue
+        salida.append((lam, [[sum(c[j] * base[j][i] for j in range(d))
+                              for i in range(n)] for c in ker]))
+    return salida
+
+
+def _e58_contentos(k: int, seccion: list) -> list:
+    """Eigenspaces conjuntos de `J_1..J_{k-1}`: pares `(base, contenido)`."""
+    n = len(seccion)
+    piezas = [([[Fraction(1) if i == j else Fraction(0) for i in range(n)]
+                for j in range(n)], [])]
+    for t in range(1, k):
+        J = _e58_jucys_murphy(k, seccion, t)
+        nuevas = []
+        for base, contenido in piezas:
+            for lam, nb in _e58_split(base, J, k):
+                nuevas.append((nb, contenido + [lam]))
+        piezas = nuevas
+    return piezas
+
+
+def _e58_polinomio_bloque(A: list, B: list, base: list) -> tuple:
+    """`det(A_bloque - t B_bloque)` por interpolacion exacta."""
+    n = len(base[0])
+    d = len(base)
+    X = [[base[j][i] for j in range(d)] for i in range(n)]
+    CA = _e58_resolver(X, [[sum(A[i][q] * base[j][q] for q in range(n))
+                            for j in range(d)] for i in range(n)])
+    CB = _e58_resolver(X, [[sum(B[i][q] * base[j][q] for q in range(n))
+                            for j in range(d)] for i in range(n)])
+    xs = list(range(d + 1))
+    ys = [_e58_det([[CA[i][j] - Fraction(t) * CB[i][j] for j in range(d)]
+                    for i in range(d)]) for t in xs]
+    return _e57_interpola(xs, ys), CA, CB
+
+
+def _e58_dim_specht(k: int, j: int) -> int:
+    """Dimension del irrep `(k-j, j)` por la formula de gancho de dos filas."""
+    return _e58_binom(k, j) - _e58_binom(k, j - 1)
+
+
+def _e58_prediccion(k: int) -> list:
+    """Multiplicidades y dimensiones predichas por Schur-Weyl en `Q`."""
+    filas = []
+    for j in range(0, k // 2 + 1):
+        m = k - 2 * j + 1
+        if j == 0:
+            m -= 2
+        elif j == 1:
+            m -= 1
+        filas.append({
+            "lambda": [k - j, j] if j else [k],
+            "j": j,
+            "multiplicidad": m,
+            "dim_irrep": _e58_dim_specht(k, j),
+        })
+    return filas
+
+
+def _e58_contenido_esperado(k: int, j: int) -> list:
+    """Contenidos de las casillas `2..k` del diagrama `(k-j, j)`.
+
+    La fila 1 aporta `0..k-j-1` y la fila 2 aporta `-1..j-2`; se quita la
+    casilla `(1,1)`, que es la unica con contenido `0` de la fila 1.
+    """
+    fila1 = list(range(0, k - j))
+    fila2 = list(range(-1, j - 1))
+    todos = fila1 + fila2
+    if 0 not in todos:
+        raise ValueError("diagrama sin contenido cero")
+    todos.remove(0)
+    return sorted(todos)
+
+
+_H58_ESPECTRO: dict = {
+    3: {
+        (3,): [("lineal", Fraction(6)),
+               ("lineal", Fraction(18))],
+        (2, 1): [("lineal", Fraction(48, 5))],
+    },
+    4: {
+        (4,): [("lineal", Fraction(48)),
+               ("cuadratico", Fraction(48), Fraction(1152))],
+        (3, 1): [("lineal", Fraction(24)),
+                 ("lineal", Fraction(288, 5))],
+        (2, 2): [("lineal", Fraction(36))],
+    },
+    5: {
+        (5,): [("cuadratico", Fraction(180), Fraction(18000)),
+               ("cuadratico", Fraction(300), Fraction(18000))],
+        (4, 1): [("lineal", Fraction(2400, 11)),
+                 ("cuadratico", Fraction(24720, 119),
+                  Fraction(227232000, 14161))],
+        (3, 2): [("lineal", Fraction(144)),
+                 ("lineal", Fraction(240))],
+    },
+}
+
+
+def _e58_libre_de_cuadrados(n: int) -> int:
+    """Parte libre de cuadrados de `|n|` por division trial exacta."""
+    n = abs(n)
+    libre = 1
+    d = 2
+    while d * d <= n:
+        while n % d == 0:
+            n //= d
+            if n % d == 0:
+                n //= d
+            else:
+                libre *= d
+        d += 1
+    return libre * n
+
+
+def _e58_forma(r2: Fraction) -> tuple:
+    """`sqrt(r2) = coef*sqrt(s)` con `s` libre de cuadrados."""
+    if r2 <= 0:
+        raise ValueError("radicando no positivo")
+    m = r2.numerator * r2.denominator
+    s = _e58_libre_de_cuadrados(m)
+    resto = m // s
+    raiz = _e58_isqrt(resto)
+    if raiz * raiz != resto:
+        raise ValueError("parte cuadrada no exacta")
+    return s, Fraction(raiz, r2.denominator)
+
+
+def _e58_texto_racional(x: Fraction) -> str:
+    """`Fraction` como `num/den` o entero."""
+    return str(x.numerator) if x.denominator == 1 else f"{x.numerator}/{x.denominator}"
+
+
+def _e58_desde_factores(factores: list) -> list:
+    """Expande `prod (t-r) * prod ((t-c)^2 - R^2)` en `Q[t]`."""
+    pol = [Fraction(1)]
+    for f in factores:
+        if f[0] == "lineal":
+            pol = _e58_pol_mul(pol, [-f[1], Fraction(1)])
+        else:
+            c, r2 = f[1], f[2]
+            pol = _e58_pol_mul(pol, [c * c - r2, -2 * c, Fraction(1)])
+    return pol
+
+
+def _e58_raices_texto(factores: list) -> list:
+    """Raices exactas legibles de la lista de factores."""
+    salida = []
+    for f in factores:
+        if f[0] == "lineal":
+            salida.append(_e58_texto_racional(f[1]))
+        else:
+            s, coef = _e58_forma(f[2])
+            c = _e58_texto_racional(f[1])
+            k = _e58_texto_racional(coef)
+            salida.append(f"{c} - {k}*sqrt({s})")
+            salida.append(f"{c} + {k}*sqrt({s})")
+    return salida
+
+
+def descomposicion_specht(k: int) -> dict:
+    """H58_1 · bloques de Specht del lapiz via Jucys-Murphy.
+
+    Los elementos `J_t = sum_{s<t} (s t)` son simetricos y conmutan entre si
+    y con `M_Phi` y `G`; sus eigenspaces conjuntos parten la seccion `Q` en
+    bloques de dimension `m_lambda`. El contenido entero identifica el irrep:
+    `j` contenidos negativos dan `lambda = (k-j, j)`, y los contenidos deben
+    coincidir con los del diagrama. Se certifica ademas que el producto de
+    los determinantes de bloque es el determinante global del lapiz y que
+    todas las copias del mismo `lambda` comparten polinomio.
+    """
+    if not (3 <= k <= 5):
+        raise ValueError("descomposicion-specht requiere k en 3..5")
+    clave = ("specht", k)
+    if clave in _E58_MEMO:
+        return copy.deepcopy(_E58_MEMO[clave])
+    seccion, A, B = _e58_seccion(k)
+    n = len(seccion)
+    J = [_e58_jucys_murphy(k, seccion, t) for t in range(1, k)]
+
+    def conmutan(M, N):
+        return all(sum(M[a][c] * N[c][b] for c in range(n))
+                   == sum(N[a][c] * M[c][b] for c in range(n))
+                   for a in range(n) for b in range(n))
+
+    jm_ok = all(conmutan(J[i], J[j])
+                for i in range(len(J)) for j in range(i + 1, len(J)))
+    lapiz_ok = all(conmutan(M, X) for M in J for X in (A, B))
+    bloques = []
+    for base, contenido in _e58_contentos(k, seccion):
+        d = len(base)
+        candidatos = [j for j in range(0, k // 2 + 1)
+                      if sorted(contenido) == _e58_contenido_esperado(k, j)]
+        j = candidatos[0] if len(candidatos) == 1 else -1
+        lam = [k - j, j] if j > 0 else ([k] if j == 0 else [])
+        pol, CA, CB = _e58_polinomio_bloque(A, B, base)
+        factores = _H58_ESPECTRO[k].get(tuple(lam), [])
+        bloques.append({
+            "lambda": lam,
+            "j": j,
+            "dimension": d,
+            "contenidos": [int(x) for x in contenido],
+            "contenidos_ordenados": sorted(int(x) for x in contenido),
+            "contenidos_esperados": (_e58_contenido_esperado(k, j)
+                                     if j >= 0 else []),
+            "polinomio": _e57_limpiar(pol),
+            "factorizacion": "".join(
+                f"(t-{_e58_texto_racional(f[1])})" if f[0] == "lineal"
+                else (f"((t-{_e58_texto_racional(f[1])})^2"
+                      f"-{_e58_texto_racional(f[2])})")
+                for f in factores),
+            "raices": _e58_raices_texto(factores),
+        })
+    bloques.sort(key=lambda b: (-b["dimension"], b["lambda"]))
+    predichos = _e58_prediccion(k)
+    esperadas = []
+    for p in predichos:
+        esperadas.extend([p["multiplicidad"]] * p["dim_irrep"])
+    esperadas.sort()
+    productos = [Fraction(1)]
+    for b in bloques:
+        productos = _e58_pol_mul(
+            productos, [Fraction(c) for c in b["polinomio"]])
+    producto = _e57_limpiar(productos)
+    globalp = pencil_global_espectral(k)["polinomio"]
+    por_lambda: dict = {}
+    for b in bloques:
+        por_lambda.setdefault(tuple(b["lambda"]), []).append(b["polinomio"])
+    leyes = {
+        "jucys_murphy_conmutan": jm_ok,
+        "jucys_murphy_conmutan_con_lapiz": lapiz_ok,
+        "contenidos_coinciden": all(
+            b["contenidos_ordenados"] == b["contenidos_esperados"]
+            for b in bloques),
+        "todas_las_piezas_identificadas": all(b["j"] >= 0 for b in bloques),
+        "dimensiones_coinciden": sorted(
+            b["dimension"] for b in bloques) == esperadas,
+        "copias_del_mismo_lambda_iguales": all(
+            all(p == ps[0] for p in ps) for ps in por_lambda.values()),
+        "producto_es_el_global": producto == globalp,
+        "dimensiones_cubren_la_seccion":
+            sum(b["dimension"] for b in bloques) == n,
+    }
+    salida = {
+        "metodo": "specht-jucys-murphy-v1",
+        "k": k,
+        "dimension": n,
+        "piezas": len(bloques),
+        "bloques": bloques,
+        "prediccion": predichos,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+    _E58_MEMO[clave] = salida
+    return copy.deepcopy(salida)
+
+
+def espectro_bloques(k: int) -> dict:
+    """H58_2 · espectro exacto de cada bloque de Specht.
+
+    Cada bloque tiene todas sus raices reales, positivas y simples, y su
+    polinomio es producto de rectas racionales y de cuadraticos
+    `(t-c)^2 - R^2` con `c, R^2` racionales. La factorizacion se certifica
+    expandiendo en `Q[t]` y comparando con el polinomio medido, y el numero
+    de raices se certifica con Sturm. En un bloque todas las raices
+    irracionales viven en un unico cuerpo cuadratico `Q(sqrt(s))`, con `s`
+    libre de cuadrados: `2` en `k=4`, `5` y `3945` en `k=5`.
+    """
+    if not (3 <= k <= 5):
+        raise ValueError("espectro-bloques requiere k en 3..5")
+    clave = ("espectro", k)
+    if clave in _E58_MEMO:
+        return copy.deepcopy(_E58_MEMO[clave])
+    descomposicion = descomposicion_specht(k)
+    filas = []
+    for b in descomposicion["bloques"]:
+        factores = _H58_ESPECTRO[k][tuple(b["lambda"])]
+        expandido = _e57_limpiar(_e58_desde_factores(factores))
+        pol = b["polinomio"]
+        cuerpos = []
+        for f in factores:
+            if f[0] == "cuadratico":
+                s, coef = _e58_forma(f[2])
+                cuerpos.append({"s": s, "coeficiente": _e58_texto_racional(coef),
+                                "centro": _e58_texto_racional(f[1])})
+        seq = _e57_sturm(pol)
+        lider = abs(pol[-1])
+        cota = 1 + max(abs(c) // lider + 1 for c in pol[:-1])
+        positivas = _e57_cuenta(seq, (0, 1), (cota, 1))
+        resto = _e57_cuenta(seq, (-cota, 1), (0, 1))
+        filas.append({
+            "lambda": b["lambda"],
+            "dimension": b["dimension"],
+            "polinomio": pol,
+            "expandido": expandido,
+            "factorizacion": b["factorizacion"],
+            "raices": b["raices"],
+            "cuerpos": cuerpos,
+            "radicales": sorted({f["s"] for f in cuerpos}),
+            "raices_positivas": positivas,
+            "raices_no_positivas": resto,
+        })
+    grados = [b["dimension"] for b in filas]
+    leyes = {
+        "factores_expanden_al_bloque": all(
+            f["expandido"] == f["polinomio"] for f in filas),
+        "todas_reales_positivas_y_simples": all(
+            f["raices_positivas"] == f["dimension"]
+            and f["raices_no_positivas"] == 0 for f in filas),
+        "una_sola_extension_por_bloque": all(
+            len(f["radicales"]) <= 1 for f in filas),
+        "grados_suman_la_seccion":
+            sum(grados) == descomposicion["dimension"],
+        "raices_distintas_igual_a_suma_de_multiplicidades":
+            sum(p["multiplicidad"] for p in descomposicion["prediccion"])
+            == pencil_global_espectral(k)["raices_positivas"],
+    }
+    salida = {
+        "metodo": "espectro-bloques-cuadratico-v1",
+        "k": k,
+        "bloques": filas,
+        "radicales": sorted({s for f in filas for s in f["radicales"]}),
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+    _E58_MEMO[clave] = salida
+    return copy.deepcopy(salida)
+
+
 def acoplamiento_k(raiz: Path, union: dict,
                    clases: tuple[str, ...] = CLASES_K,
                    clasificador=clase_k) -> dict:
@@ -15390,6 +15903,53 @@ def _self_test() -> int:
         casos.append(("energia_green", ok_eg57,
                       "G de cubierta 161/24, 377/7 y 141157249/118800; "
                       "igualdad de CS sii autovector de L", None))
+        # H58_1 · bloques de Specht del lapiz con los elementos de
+        # Jucys-Murphy; H58_2 · espectro exacto por bloque en un unico
+        # cuerpo cuadratico.
+        _sp58 = {_k: descomposicion_specht(_k) for _k in (3, 4, 5)}
+        ok_sp58 = (
+            all(_sp58[_k]["verificado"] is True for _k in _sp58)
+            and [_sp58[_k]["piezas"] for _k in (3, 4, 5)] == [3, 6, 10]
+            and _sp58[3]["dimension"] == 4
+            and _sp58[4]["dimension"] == 11
+            and _sp58[5]["dimension"] == 26
+            and all(b["dimension"] == f["multiplicidad"]
+                    for _k in (3, 4, 5)
+                    for f in _sp58[_k]["prediccion"]
+                    for b in _sp58[_k]["bloques"]
+                    if b["lambda"] == f["lambda"])
+            and _sp58[3]["bloques"][0]["polinomio"] == [108, -24, 1]
+            and _sp58[4]["bloques"][0]["factorizacion"]
+            == "(t-48)((t-48)^2-1152)"
+            and _sp58[5]["bloques"][0]["lambda"] == [5]
+            and _sp58[5]["bloques"][0]["dimension"] == 4
+            and _sp58[4]["bloques"][-1]["contenidos_ordenados"] == [-1, 0, 1]
+            and _sp58[5]["bloques"][-1]["contenidos_ordenados"]
+            == [-1, 0, 1, 2])
+        casos.append(("descomposicion_specht", ok_sp58,
+                      "3/6/10 bloques con m_lambda = 2/3/4, 1/2/3 y 1/2/2; "
+                      "producto de bloques = det global", None))
+        _eb58 = {_k: espectro_bloques(_k) for _k in (3, 4, 5)}
+        ok_eb58 = (
+            all(_eb58[_k]["verificado"] is True for _k in _eb58)
+            and _eb58[3]["radicales"] == []
+            and _eb58[4]["radicales"] == [2]
+            and _eb58[5]["radicales"] == [5, 3945]
+            and _eb58[3]["bloques"][0]["raices"] == ["6", "18"]
+            and _eb58[3]["bloques"][1]["raices"] == ["48/5"]
+            and _eb58[4]["bloques"][0]["raices"][1] == "48 - 24*sqrt(2)"
+            and _eb58[4]["bloques"][1]["raices"] == ["24", "288/5"]
+            and _eb58[5]["bloques"][0]["raices"][1] == "180 + 60*sqrt(5)"
+            and _eb58[5]["bloques"][1]["raices"][0] == "2400/11"
+            and _eb58[5]["bloques"][1]["raices"][2]
+            == "24720/119 + 240/119*sqrt(3945)"
+            and _eb58[5]["bloques"][-1]["raices"] == ["144", "240"]
+            and all(f["raices_positivas"] == f["dimension"]
+                    and f["raices_no_positivas"] == 0
+                    for _k in _eb58 for f in _eb58[_k]["bloques"]))
+        casos.append(("espectro_bloques", ok_eb58,
+                      "k=4 en Q(sqrt2); k=5 en Q(sqrt5) y Q(sqrt3945); "
+                      "todas las raices reales, positivas y simples", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
