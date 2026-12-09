@@ -512,11 +512,20 @@
    "fecha": "2026-12-09",
    "h16": "1fb34d2e4830fa95",
    "h16_antes": "7f454058da5e24cf"
+  },
+  {
+   "acto": 60,
+   "asunto": "Acto 60: Chebyshev, conductores, discriminante cerrado y primer bloque no abeliano",
+   "bitacora": "journal/2026-12-09.md",
+   "commit": "c28600dd71d4",
+   "fecha": "2026-12-09",
+   "h16": "de601aad0505787f",
+   "h16_antes": "1fb34d2e4830fa95"
   }
  ],
- "commits": 57,
+ "commits": 58,
  "esquema": "estado-progresivo-v1",
- "huella": "37e6ec0927b1ff98f78f27d46f370b3bd1ebbb7979e96fcef39be124299ee944",
+ "huella": "b79f37ec2a114721b960478ba8d98b7d09e7fe08a02d96bd76346e59a15b2fea",
  "primer_acto": 4,
- "ultimo_acto": 59
+ "ultimo_acto": 60
 }
