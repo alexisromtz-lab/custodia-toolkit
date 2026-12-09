@@ -521,11 +521,20 @@
    "fecha": "2026-12-09",
    "h16": "de601aad0505787f",
    "h16_antes": "1fb34d2e4830fa95"
+  },
+  {
+   "acto": 61,
+   "asunto": "Acto 61: caracter de Q, bloques reducidos y Galois exacto (H61_0/H61_1/H61_2/H61_3)",
+   "bitacora": "journal/2026-12-09.md",
+   "commit": "805dd2833b95",
+   "fecha": "2026-12-09",
+   "h16": "0bbef16adebe72ff",
+   "h16_antes": "de601aad0505787f"
   }
  ],
- "commits": 58,
+ "commits": 59,
  "esquema": "estado-progresivo-v1",
- "huella": "b79f37ec2a114721b960478ba8d98b7d09e7fe08a02d96bd76346e59a15b2fea",
+ "huella": "232be7e51ebb23c6b573212bae16027a8c621c4753815289f2a002f70b0b898b",
  "primer_acto": 4,
- "ultimo_acto": 60
+ "ultimo_acto": 61
 }

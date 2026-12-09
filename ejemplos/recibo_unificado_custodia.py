@@ -41,7 +41,7 @@ import hashlib
 import json
 import sys
 from fractions import Fraction
-from math import factorial, gcd
+from math import factorial, gcd, isqrt
 from pathlib import Path
 
 import auditar_atestacion_lean as atestacion
@@ -13375,6 +13375,697 @@ def bloques_k9() -> dict:
     return _h61_espectro(9)
 
 
+# ---------------------------------------------------------------------------
+# Acto 62 · k = 10 y k = 11: ley de parametros, Dedekind exacto y espectro
+# ---------------------------------------------------------------------------
+#
+# El Acto 61 cerro los grupos de cada bloque hasta k=9 con resolventes. Para
+# k=10 y k=11 aparecen factores de grado 5, que la resolvente clasica no
+# separa sin un cuerpo de descomposicion caro. Aqui se usa el teorema de
+# Dedekind: para un primo p que no divide al discriminante, el tipo de
+# factorizacion de f modulo p es el tipo de ciclo del Frobenius en p. Un
+# testigo de n-ciclo y otro de transposicion generan S_n, y el certificado
+# es exacto porque solo se apoya en aritmetica modular entera.
+
+_H62_MEMO: dict = {}
+
+
+def _h62_parametros(k: int) -> dict:
+    """H62_0 · dos leyes distintas: la dimension y el numero de parametros.
+
+    La dimension del espacio de secciones crece exponencialmente,
+    `D(k) = 2^k - 1 - k`, pero el espectro queda codificado por un coeficiente
+    por bloque, `P(k) = sum_lambda m_lambda = (floor(k/2)+1)(k+1-floor(k/2))-3`,
+    que crece solo cuadraticamente. La forma propuesta fuera de este
+    repositorio, `floor(k^2/4) + floor((k-1)/2)`, confunde ambas leyes y no
+    reproduce ningun recuento medido para `k >= 4`.
+    """
+    censo = _h61_censo(k)
+    dimension = sum(f["m"] * f["f"] for f in censo)
+    parametros = sum(f["m"] for f in censo)
+    bloques = len(censo)
+    dimension_cerrada = 2 ** k - 1 - k
+    parametros_cerrados = (k // 2 + 1) * (k + 1 - k // 2) - 3
+    bloques_cerrados = k // 2 + 1
+    propuesta = k * k // 4 + (k - 1) // 2
+    return {
+        "k": k,
+        "medido": dimension,
+        "cerrado": dimension_cerrada,
+        "dimension_ok": dimension == dimension_cerrada,
+        "parametros": parametros,
+        "parametros_cerrado": parametros_cerrados,
+        "parametros_ok": parametros == parametros_cerrados,
+        "bloques": bloques,
+        "bloques_cerrado": bloques_cerrados,
+        "bloques_ok": bloques == bloques_cerrados,
+        "propuesta": propuesta,
+        "propuesta_falsada": propuesta != parametros,
+        "multiplicidades": [f["m"] for f in censo],
+        "copias": [f["f"] for f in censo],
+        "ok": (dimension == dimension_cerrada
+               and parametros == parametros_cerrados
+               and bloques == bloques_cerrados),
+    }
+
+
+def _h62_grados_estandar(k: int) -> list:
+    """Grados medidos de la factorizacion del bloque estandar `(k-1,1)`.
+
+    k=8 y k=9 vienen certificados por `_H61_CANDIDATOS`; k=10 y k=11 por
+    `_H62_CANDIDATOS`. Los tres casos anteriores (k=5 `1+2`, k=6 `2+2`,
+    k=7 `2+3`) se certificaron en los actos 60 y 61 y se citan aparte para
+    no repetir el coste de `_h60_bloques(7)`.
+    """
+    if k in (10, 11):
+        return sorted(len(f) - 1 for f in _H62_CANDIDATOS[k][1])
+    if k in (8, 9):
+        return sorted(len(f) - 1 for f in _H61_CANDIDATOS[k][1])
+    return []
+
+
+def ley_bloque_estandar(k_min: int = 8, k_max: int = 11) -> dict:
+    """H62_0 · el bloque `(k-1,1)` parte en `floor((k-2)/2)+ceil((k-2)/2)`.
+
+    Son `k-2` raices que se reparten en dos factores irreducibles de grados
+    casi iguales. La prediccion de "cubica persistente mas residuo" solo
+    acierta como multiconjunto en `k=7,8,9`; falla en `k=5,6` y vuelve a
+    fallar en `k=10,11`, donde el bloque da `4+4` y `4+5` en vez de `3+5` y
+    `3+6`. El quiebre no es de redondeo: cambia cuantas raices acompanan a la
+    cubica.
+    """
+    previos = {5: [1, 2], 6: [2, 2], 7: [2, 3]}
+    filas = []
+    for k in range(k_min, k_max + 1):
+        grados = _h62_grados_estandar(k)
+        izquierda = (k - 2) // 2
+        derecha = (k - 2) - izquierda
+        cubica = sorted([3, k - 5]) if k >= 5 else None
+        filas.append({
+            "k": k,
+            "grado": k - 2,
+            "grados": grados,
+            "prediccion": [izquierda, derecha],
+            "prediccion_cubica": cubica,
+            "ok": grados == [izquierda, derecha],
+            "difiere_cubica": (cubica is None
+                               or sorted(grados) != cubica),
+        })
+    anteriores = [{
+        "k": k,
+        "grados": grados,
+        "prediccion": [(k - 2) // 2, (k - 2) - (k - 2) // 2],
+        "ok": grados == [(k - 2) // 2, (k - 2) - (k - 2) // 2],
+        "difiere_cubica": sorted(grados) != sorted([3, k - 5]),
+        "fuente": "actos 60-61",
+    } for k, grados in sorted(previos.items())]
+    todas = filas + anteriores
+    salida = {
+        "k_min": k_min,
+        "k_max": k_max,
+        "filas": filas,
+        "anteriores": anteriores,
+        "verificado": (all(f["ok"] for f in filas)
+                       and all(f["ok"] for f in anteriores)),
+        "cubica_coincide_en": sorted(f["k"] for f in todas
+                                     if not f["difiere_cubica"]),
+        "cubica_falla_en": sorted(f["k"] for f in todas
+                                  if f["difiere_cubica"]),
+    }
+    return salida
+
+
+def _h62_trim(a: list) -> list:
+    """Quita ceros de cola; el cero queda como `[0]`."""
+    a = list(a)
+    while len(a) > 1 and a[-1] == 0:
+        a.pop()
+    return a
+
+
+def _h62_mod_p(a: list, m: list, p: int) -> list:
+    """Resto de `a` entre `m` en `F_p[x]` (coeficientes ascendentes)."""
+    a = [c % p for c in a]
+    m = _h62_trim([c % p for c in m])
+    inverso = pow(m[-1], p - 2, p)
+    m = [c * inverso % p for c in m]
+    a = _h62_trim(a)
+    while len(a) >= len(m) and not (len(a) == 1 and a[0] == 0):
+        coef = a[-1]
+        desplazamiento = len(a) - len(m)
+        if coef:
+            for i, c in enumerate(m):
+                a[desplazamiento + i] = (a[desplazamiento + i]
+                                         - coef * c) % p
+        a = _h62_trim(a)
+    return a
+
+
+def _h62_mul_mod_p(a: list, b: list, m: list, p: int) -> list:
+    """Producto en `F_p[x]/(m)`."""
+    producto = [0] * (len(a) + len(b) - 1)
+    for i, u in enumerate(a):
+        if u:
+            for j, v in enumerate(b):
+                producto[i + j] = (producto[i + j] + u * v) % p
+    return _h62_mod_p(producto, m, p)
+
+
+def _h62_pow_mod_p(a: list, e: int, m: list, p: int) -> list:
+    """Potencia modular por cuadrados."""
+    resultado = [1]
+    base = _h62_mod_p(a, m, p)
+    while e:
+        if e & 1:
+            resultado = _h62_mul_mod_p(resultado, base, m, p)
+        base = _h62_mul_mod_p(base, base, m, p)
+        e >>= 1
+    return resultado
+
+
+def _h62_gcd_p(a: list, b: list, p: int) -> list:
+    """Maximo comun divisor monico en `F_p[x]`."""
+    a = _h62_trim([c % p for c in a])
+    b = _h62_trim([c % p for c in b])
+    while not (len(b) == 1 and b[0] == 0):
+        a, b = b, _h62_mod_p(a, b, p)
+    inverso = pow(a[-1], p - 2, p)
+    return [c * inverso % p for c in a]
+
+
+def _h62_div_p(a: list, b: list, p: int) -> tuple:
+    """Cociente y resto en `F_p[x]`; `b` debe venir monico."""
+    a = [c % p for c in a]
+    b = _h62_trim([c % p for c in b])
+    cociente = [0] * max(1, len(a) - len(b) + 1)
+    resto = _h62_trim(a)
+    while len(resto) >= len(b) and not (len(resto) == 1 and resto[0] == 0):
+        coef = resto[-1]
+        desplazamiento = len(resto) - len(b)
+        cociente[desplazamiento] = coef
+        for i, c in enumerate(b):
+            resto[desplazamiento + i] = (resto[desplazamiento + i]
+                                         - coef * c) % p
+        resto = _h62_trim(resto)
+    return _h62_trim(cociente), resto
+
+
+def _h62_grados_mod_p(f: list, p: int):
+    """Grados de los factores irreducibles de `f` en `F_p[x]` (DDF).
+
+    Devuelve `None` si `f` no es libre de cuadrados modulo `p`; esos primos
+    se descartan porque Dedekind exige `p` fuera del discriminante.
+    """
+    f = _h62_trim([c % p for c in f])
+    if len(f) <= 1:
+        return []
+    derivada = [(i * f[i]) % p for i in range(1, len(f))]
+    if len(_h62_gcd_p(f, derivada, p)) > 1:
+        return None
+    resto = list(f)
+    grados = []
+    h = [0, 1]
+    d = 1
+    while len(resto) - 1 >= 2 * d:
+        h = _h62_pow_mod_p(h, p, resto, p)
+        diferencia = list(h)
+        while len(diferencia) < 2:
+            diferencia.append(0)
+        diferencia[1] = (diferencia[1] - 1) % p
+        g = _h62_gcd_p(resto, diferencia, p)
+        if len(g) > 1:
+            grado_g = len(g) - 1
+            if grado_g % d:
+                raise ValueError("DDF inconsistente en p=%d" % p)
+            grados += [d] * (grado_g // d)
+            resto, _ = _h62_div_p(resto, g, p)
+        d += 1
+    if len(resto) > 1:
+        grados.append(len(resto) - 1)
+    return sorted(grados)
+
+
+def _h62_primos_hasta(limite: int) -> tuple:
+    """Primos en `[2, limite]` por criba entera."""
+    if limite < 2:
+        return ()
+    criba = [True] * (limite + 1)
+    criba[0] = criba[1] = False
+    for i in range(2, isqrt(limite) + 1):
+        if criba[i]:
+            for j in range(i * i, limite + 1, i):
+                criba[j] = False
+    return tuple(i for i, primo in enumerate(criba) if primo)
+
+
+def _h62_testigos(f: list, limite: int = 600,
+                  buscar_transposicion: bool = True) -> dict:
+    """H62_1 · testigos de Dedekind para el grupo de `f`.
+
+    Un primo con factorizacion `[n]` certifica a la vez irreducibilidad sobre
+    `Q` y un `n`-ciclo. Un primo con tipo `(2,1^(n-2))` da una transposicion.
+    Si ambos existen, el grupo contiene un `n`-ciclo y una transposicion; sus
+    conjugados por el ciclo generan todas las transposiciones adyacentes y el
+    grupo es `S_n`. Se excluyen los primos que dividen al discriminante o al
+    coeficiente lider, donde Dedekind no aplica.
+    """
+    f = [int(c) for c in f]
+    n = len(f) - 1
+    disco = _h59_discriminante([Fraction(c) for c in f])
+    lider = f[-1]
+    primo_irreducible = None
+    primo_transposicion = None
+    tipos = {}
+    for p in _h62_primos_hasta(limite):
+        if disco % p == 0 or lider % p == 0:
+            continue
+        grados = _h62_grados_mod_p(f, p)
+        if grados is None or sum(grados) != n:
+            continue
+        tipo = tuple(grados)
+        if tipo not in tipos:
+            tipos[tipo] = p
+        if primo_irreducible is None and tipo == (n,):
+            primo_irreducible = p
+        if (buscar_transposicion and n >= 5 and primo_transposicion is None
+                and grados.count(1) == n - 2 and grados.count(2) == 1):
+            primo_transposicion = p
+        if primo_irreducible is not None and (
+                primo_transposicion is not None or not buscar_transposicion
+                or n < 5):
+            break
+    return {
+        "n": n,
+        "discriminante": disco,
+        "primo_irreducible": primo_irreducible,
+        "primo_transposicion": primo_transposicion,
+        "tipos": {str(t): p for t, p in sorted(tipos.items())},
+        "sn": (n >= 2 and primo_irreducible is not None
+               and (n <= 4 or primo_transposicion is not None)),
+    }
+
+
+def _h62_detalle_factor(f: list, completo: bool = True) -> dict:
+    """Discriminante, irreducibilidad y testigos de Dedekind de un factor."""
+    grado = len(f) - 1
+    if grado == 1:
+        return {"grado": 1, "raiz": Fraction(-f[0], f[1])}
+    disco = _h59_discriminante([Fraction(c) for c in f])
+    detalle = {
+        "grado": grado,
+        "discriminante": disco,
+        "cuadrado": _h59_es_cuadrado(disco),
+        "irreducible": True,
+    }
+    if grado >= 2:
+        testigos = _h62_testigos(
+            f, buscar_transposicion=(completo and grado >= 5))
+        detalle["primo_irreducible"] = testigos["primo_irreducible"]
+        detalle["irreducible"] = testigos["primo_irreducible"] is not None
+        if grado == 5:
+            detalle["primo_transposicion"] = testigos["primo_transposicion"]
+            detalle["tipos"] = testigos["tipos"]
+            detalle["s5"] = (completo and testigos["primo_irreducible"]
+                             is not None
+                             and testigos["primo_transposicion"] is not None)
+    if grado == 4:
+        resolvente = _h61_resolvente_cuartica([Fraction(c) for c in f])
+        irr_res, primo_res = _h61_irreducible_mod(
+            resolvente, _h61_primos_hasta(200))
+        detalle["resolvente"] = resolvente
+        detalle["resolvente_irreducible"] = irr_res
+        detalle["primo_resolvente"] = primo_res
+    return detalle
+
+
+def _h62_mismo_cuerpo_cuadratico(a: int, b: int) -> bool:
+    """`Q(sqrt(a)) = Q(sqrt(b))` sin factorizar: `a*b` es cuadrado perfecto."""
+    producto = a * b
+    if producto <= 0:
+        return False
+    raiz = isqrt(producto)
+    return raiz * raiz == producto
+
+
+def _h62_grupo_bloque(detalles: list, ciclotomico: dict | None = None) -> tuple:
+    """Grupo del bloque como producto directo de los grupos de sus factores.
+
+    Devuelve `(etiqueta, abeliano, orden, motivo)`. Dos factores con el mismo
+    cuerpo cuadratico no dan producto directo: la interseccion contiene ese
+    cuerpo y solo se etiquetan los casos que colapsan de forma conocida.
+    """
+    if ciclotomico is not None:
+        return (ciclotomico["etiqueta"], True, ciclotomico["orden"],
+                ciclotomico["motivo"])
+    partes = []
+    for f in detalles:
+        grado = f["grado"]
+        if grado == 1:
+            continue
+        if grado == 2:
+            if not f.get("irreducible", True):
+                return ("reducible", False, 1, "cuadratica reducible")
+            partes.append(("C2", 2, f["discriminante"]))
+        elif grado == 3:
+            if not f.get("irreducible"):
+                return ("reducible", False, 1, "cubica reducible sobre Q")
+            if f["cuadrado"]:
+                partes.append(("C3", 3, f["discriminante"]))
+            else:
+                partes.append(("S3", 6, f["discriminante"]))
+        elif grado == 4:
+            if not f.get("irreducible"):
+                return ("reducible", False, 1, "cuartica reducible sobre Q")
+            if f["cuadrado"]:
+                return ("A4/V4", False, 12,
+                        "cuartica irreducible con discriminante cuadrado")
+            if f.get("resolvente_irreducible"):
+                partes.append(("S4", 24, f["discriminante"]))
+            else:
+                return ("C4/D4", False, 4,
+                        "resolvente cubica reducible: C4 y D4 no se separan")
+        elif grado == 5:
+            if not f.get("irreducible"):
+                return ("reducible", False, 1, "quintica reducible sobre Q")
+            if f.get("s5"):
+                partes.append(("S5", 120, f["discriminante"]))
+            else:
+                return ("subgrupo de S5", False, 5,
+                        "sin testigo de transposicion no se certifica S5")
+        else:
+            return ("grado%d" % grado, False, 1, "grado no contemplado")
+    if not partes:
+        return ("trivial", True, 1, "todos los factores son lineales")
+    for i in range(len(partes)):
+        for j in range(i + 1, len(partes)):
+            if _h62_mismo_cuerpo_cuadratico(partes[i][2], partes[j][2]):
+                etiquetas = sorted([partes[i][0], partes[j][0]])
+                if etiquetas == ["C2", "C2"]:
+                    return ("C2", True, 2,
+                            "dos cuadraticas del mismo cuerpo cuadratico")
+                if etiquetas == ["C2", "S3"]:
+                    return ("S3", False, 6,
+                            "la cuadratica esta contenida en el cuerpo S3")
+                if etiquetas == ["S3", "S3"]:
+                    return ("S3", False, 6,
+                            "dos S3 del mismo cuerpo cuadratico")
+                return ("indeterminado", False, 1,
+                        "factores con el mismo cuerpo cuadratico")
+    partes.sort(key=lambda p: (0 if p[0] not in ("C2", "C3") else 1, p[1]))
+    etiqueta = " x ".join(p[0] for p in partes)
+    if etiqueta == "C2 x C2":
+        etiqueta = "V4=(C2)^2"
+    orden = 1
+    for p in partes:
+        orden *= p[1]
+    abeliano = all(p[0] in ("C2", "C3") for p in partes)
+    motivo = ("factores con cuerpos cuadraticos Q(sqrt(d_i)) distintos; "
+              "la interseccion es Q y el producto es directo")
+    return (etiqueta, abeliano, orden, motivo)
+
+
+def _h62_resto(poly: list, modulo: list) -> list:
+    """Resto de `poly` entre `modulo` sobre `Q` (coeficientes ascendentes)."""
+    a = [Fraction(c) for c in poly]
+    m = [Fraction(c) for c in modulo]
+    a = _h62_trim(a)
+    while len(a) >= len(m) and not (len(a) == 1 and a[0] == 0):
+        coef = a[-1] / m[-1]
+        desplazamiento = len(a) - len(m)
+        for i in range(len(m)):
+            a[desplazamiento + i] -= coef * m[i]
+        a = _h62_trim(a)
+    return a
+
+
+def _h62_componer_beta(g: list, N: int) -> list:
+    """`g(4x - x^2/N)` en coeficientes racionales."""
+    base = [Fraction(0), Fraction(4), Fraction(-1, N)]
+    acumulado = [Fraction(0)]
+    potencia = [Fraction(1)]
+    for coef in g:
+        if len(acumulado) < len(potencia):
+            acumulado += [Fraction(0)] * (len(potencia) - len(acumulado))
+        for i, v in enumerate(potencia):
+            acumulado[i] += coef * v
+        nueva = [Fraction(0)] * (len(potencia) + 2)
+        for i, u in enumerate(potencia):
+            for j, v in enumerate(base):
+                nueva[i + j] += u * v
+        potencia = nueva
+    return _h62_trim(acumulado)
+
+
+def cuerpo_k11_j0() -> dict:
+    """H62_3 · las dos quinticas de `k=11, j=0` definen el mismo cuerpo.
+
+    Si `alpha` es raiz de `f1`, entonces `beta = 4*alpha - alpha^2/11!` es
+    raiz de `f0`: el resto de `f0(beta)` modulo `f1` es cero. Ambas quinticas
+    son irreducibles de grado 5, luego `Q(alpha)` y `Q(beta)` tienen el mismo
+    grado y uno contiene al otro; son el mismo cuerpo. El grupo del bloque es
+    entonces `C5` y no `C5 x C5`.
+    """
+    f0 = [-1114734071311229672548183572480000000000,
+          139632193877168218963968000000000,
+          -4897313197150961664000000, 70107440578560000,
+          -439084800, 1]
+    f1 = [-101339461028293606595289415680000000000,
+          38081507421045877899264000000000,
+          -2226051453250437120000000, 44613825822720000,
+          -359251200, 1]
+    N = factorial(11)
+    ida = _h62_resto(_h62_componer_beta([Fraction(c) for c in f0], N),
+                     [Fraction(c) for c in f1])
+    vuelta = _h62_resto(_h62_componer_beta([Fraction(c) for c in f1], N),
+                        [Fraction(c) for c in f0])
+    cero = lambda r: len(r) == 1 and r[0] == 0  # noqa: E731
+    discos = [_h59_discriminante([Fraction(c) for c in f]) for f in (f0, f1)]
+    irr = []
+    for f, disco in zip((f0, f1), discos):
+        testigo = None
+        for p in _h62_primos_hasta(200):
+            if disco % p == 0 or f[-1] % p == 0:
+                continue
+            if _h62_grados_mod_p(f, p) == [5]:
+                testigo = p
+                break
+        irr.append(testigo)
+    mismo = (cero(ida) and irr[0] is not None and irr[1] is not None
+             and len(f0) - 1 == len(f1) - 1 == 5)
+    return {
+        "N": N,
+        "beta": "4*alpha - alpha^2/N",
+        "f0_en_f1": cero(ida),
+        "f1_en_f0": cero(vuelta),
+        "irreducibles": irr,
+        "discriminantes": discos,
+        "discriminantes_cuadrados": [_h59_es_cuadrado(d) for d in discos],
+        "mismo_cuerpo": mismo,
+        "grupo": "C5",
+        "motivo": ("alpha raiz de f1 -> beta raiz de f0; beta vive en "
+                   "Q(alpha) y ambos cuerpos tienen grado 5, luego coinciden; "
+                   "el bloque ciclotomico (Z/22)^*/{+-1} es C5"),
+    }
+
+
+def motor_dedekind() -> dict:
+    """H62_1 · el test de Dedekind certifica `S5` y no confunde `F20`.
+
+    `x^5 - x - 1` tiene testigos de 5-ciclo y de transposicion: `S5`.
+    `x^5 - 2` muestra 5-ciclos, `(1,4)`, `(1,2,2)` y la identidad, pero
+    ninguna transposicion; sin ese testigo el motor no certifica nada, que es
+    la respuesta correcta para `F20`.
+    """
+    controles = []
+    for nombre, polinomio, esperado in (
+            ("x^5 - x - 1", [-1, -1, 0, 0, 0, 1], "S5"),
+            ("x^5 - 2", [-2, 0, 0, 0, 0, 1], "no certificado")):
+        testigos = _h62_testigos(polinomio)
+        grupo = "S5" if testigos["sn"] else "no certificado"
+        controles.append({
+            "nombre": nombre,
+            "polinomio": polinomio,
+            "grupo": grupo,
+            "primo_irreducible": testigos["primo_irreducible"],
+            "primo_transposicion": testigos["primo_transposicion"],
+            "tipos": testigos["tipos"],
+            "ok": grupo == esperado,
+        })
+    quintica = _H62_CANDIDATOS[11][1][1]
+    testigos = _h62_testigos(quintica)
+    quinta = {
+        "polinomio": quintica,
+        "grupo": "S5" if testigos["sn"] else "no certificado",
+        "primo_irreducible": testigos["primo_irreducible"],
+        "primo_transposicion": testigos["primo_transposicion"],
+        "discriminante": testigos["discriminante"],
+    }
+    salida = {
+        "controles": controles,
+        "quintica_k11": quinta,
+        "verificado": (all(c["ok"] for c in controles)
+                       and quinta["grupo"] == "S5"),
+    }
+    return salida
+
+
+_H62_CANDIDATOS = {
+    10: {
+        0: [[-7257600, 1],
+            [13168189440000, -10886400, 1],
+            [65840947200000, -18144000, 1],
+            [173401213127727513600000000, -573416710078464000000,
+             250195599360000, -29030400, 1]],
+        1: [[29651607444841404825600000000, -57929423135676825600000,
+             22292427902976000, -2907757440, 121],
+            [866139059572998930432000000000, -695518630780796928000000,
+             170363450880000000, -16286054400, 533]],
+        2: [[-4086003642673397760000, 2247019846041600, -372314880, 19],
+            [33716330053370340861542400000, -30371179882651582464000,
+             8639649091584000, -966712320, 37]],
+        3: [[40382447616000, -13063680, 1],
+            [-26876041201377607680000, 14439709812326400,
+             -2371057920, 121]],
+        4: [[-6531840, 1], [1175655953203200, -378846720, 29]],
+        5: [[-6531840, 1]],
+    },
+    11: {
+        0: [[-1114734071311229672548183572480000000000,
+             139632193877168218963968000000000,
+             -4897313197150961664000000, 70107440578560000,
+             -439084800, 1],
+            [-101339461028293606595289415680000000000,
+             38081507421045877899264000000000,
+             -2226051453250437120000000, 44613825822720000,
+             -359251200, 1]],
+        1: [[33958549550927310852037017600000000000,
+             -2865347990035925513011200000000,
+             72336506651755315200000, -703365550272000, 2318273],
+            [-24046475885344088052012482404810752000000000000,
+             5244304922131819406625299496960000000000,
+             -240331378763569613965885440000000,
+             4198889649294692352000000, -31193887475520000, 82956653]],
+        2: [[169536506399439665607475200000000,
+             -15416376855673031884800000, 441899582648832000,
+             -4964198400, 19],
+            [18548895907456022733520896000000000,
+             -1182646621566163353600000000, 25596784228055040000,
+             -227685427200, 713]],
+        3: [[-689803372778666065920000000, 28750424040898560000,
+             -377692761600, 1577],
+            [-238877209751401267200000000, 12874854852034560000,
+             -211827571200, 1081]],
+        4: [[125585022689280000, -4049740800, 31],
+            [227849181880320000, -5907686400, 37]],
+        5: [[-79833600, 1], [-65318400, 1]],
+    },
+}
+
+
+def _h62_espectro(k: int) -> dict:
+    """H62_2/H62_3 · bloques certificados, multiplicidades y grupos de `k`."""
+    clave = ("h62_espectro", k)
+    if clave in _H62_MEMO:
+        return copy.deepcopy(_H62_MEMO[clave])
+    candidatos = _H62_CANDIDATOS[k]
+    medido = _h61_bloques(k)
+    por_j = {b["j"]: b for b in medido["bloques"]}
+    tipos = []
+    for j in sorted(candidatos):
+        bloque = por_j[j]
+        certificado = _h60_factoriza(bloque["polinomio"], candidatos[j])
+        if not certificado["producto_ok"]:
+            raise ValueError("factorizacion no certificada en k=%d j=%d"
+                             % (k, j))
+        detalles = [_h62_detalle_factor(f, completo=(j > 0))
+                    for f in candidatos[j]]
+        if j == 0:
+            ciclotomico = _h61_grupo_ciclotomico(k)
+            grupo, abeliano, orden, motivo = _h62_grupo_bloque(
+                detalles, ciclotomico=ciclotomico)
+        else:
+            grupo, abeliano, orden, motivo = _h62_grupo_bloque(detalles)
+        tipos.append({
+            "j": j,
+            "lambda": list(bloque["lambda"]),
+            "dimension": bloque["dimension"],
+            "niveles": bloque["niveles"],
+            "polinomio": bloque["polinomio"],
+            "factorizacion": certificado,
+            "factores": detalles,
+            "grupo": grupo,
+            "abeliano": abeliano,
+            "orden": orden,
+            "motivo": motivo,
+        })
+    censo = _h61_censo(k)
+    multiplicidades = [{
+        "lambda": list(f["lambda"]),
+        "j": f["j"],
+        "f_lambda": f["f"],
+        "dimension": f["m"],
+        "aporte": f["aporte"],
+    } for f in censo]
+    camino, _ = _h59_camino_laplaciano(k)
+    escalado = _h61_escala(camino, factorial(k))
+    j0_chebyshev = escalado == por_j[0]["polinomio"]
+    estandar = sorted(len(f) - 1 for f in candidatos[1])
+    leyes = {
+        "dimensiones": [t["dimension"] for t in tipos]
+        == [b["dimension"] for b in medido["bloques"]],
+        "copias_f_lambda": [m["f_lambda"] for m in multiplicidades]
+        == [f["f"] for f in censo],
+        "dimension_total": sum(f["aporte"] for f in censo)
+        == medido["dimension"],
+        "factorizaciones_exactas": all(
+            t["factorizacion"]["producto_ok"] for t in tipos),
+        "factores_irreducibles": all(
+            f.get("irreducible", True) for t in tipos for f in t["factores"]),
+        "j0_chebyshev_escalado": j0_chebyshev,
+        "grado_igual_dimension": all(
+            len(t["polinomio"]) - 1 == t["dimension"] for t in tipos),
+        "grupos_certificados": all(
+            t["grupo"] not in ("indeterminado", "reducible",
+                               "subgrupo de S5", "A4/V4", "C4/D4")
+            for t in tipos),
+        "bloque_estandar": estandar == [(k - 2) // 2,
+                                        (k - 2) - (k - 2) // 2],
+    }
+    salida = {
+        "metodo": "h62-espectro-%d-v1" % k,
+        "k": k,
+        "dimension": medido["dimension"],
+        "tipos": tipos,
+        "multiplicidades": multiplicidades,
+        "copias_totales": sum(f["f"] for f in censo),
+        "dimension_total": sum(f["aporte"] for f in censo),
+        "j0_chebyshev_escalado": j0_chebyshev,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+    _H62_MEMO[clave] = salida
+    return copy.deepcopy(salida)
+
+
+def bloques_k10() -> dict:
+    """H62_2 · espectro exacto `k=10`: seis bloques, total 1013.
+
+    El bloque estandar `(9,1)` parte en `4+4` y su grupo es `S4 x S4`; los
+    factores tienen cuerpos cuadraticos distintos y son independientes.
+    """
+    return _h62_espectro(10)
+
+
+def bloques_k11() -> dict:
+    """H62_3 · espectro exacto `k=11`: seis bloques, total 2036.
+
+    El bloque estandar `(10,1)` parte en `4+5`: un `S4` y una quintica `S5`.
+    Es el primer bloque no resoluble del espectro; el `j=0` colapsa a `C5`
+    porque sus dos quinticas comparten cuerpo.
+    """
+    return _h62_espectro(11)
+
+
 def acoplamiento_k(raiz: Path, union: dict,
                    clases: tuple[str, ...] = CLASES_K,
                    clasificador=clase_k) -> dict:
@@ -18498,6 +19189,82 @@ def _self_test() -> int:
                       "k=9: bloques 8/7/6/4/2, copias 1/8/27/48/42; "
                       "C3, S3xS4, S3xS3, V4, trivial; j0 = 9! Q_9(x/9!)",
                       None))
+        # H62_0 · parametros y bloque estandar; H62_1 · Dedekind;
+        # H62_2 · k=10; H62_3 · k=11 y cuerpo comun de j=0.
+        _par62 = [_h62_parametros(k) for k in range(3, 14)]
+        ok_par62 = (
+            all(f["ok"] for f in _par62)
+            and [_par62[0]["cerrado"], _par62[-1]["cerrado"]] == [4, 8178]
+            and [_par62[0]["parametros_cerrado"],
+                 _par62[-1]["parametros_cerrado"]] == [3, 53]
+            and all(f["propuesta_falsada"] for f in _par62 if f["k"] >= 4))
+        casos.append(("ley_parametros", ok_par62,
+                      "dim Q=2^k-1-k y P(k)=(floor(k/2)+1)(k+1-floor(k/2))-3 "
+                      "en k=3..13; la forma floor(k^2/4)+floor((k-1)/2) "
+                      "no reproduce P para k>=4", None))
+        _est62 = ley_bloque_estandar(8, 11)
+        ok_est62 = (
+            _est62["verificado"] is True
+            and [f["grados"] for f in _est62["filas"]]
+            == [[3, 3], [3, 4], [4, 4], [4, 5]]
+            and _est62["cubica_coincide_en"] == [7, 8, 9]
+            and _est62["cubica_falla_en"] == [5, 6, 10, 11]
+            and [f["grados"] for f in _est62["anteriores"]]
+            == [[1, 2], [2, 2], [2, 3]])
+        casos.append(("bloque_estandar", ok_est62,
+                      "(k-1,1) parte en floor/ceil((k-2)/2) en k=8..11; "
+                      "3+residuo solo vale en k=7,8,9; falla en 10 y 11",
+                      None))
+        _dd62 = motor_dedekind()
+        ok_dd62 = (
+            _dd62["verificado"] is True
+            and [c["grupo"] for c in _dd62["controles"]]
+            == ["S5", "no certificado"]
+            and _dd62["controles"][0]["primo_transposicion"] is not None
+            and _dd62["controles"][1]["primo_transposicion"] is None
+            and _dd62["quintica_k11"]["grupo"] == "S5")
+        casos.append(("dedekind_s5", ok_dd62,
+                      "n-ciclo + transposicion certifican S5; x^5-2 (F20) "
+                      "queda sin certificar", None))
+        _b1062 = bloques_k10()
+        ok_b1062 = (
+            _b1062["verificado"] is True
+            and [t["dimension"] for t in _b1062["tipos"]]
+            == [9, 8, 7, 5, 3, 1]
+            and [t["grupo"] for t in _b1062["tipos"]]
+            == ["C4", "S4 x S4", "S3 x S4", "S3 x C2", "C2", "trivial"]
+            and [t["orden"] for t in _b1062["tipos"]]
+            == [4, 576, 144, 12, 2, 1]
+            and _b1062["dimension_total"] == 1013
+            and _b1062["j0_chebyshev_escalado"] is True)
+        casos.append(("bloques_k10", ok_b1062,
+                      "k=10: bloques 9/8/7/5/3/1; C4, S4xS4, S3xS4, "
+                      "S3xC2, C2, trivial; total 1013", None))
+        _b1162 = bloques_k11()
+        ok_b1162 = (
+            _b1162["verificado"] is True
+            and [t["dimension"] for t in _b1162["tipos"]]
+            == [10, 9, 8, 6, 4, 2]
+            and [t["grupo"] for t in _b1162["tipos"]]
+            == ["C5", "S4 x S5", "S4 x S4", "S3 x S3", "V4=(C2)^2",
+                "trivial"]
+            and [t["orden"] for t in _b1162["tipos"]]
+            == [5, 2880, 576, 36, 4, 1]
+            and _b1162["dimension_total"] == 2036
+            and _b1162["j0_chebyshev_escalado"] is True)
+        casos.append(("bloques_k11", ok_b1162,
+                      "k=11: bloques 10/9/8/6/4/2; C5, S4xS5, S4xS4, "
+                      "S3xS3, V4, trivial; total 2036; S5 no resoluble", None))
+        _cu62 = cuerpo_k11_j0()
+        ok_cu62 = (
+            _cu62["mismo_cuerpo"] is True
+            and _cu62["f0_en_f1"] is True
+            and _cu62["f1_en_f0"] is False
+            and all(_cu62["discriminantes_cuadrados"])
+            and _cu62["grupo"] == "C5")
+        casos.append(("cuerpo_k11_j0", ok_cu62,
+                      "las dos quinticas de k=11 j=0 comparten cuerpo via "
+                      "beta=4a-a^2/11!; el bloque es C5, no C5xC5", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
