@@ -9,6 +9,7 @@ manifiesto. No conoce ni necesita rutas, hashes ni recibos de otros repositorios
 Uso: python3 verificar_recibo_autonomo.py [DIR] [--self-test]
 Codigos: 0 APTO, 1 NO_APTO, 2 INDETERMINADO, 3 el paquete no cierra.
 """
+import copy
 import hashlib
 import json
 import sys
@@ -7161,6 +7162,23 @@ def nucleolo_k(ak, g, clases, phi, e):
                 or ak.get("resistencia_media")
                 != _nk_resistencia_media(_k56)):
             e.append("resistencia_media: no coincide")
+    if ak.get("pares_nivel_espectral") is not None:
+        _k57 = len(clases)
+        if (not (3 <= _k57 <= 5)
+                or ak.get("pares_nivel_espectral")
+                != _nk_pares_nivel_espectral(_k57)):
+            e.append("pares_nivel_espectral: no coincide")
+    if ak.get("pencil_global_espectral") is not None:
+        _k57 = len(clases)
+        if (not (3 <= _k57 <= 5)
+                or ak.get("pencil_global_espectral")
+                != _nk_pencil_global_espectral(_k57)):
+            e.append("pencil_global_espectral: no coincide")
+    if ak.get("energia_green") is not None:
+        _k57 = len(clases)
+        if (not (3 <= _k57 <= 5)
+                or ak.get("energia_green") != _nk_energia_green(_k57)):
+            e.append("energia_green: no coincide")
     if ak.get("dualidad_bondareva") != _nk_dualidad(g, clases):
         e.append("dualidad_bondareva: no coincide")
     if ak.get("sensibilidad_dual") != _nk_sensibilidad(g, clases):
@@ -7245,7 +7263,8 @@ def acop_k(c, e):
                       "conservacion_grados_libertad"} & set(ak))
     extra = extra | ({"energia_gram_phi", "espectro_permutoedro",
                       "kirchhoff_permutoedro", "resistencias_por_nivel",
-                      "resistencia_media"} & set(ak))
+                      "resistencia_media", "pares_nivel_espectral",
+                      "pencil_global_espectral", "energia_green"} & set(ak))
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),
         "acoplamiento_k: claves")
@@ -8804,6 +8823,659 @@ def _nk_resistencia_media(k):
         "media_ordenada": _nk_rat(media_ordenada),
         "media_aristas": _nk_rat(media_aristas),
         "bloques": partes,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+_NK_H57_MEMO: dict = {}
+
+
+def _nk_h57_det_bareiss(M: list) -> int:
+    """Determinante entero por eliminacion de Bareiss (sin divisiones)."""
+    n = len(M)
+    A = [[int(x) for x in fila] for fila in M]
+    signo = 1
+    prev = 1
+    for k in range(n - 1):
+        if A[k][k] == 0:
+            cambio = next((i for i in range(k + 1, n) if A[i][k] != 0), None)
+            if cambio is None:
+                return 0
+            A[k], A[cambio] = A[cambio], A[k]
+            signo = -signo
+        for i in range(k + 1, n):
+            for j in range(k + 1, n):
+                A[i][j] = (A[i][j] * A[k][k] - A[i][k] * A[k][j]) // prev
+            A[i][k] = 0
+        prev = A[k][k]
+    return signo * A[n - 1][n - 1]
+
+
+def _nk_h57_solve_bareiss(M: list, b: list) -> list:
+    """Solucion exacta de `M x = b` por Bareiss, con `M` entera."""
+    n = len(M)
+    A = [[int(M[i][j]) for j in range(n)] + [int(b[i])] for i in range(n)]
+    prev = 1
+    for k in range(n - 1):
+        if A[k][k] == 0:
+            cambio = next(i for i in range(k + 1, n) if A[i][k] != 0)
+            A[k], A[cambio] = A[cambio], A[k]
+        for i in range(k + 1, n):
+            for j in range(k + 1, n + 1):
+                A[i][j] = (A[i][j] * A[k][k] - A[i][k] * A[k][j]) // prev
+            A[i][k] = 0
+        prev = A[k][k]
+    x = [Fraction(0)] * n
+    for i in range(n - 1, -1, -1):
+        s = Fraction(A[i][n]) - sum(Fraction(A[i][j]) * x[j]
+                                   for j in range(i + 1, n))
+        x[i] = s / Fraction(A[i][i])
+    return x
+
+
+def _nk_h57_interpola(xs: list, ys: list) -> list:
+    """Interpolacion de Newton exacta; devuelve coeficientes ascendentes."""
+    n = len(xs)
+    coef = [Fraction(y) for y in ys]
+    for j in range(1, n):
+        for i in range(n - 1, j - 1, -1):
+            coef[i] = (coef[i] - coef[i - 1]) / Fraction(xs[i] - xs[i - j])
+    out = [Fraction(0)] * n
+    base = [Fraction(1)]
+    for i in range(n):
+        for d, c in enumerate(base):
+            out[d] += coef[i] * c
+        nuevo = [Fraction(0)] + base
+        for d in range(len(base)):
+            nuevo[d] -= Fraction(xs[i]) * base[d]
+        base = nuevo
+    return out
+
+
+def _nk_h57_limpiar(p: list) -> list:
+    """Coeficientes enteros primitivos y signo del lider positivo."""
+    den = 1
+    for c in p:
+        den = den * c.denominator // gcd(den, c.denominator)
+    q = [int(c * den) for c in p]
+    g = 0
+    for v in q:
+        g = gcd(g, abs(v))
+    if g:
+        q = [v // g for v in q]
+    if q[-1] < 0:
+        q = [-v for v in q]
+    return q
+
+
+def _nk_h57_signo(p: list, num: int, den: int) -> int:
+    """Signo exacto de `p(num/den)` con `p` entero y ascendente."""
+    n = len(p) - 1
+    s = 0
+    for i, c in enumerate(p):
+        s += c * (num ** i) * (den ** (n - i))
+    return 0 if s == 0 else (1 if s > 0 else -1)
+
+
+def _nk_h57_divmod(a: list, b: list) -> tuple:
+    """Division exacta de polinomios con coeficientes `Fraction`."""
+    a = [Fraction(x) for x in a]
+    b = [Fraction(x) for x in b]
+    while len(a) > 1 and a[-1] == 0:
+        a.pop()
+    while len(b) > 1 and b[-1] == 0:
+        b.pop()
+    q = [Fraction(0)] * max(1, len(a) - len(b) + 1)
+    r = a[:]
+    db = len(b) - 1
+    while len(r) - 1 >= db and any(r):
+        d = len(r) - 1 - db
+        c = r[-1] / b[-1]
+        q[d] = c
+        for i in range(len(b)):
+            r[d + i] -= c * b[i]
+        while len(r) > 1 and r[-1] == 0:
+            r.pop()
+    return q, r
+
+
+def _nk_h57_sturm(p: list) -> list:
+    """Sucesion de Sturm de la parte libre de cuadrados de `p`."""
+    a = [Fraction(x) for x in _nk_h57_limpiar(p)]
+    d = [i * a[i] for i in range(1, len(a))] or [Fraction(0)]
+
+    def mcd(x, y):
+        x, y = x[:], y[:]
+        while any(y):
+            _, r = _nk_h57_divmod(x, y)
+            x, y = y, r
+        return [t / x[-1] for t in x] if any(x) else x
+
+    libre, _ = _nk_h57_divmod(a, mcd(a, d))
+    while len(libre) > 1 and libre[-1] == 0:
+        libre.pop()
+    d1 = [i * libre[i] for i in range(1, len(libre))] or [Fraction(0)]
+    seq = [libre, d1]
+    while any(seq[-1]):
+        _, r = _nk_h57_divmod(seq[-2], seq[-1])
+        if not any(r):
+            break
+        seq.append([-x for x in r])
+    return seq
+
+
+def _nk_h57_entero(p: list) -> list:
+    """Escala un polinomio racional a coeficientes enteros (factor positivo)."""
+    den = 1
+    for c in p:
+        den = den * c.denominator // gcd(den, c.denominator)
+    return [int(c * den) for c in p]
+
+
+def _nk_h57_variaciones(seq: list, num: int, den: int) -> int:
+    """Cambios de signo de la sucesion evaluada en `num/den`."""
+    sig = []
+    for p in seq:
+        s = _nk_h57_signo(_nk_h57_entero(p), num, den)
+        if s:
+            sig.append(s)
+    return sum(1 for i in range(len(sig) - 1) if sig[i] != sig[i + 1])
+
+
+def _nk_h57_cuenta(seq: list, lo: tuple, hi: tuple) -> int:
+    """Raices distintas en `(lo, hi]` por el teorema de Sturm."""
+    return (_nk_h57_variaciones(seq, lo[0], lo[1])
+            - _nk_h57_variaciones(seq, hi[0], hi[1]))
+
+
+def _nk_h57_fraccion_continua(m: Fraction, cota: int) -> Fraction:
+    """Fraccion `p/q` con `q <= cota` mas proxima a `m`."""
+    p0, q0, p1, q1 = 0, 1, 1, 0
+    x = m
+    while True:
+        a = x.numerator // x.denominator
+        p2, q2 = a * p1 + p0, a * q1 + q0
+        if q2 > cota:
+            k = (cota - q0) // q1 if q1 else 0
+            cand = (k * p1 + p0, k * q1 + q0)
+            if 0 < cand[1] <= cota:
+                return Fraction(cand[0], cand[1])
+            return Fraction(p1, q1)
+        p0, q0, p1, q1 = p1, q1, p2, q2
+        resto = x - a
+        if resto == 0:
+            return Fraction(p1, q1)
+        x = 1 / resto
+
+
+def _nk_h57_raices_racionales(p: list, cota_den: int = 10 ** 6) -> tuple:
+    """Todas las raices racionales de `p` (ascendente entero) con multiplicidad.
+
+    Aisla cada raiz real con Sturm y reconstruye el candidato racional por
+    fracciones continuas; exige que la reconstruccion sea raiz exacta y que
+    las multiplicidades sumen el grado. Si alguna raiz real no fuese racional
+    la funcion aborta en vez de devolver una aproximacion.
+    """
+    base = _nk_h57_limpiar(p)
+    seq = _nk_h57_sturm(base)
+    lc = abs(base[-1])
+    cota = Fraction(1) + max(Fraction(abs(c), lc) for c in base[:-1])
+    hojas = []
+
+    def partir(lo, hi, cuantas):
+        if cuantas == 0:
+            return
+        if cuantas == 1:
+            while hi - lo > Fraction(1, 2 * cota_den):
+                med = (lo + hi) / 2
+                if _nk_h57_cuenta(seq, (lo.numerator, lo.denominator),
+                               (med.numerator, med.denominator)) >= 1:
+                    hi = med
+                else:
+                    lo = med
+            hojas.append((lo, hi))
+            return
+        med = (lo + hi) / 2
+        izq = _nk_h57_cuenta(seq, (lo.numerator, lo.denominator),
+                          (med.numerator, med.denominator))
+        partir(lo, med, izq)
+        partir(med, hi, cuantas - izq)
+
+    partir(-cota, cota, _nk_h57_cuenta(seq, (-cota.numerator, cota.denominator),
+                                    (cota.numerator, cota.denominator)))
+    raices = []
+    for lo, hi in hojas:
+        cand = _nk_h57_fraccion_continua((lo + hi) / 2, cota_den)
+        if lo < cand < hi and _nk_h57_signo(base, cand.numerator,
+                                         cand.denominator) == 0:
+            raices.append(cand)
+            continue
+        hallada = None
+        for q in range(1, cota_den + 1):
+            desde = lo * q
+            n0 = -((-desde.numerator) // desde.denominator)
+            for n in (n0 - 1, n0, n0 + 1):
+                alt = Fraction(n, q)
+                if lo < alt < hi and _nk_h57_signo(base, n, q) == 0:
+                    hallada = alt
+                    break
+            if hallada is not None:
+                break
+        if hallada is None:
+            raise ValueError("raiz real no racional en el nivel")
+        raices.append(hallada)
+    raices = sorted(set(raices))
+    mult = {}
+    resto = [Fraction(x) for x in base]
+    for a in raices:
+        m = 0
+        while True:
+            q, r = _nk_h57_divmod(resto, [-a, Fraction(1)])
+            if any(r):
+                break
+            resto = q
+            m += 1
+        mult[a] = m
+    if sum(mult.values()) != len(base) - 1:
+        raise ValueError("descomposicion racional incompleta")
+    return raices, mult
+
+
+def _nk_h57_nivel_matrices(k: int, nivel: int) -> tuple:
+    """Compresion de `M_Phi` y `G` al nivel `nivel` de coaliciones."""
+    coal, Mphi = _nk_h55_matriz_phi(k)
+    G = _nk_gw_cerrada(k)
+    sup = [s for s in _nk_jd_subconjuntos(range(k)) if s]
+    clave_m = {frozenset(s): i for i, s in enumerate(coal)}
+    clave_g = {frozenset(s): i for i, s in enumerate(sup)}
+    subs = [s for s in sup if len(s) == nivel]
+    im = [clave_m[frozenset(x + 1 for x in s)] for s in subs]
+    ig = [clave_g[frozenset(s)] for s in subs]
+    A = [[Fraction(Mphi[i][j]) for j in im] for i in im]
+    B = [[Fraction(G[(sup[i], sup[j])]) for j in ig] for i in ig]
+    return A, B
+
+
+def _nk_pares_nivel_espectral(k: int) -> dict:
+    """H57_1a · pares exactos `(alfa, beta)` del lapiz por nivel.
+
+    En el nivel `r` de coaliciones de tamano `r` las compresiones de `M_Phi`
+    y `G` conmutan, de modo que el lapiz se diagonaliza en bloques con un
+    par `(alfa, beta)` cada uno: `alfa = Phi(w)` y `beta = Var(w)` sobre el
+    subespacio. El certificado es triple: proyectores ortogonales `E`,
+    `A E = alfa E` y `B E = beta E`, mas la identidad `sum_E = 1` y la
+    reconstruccion de los polinomios caracteristicos de `A` y `B` desde los
+    pares. Los niveles no son invariantes del lapiz global: `G` y `M_Phi`
+    acoplan niveles, y eso lo mide H57_1b.
+    """
+    if not (3 <= k <= 5):
+        raise ValueError("pares-nivel-espectral requiere k en 3..5")
+    clave = ("niveles", k)
+    if clave in _NK_H57_MEMO:
+        return copy.deepcopy(_NK_H57_MEMO[clave])
+    filas = []
+    for nivel in range(2, k + 1):
+        A, B = _nk_h57_nivel_matrices(k, nivel)
+        n = len(A)
+        den = 1
+        for fila in A + B:
+            for x in fila:
+                den = den * x.denominator // gcd(den, x.denominator)
+        ai = [[int(x * den) for x in fila] for fila in A]
+        bi = [[int(x * den) for x in fila] for fila in B]
+        theta = 1
+        elegido = None
+        while theta <= 60 and elegido is None:
+            C = [[ai[i][j] + theta * bi[i][j] for j in range(n)]
+                 for i in range(n)]
+            try:
+                raices, mult = _nk_h57_raices_racionales(
+                    list(reversed(_nk_eb_charpoly(C))))
+            except ValueError:
+                theta += 1
+                continue
+            elegido = (raices, mult)
+        if elegido is None:
+            raise ValueError("nivel sin descomposicion racional")
+        raices, mult = elegido
+        escalas = [int(t) for t in raices]
+        valores = [Fraction(t, den) for t in escalas]
+        C = [[Fraction(ai[i][j] + theta * bi[i][j], den) for j in range(n)]
+             for i in range(n)]
+        ident = [[Fraction(int(i == j)) for j in range(n)] for i in range(n)]
+
+        def multiplica(X, Y):
+            return [[sum(X[i][t] * Y[t][j] for t in range(n))
+                     for j in range(n)] for i in range(n)]
+
+        pares = []
+        suma = [[Fraction(0)] * n for _ in range(n)]
+        for indice, s in enumerate(valores):
+            E = ident
+            for t in valores:
+                if t == s:
+                    continue
+                D = [[C[i][j] - (t if i == j else 0) for j in range(n)]
+                     for i in range(n)]
+                E = multiplica(E, D)
+            divisor = Fraction(1)
+            for t in valores:
+                if t != s:
+                    divisor *= (s - t)
+            E = [[x / divisor for x in fila] for fila in E]
+            d = sum(E[i][i] for i in range(n))
+            suma = [[suma[i][j] + E[i][j] for j in range(n)]
+                    for i in range(n)]
+            alfa = sum(E[i][j] * A[j][i]
+                       for i in range(n) for j in range(n)) / d
+            beta = sum(E[i][j] * B[j][i]
+                       for i in range(n) for j in range(n)) / d
+            cuadrado = multiplica(E, E)
+            ortogonal = all(cuadrado[i][j] == E[i][j]
+                            for i in range(n) for j in range(n))
+            conmuta_m = all(sum(A[i][t] * E[t][j] for t in range(n))
+                            == alfa * E[i][j]
+                            for i in range(n) for j in range(n))
+            conmuta_g = all(sum(B[i][t] * E[t][j] for t in range(n))
+                            == beta * E[i][j]
+                            for i in range(n) for j in range(n))
+            pares.append({
+                "dimension": int(d),
+                "alfa": _nk_rat(alfa),
+                "beta": _nk_rat(beta),
+                "ratio": _nk_rat(alfa / beta) if beta != 0 else None,
+                "multiplicidad_lapiz": mult[Fraction(escalas[indice])],
+                "certificado": bool(ortogonal and conmuta_m and conmuta_g),
+            })
+        completa = all(suma[i][j] == ident[i][j]
+                       for i in range(n) for j in range(n))
+        xs = list(range(n + 1))
+        char_m = _nk_h57_interpola(xs, [
+            _nk_h57_det_bareiss([[(t if i == j else 0) - ai[i][j]
+                               for j in range(n)] for i in range(n)])
+            for t in xs])
+        char_g = _nk_h57_interpola(xs, [
+            _nk_h57_det_bareiss([[(t if i == j else 0) - bi[i][j]
+                               for j in range(n)] for i in range(n)])
+            for t in xs])
+
+        def producto(escalado: bool) -> list:
+            acumulado = [Fraction(1)]
+            for par in pares:
+                base = par["alfa"] if escalado else par["beta"]
+                valor = Fraction(base["num"], base["den"])
+                for _ in range(par["dimension"]):
+                    nuevo = [Fraction(0)] * (len(acumulado) + 1)
+                    for i, c in enumerate(acumulado):
+                        nuevo[i] -= valor * den * c
+                        nuevo[i + 1] += c
+                    acumulado = nuevo
+            return acumulado
+
+        filas.append({
+            "nivel": nivel,
+            "dimension": n,
+            "denominador": den,
+            "theta": theta,
+            "pares": pares,
+            "dimensiones_suman": sum(p["dimension"] for p in pares) == n,
+            "proyectores_completos": completa,
+            "charpoly_m_phi": producto(True) == char_m,
+            "charpoly_g": producto(False) == char_g,
+        })
+    dimension = 2 ** k - 1 - k
+    leyes = {
+        "dimensiones_suman_cociente":
+            sum(f["dimension"] for f in filas) == dimension,
+        "proyectores_completos": all(f["proyectores_completos"]
+                                     for f in filas),
+        "pares_certificados": all(p["certificado"] for f in filas
+                                  for p in f["pares"]),
+        "charpolys_reconstruidos": all(f["charpoly_m_phi"] and f["charpoly_g"]
+                                       for f in filas),
+        "betas_no_nulas": all(p["beta"]["num"] != 0 for f in filas
+                              for p in f["pares"]),
+    }
+    salida = {
+        "metodo": "lapiz-nivel-exacto-v1",
+        "k": k,
+        "dimension_cociente": dimension,
+        "niveles": filas,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+    _NK_H57_MEMO[clave] = salida
+    return copy.deepcopy(salida)
+
+
+def _nk_pencil_global_espectral(k: int) -> dict:
+    """H57_1b · cotas de Poincare-Weber globales del lapiz `(M_Phi, G)`.
+
+    Sobre la seccion `Q` de coordenadas de coaliciones de tamano >= 2, que es
+    un complemento del nucleo aditivo, el lapiz `A - t B` tiene espectro real
+    positivo. El polinomio caracteristico se reconstruye por interpolacion
+    exacta del determinante de Bareiss y los extremos se acotan con Sturm:
+    cada cota se certifica con `una raiz en el intervalo` y `ninguna fuera`.
+    Cuando el extremo es racional se da exacto; si no, el intervalo racional
+    de 12 decimales es la cota.
+    """
+    if not (3 <= k <= 5):
+        raise ValueError("pencil-global-espectral requiere k en 3..5")
+    clave = ("pencil", k)
+    if clave in _NK_H57_MEMO:
+        return copy.deepcopy(_NK_H57_MEMO[clave])
+    coal, Mphi = _nk_h55_matriz_phi(k)
+    G = _nk_gw_cerrada(k)
+    sup = [s for s in _nk_jd_subconjuntos(range(k)) if s]
+    seccion = [s for s in sup if len(s) >= 2]
+    clave_m = {frozenset(s): i for i, s in enumerate(coal)}
+    clave_g = {frozenset(s): i for i, s in enumerate(sup)}
+    im = [clave_m[frozenset(x + 1 for x in s)] for s in seccion]
+    ig = [clave_g[frozenset(s)] for s in seccion]
+    n = len(seccion)
+    A = [[Fraction(Mphi[i][j]) for j in im] for i in im]
+    B = [[Fraction(G[(sup[i], sup[j])]) for j in ig] for i in ig]
+    den = 1
+    for fila in A + B:
+        for x in fila:
+            den = den * x.denominator // gcd(den, x.denominator)
+    ai = [[int(x * den) for x in fila] for fila in A]
+    bi = [[int(x * den) for x in fila] for fila in B]
+    xs = list(range(n + 1))
+    ys = [_nk_h57_det_bareiss([[ai[i][j] - t * bi[i][j] for j in range(n)]
+                            for i in range(n)]) for t in xs]
+    polinomio = _nk_h57_interpola(xs, ys)
+    entero = _nk_h57_limpiar(polinomio)
+    extra = all(
+        _nk_h57_det_bareiss([[ai[i][j] - t * bi[i][j] for j in range(n)]
+                          for i in range(n)])
+        == sum(c * t ** i for i, c in enumerate(polinomio))
+        for t in (n + 1, n + 3, -(n + 2)))
+    seq = _nk_h57_sturm(entero)
+    lider = abs(entero[-1])
+    cota = 1 + max(abs(c) // lider + 1 for c in entero[:-1])
+    reales = _nk_h57_cuenta(seq, (-cota, 1), (cota, 1))
+    positivas = _nk_h57_cuenta(seq, (0, 1), (cota, 1))
+
+    def aislar(minimo: bool) -> tuple:
+        izq, der = Fraction(0), Fraction(cota)
+        for _ in range(320):
+            med = (izq + der) * Fraction(1, 2)
+            if minimo:
+                dentro = _nk_h57_cuenta(
+                    seq, (izq.numerator, izq.denominator),
+                    (med.numerator, med.denominator)) >= 1
+                if dentro:
+                    der = med
+                else:
+                    izq = med
+            else:
+                dentro = _nk_h57_cuenta(
+                    seq, (med.numerator, med.denominator),
+                    (der.numerator, der.denominator)) >= 1
+                if dentro:
+                    izq = med
+                else:
+                    der = med
+        return izq, der
+
+    escala = 10 ** 12
+    extremos = {}
+    for nombre, minimo in (("lambda_min", True), ("lambda_max", False)):
+        lo, hi = aislar(minimo)
+        bajo = Fraction(lo.numerator * escala // lo.denominator, escala)
+        alto = Fraction(-((-hi.numerator * escala) // hi.denominator), escala)
+        cand = _nk_h57_fraccion_continua((bajo + alto) / 2, 10 ** 6)
+        exacto = None
+        if bajo < cand < alto and _nk_h57_signo(entero, cand.numerator,
+                                             cand.denominator) == 0:
+            exacto = _nk_rat(cand)
+        extremos[nombre] = {
+            "cota_inferior": _nk_rat(bajo),
+            "cota_superior": _nk_rat(alto),
+            "ancho": _nk_rat(alto - bajo),
+            "raices_en_intervalo": _nk_h57_cuenta(
+                seq, (bajo.numerator, bajo.denominator),
+                (alto.numerator, alto.denominator)),
+            "racional_exacto": exacto,
+        }
+    izquierda_vacia = _nk_h57_cuenta(
+        seq, (0, 1),
+        (Fraction(extremos["lambda_min"]["cota_inferior"]["num"],
+                  extremos["lambda_min"]["cota_inferior"]["den"]).numerator,
+         extremos["lambda_min"]["cota_inferior"]["den"])) == 0
+    derecha_vacia = _nk_h57_cuenta(
+        seq,
+        (Fraction(extremos["lambda_max"]["cota_superior"]["num"],
+                  extremos["lambda_max"]["cota_superior"]["den"]).numerator,
+         extremos["lambda_max"]["cota_superior"]["den"]),
+        (cota, 1)) == 0
+    positivos = [
+        _nk_h57_det_bareiss([[bi[i][j] for j in range(m)] for i in range(m)]) > 0
+        for m in range(1, n + 1)]
+    positivos_m = [
+        _nk_h57_det_bareiss([[ai[i][j] for j in range(m)] for i in range(m)]) > 0
+        for m in range(1, n + 1)]
+    leyes = {
+        "g_definida_positiva": all(positivos),
+        "m_phi_definida_positiva": all(positivos_m),
+        "polinomio_verificado": extra,
+        "espectro_real_positivo": reales == positivas and reales > 0,
+        "minimo_unico_en_cota":
+            extremos["lambda_min"]["raices_en_intervalo"] == 1,
+        "maximo_unico_en_cota":
+            extremos["lambda_max"]["raices_en_intervalo"] == 1,
+        "nada_bajo_el_minimo": izquierda_vacia,
+        "nada_sobre_el_maximo": derecha_vacia,
+        "cotas_ordenadas":
+            Fraction(extremos["lambda_min"]["cota_inferior"]["num"],
+                     extremos["lambda_min"]["cota_inferior"]["den"])
+            < Fraction(extremos["lambda_max"]["cota_superior"]["num"],
+                       extremos["lambda_max"]["cota_superior"]["den"]),
+    }
+    salida = {
+        "metodo": "lapiz-global-sturm-v1",
+        "k": k,
+        "dimension": n,
+        "grado": len(entero) - 1,
+        "polinomio": entero,
+        "raices_reales": reales,
+        "raices_positivas": positivas,
+        "lambda_min": extremos["lambda_min"],
+        "lambda_max": extremos["lambda_max"],
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+    _NK_H57_MEMO[clave] = salida
+    return copy.deepcopy(salida)
+
+
+def _nk_energia_green(k: int, nombres=None) -> dict:
+    """H57_2 · energia de Green del campo marginal `V_w`.
+
+    `V_w(sigma) = sum_i i*m_i(sigma)` es el campo de H55_1. Con `L` el
+    laplaciano del permutoedro real, `G = V^T L^+ V` se resuelve exactamente
+    como `B x = n v` con `B = n L + J` y `v` centrado, y `E = sum_aristas
+    (dV)^2`. Cauchy-Schwarz da `||v||^4 <= E G`, con igualdad exactamente
+    cuando `v` es autovector de `L` (ahi `E = lambda ||v||^2` y
+    `G = ||v||^2/lambda`). El caso constante es el autovector trivial: en el
+    juego aditivo `V` es constante, `G = E = 0`. Asi `G = 0` sii `V`
+    constante sii `E = 0` sii el juego es aditivo.
+    """
+    if not (3 <= k <= 5):
+        raise ValueError("energia-green requiere k en 3..5")
+    catalogo = tuple(nombres) if nombres is not None else _NK_H54_CATALOGO
+    filas = []
+    for nombre in catalogo:
+        clave = ("green", k, nombre)
+        if clave not in _NK_H57_MEMO:
+            juego = _nk_h54_juego_catalogo(k, nombre)
+            verts, aristas = _nk_h55_aristas(k)
+            marg = dict(_nk_h54_marginales(juego, k))
+            V = [sum((i * marg[p][i] for i in range(1, k + 1)), Fraction(0))
+                 for p in verts]
+            n = len(V)
+            media = sum(V, Fraction(0)) / n
+            v = [x - media for x in V]
+            L = [[0] * n for _ in range(n)]
+            for a, b in aristas:
+                L[a][a] += 1
+                L[b][b] += 1
+                L[a][b] -= 1
+                L[b][a] -= 1
+            M = [[n * L[i][j] + 1 for j in range(n)] for i in range(n)]
+            escalado = [n * t for t in v]
+            if any(t.denominator != 1 for t in escalado):
+                raise ValueError("n*v no es entero en el juego " + nombre)
+            x = _nk_h57_solve_bareiss(M, [t.numerator for t in escalado])
+            G = sum(v[i] * x[i] for i in range(n))
+            E = sum((V[a] - V[b]) ** 2 for a, b in aristas)
+            norma = sum(t * t for t in v)
+            # `v` es autovector de `L` sii `Lv = mu v` para algun `mu` exacto.
+            lv = [sum(L[i][j] * v[j] for j in range(n)) for i in range(n)]
+            mu = None
+            if any(v):
+                soporte = next(i for i in range(n) if v[i] != 0)
+                mu = lv[soporte] / v[soporte]
+                autovector = all(lv[i] == mu * v[i] for i in range(n))
+            else:
+                mu = Fraction(0)
+                autovector = True
+            _NK_H57_MEMO[clave] = {
+                "juego": nombre,
+                "vertices": n,
+                "aristas": len(aristas),
+                "energia_dirichlet": _nk_rat(E),
+                "energia_green": _nk_rat(G),
+                "norma_cuadrada_centrada": _nk_rat(norma),
+                "cauchy_schwarz": norma * norma <= E * G,
+                "igualdad": norma * norma == E * G,
+                "autovector_laplaciano": autovector,
+                "autovalor": _nk_rat(mu) if autovector else None,
+                "green_nula": G == 0,
+                "campo_constante": len(set(V)) == 1,
+            }
+        filas.append(copy.deepcopy(_NK_H57_MEMO[clave]))
+    leyes = {
+        "cauchy_schwarz": all(f["cauchy_schwarz"] for f in filas),
+        "green_nula_sii_constante":
+            all(f["green_nula"] == f["campo_constante"] for f in filas),
+        "green_nula_sii_energia_nula":
+            all(f["green_nula"] == (f["energia_dirichlet"]["num"] == 0)
+                for f in filas),
+        "igualdad_sii_autovector":
+            all(f["igualdad"] == f["autovector_laplaciano"] for f in filas),
+        "constante_es_autovector_trivial":
+            all((not f["campo_constante"]) or f["autovalor"]["num"] == 0
+                for f in filas),
+        "exactamente_un_aditivo":
+            sum(1 for f in filas if f["campo_constante"]) == 1,
+    }
+    return {
+        "metodo": "energia-green-marginal-v1",
+        "k": k,
+        "juegos": filas,
         "leyes": leyes,
         "verificado": all(leyes.values()),
     }

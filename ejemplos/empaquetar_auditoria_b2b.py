@@ -3780,6 +3780,35 @@ def _self_test() -> int:
                       _resellar(doc_m56, raiz / "cliente-k-h56-m") == 3,
                       "media de resistencias incoherente -> rc 3"))
 
+        # --- H57 · lapiz por nivel, cotas globales y energia de Green: los
+        # tres bloques viajan y tres mutaciones independientes rompen el sello.
+        casos.append(("cliente_k_h57_presente",
+                      _b54.get("pares_nivel_espectral", {}).get(
+                          "verificado") is True
+                      and _b54.get("pencil_global_espectral", {}).get(
+                          "verificado") is True
+                      and _b54.get("energia_green", {}).get(
+                          "verificado") is True,
+                      "bloques H57 publicados y verificados"))
+        doc_n57 = _copy.deepcopy(res_k["rec"])
+        doc_n57["acoplamiento_k"]["pares_nivel_espectral"]["niveles"][0][
+            "pares"][0]["alfa"]["num"] += 1
+        casos.append(("cliente_k_nivel_alfa",
+                      _resellar(doc_n57, raiz / "cliente-k-h57-n") == 3,
+                      "par de nivel incoherente -> rc 3"))
+        doc_p57 = _copy.deepcopy(res_k["rec"])
+        doc_p57["acoplamiento_k"]["pencil_global_espectral"]["lambda_min"][
+            "cota_inferior"]["num"] += 1
+        casos.append(("cliente_k_pencil_cota",
+                      _resellar(doc_p57, raiz / "cliente-k-h57-p") == 3,
+                      "cota de Poincare-Weber incoherente -> rc 3"))
+        doc_e57 = _copy.deepcopy(res_k["rec"])
+        doc_e57["acoplamiento_k"]["energia_green"]["juegos"][1][
+            "energia_green"]["num"] += 1
+        casos.append(("cliente_k_green_energia",
+                      _resellar(doc_e57, raiz / "cliente-k-h57-e") == 3,
+                      "energia de Green incoherente -> rc 3"))
+
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,
                                       "2026-12-03")
