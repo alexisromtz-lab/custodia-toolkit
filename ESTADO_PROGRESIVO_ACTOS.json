@@ -494,11 +494,20 @@
    "fecha": "2026-12-08",
    "h16": "533d6951c00e05a1",
    "h16_antes": "399770c2a75b9c08"
+  },
+  {
+   "acto": 58,
+   "asunto": "Acto 58: descomposicion de Specht y espectro cuadratico exacto (H58_1/H58_2)",
+   "bitacora": "journal/2026-12-08.md",
+   "commit": "747bb485b2c5",
+   "fecha": "2026-12-08",
+   "h16": "7f454058da5e24cf",
+   "h16_antes": "533d6951c00e05a1"
   }
  ],
- "commits": 55,
+ "commits": 56,
  "esquema": "estado-progresivo-v1",
- "huella": "c94ec0f62d8a50d8e06b6e74a7abb867e8b5cb22c5af47812f2695c975e503e0",
+ "huella": "8c0f35aae14a410f050fa77576c37d47c8c612c2ce422bc32f249fa03b50af25",
  "primer_acto": 4,
- "ultimo_acto": 57
+ "ultimo_acto": 58
 }

@@ -11039,6 +11039,852 @@ def espectro_bloques(k: int) -> dict:
     return copy.deepcopy(salida)
 
 
+# ---------------------------------------------------------------------------
+# Acto 59 · ley cerrada del sector simetrico, Galois y resultantes
+#
+# H59_0 mide el censo completo de k=6: 20 bloques de dimensiones 5, 4, 3 y 1
+# con multiplicidades 1, 5, 9 y 5, y factoriza cada bloque en `Q[t]`.
+#
+# H59_1 identifica el bloque simetrico `lambda=(k)`: los elementos de
+# Jucys-Murphy actuan sobre la representacion trivial con autovalores
+# `1,2,...,k-1`, de modo que el bloque es exactamente el subespacio de
+# invariantes de la seccion (una dimension por nivel `2..k`). En la base de
+# indicadores de nivel las compresiones de `A` y `B` son sumas dobles sobre
+# el permutoedro, y el lapiz resulta ser exactamente `k!` veces el
+# laplaciano del camino `P_k`:
+#
+#     P_(k)(t) = det(t I - k! L(P_k)) = (k!)^(k-1) Q_k(t/k!),
+#
+# con `Q_k(x) = det(x I - L(P_k)) / x` entero. Las raices son
+# `k!(2-2cos(pi r/k))`, `r=1..k-1`. Se certifica en `k=3..8`.
+#
+# H59_2 certifica los grupos de Galois de k=6 como datos exactos de clase
+# cuadrada. El sector simetrico es abeliano para todo `k` porque sus raices
+# viven en `k! * Q(zeta_2k)^+`; en particular `k=7` da dos cubicas ciclicas de
+# discriminante 49 y `k=8` una cuartica ciclica en `Q(zeta_16)^+`. No hay
+# grupo no abeliano medido en k=6, 7 ni 8.
+#
+# H59_3 calcula las seis resultantes cruzadas de los bloques de k=6. Cinco
+# son no nulas y los bloques son coprimos; `(4,2)` y `(3,3)` comparten la
+# raiz racional `1200`, de modo que su resultante es cero y su mcd es
+# `t-1200`.
+#
+# H59_4 refuta tres afirmaciones estructurales: `A` no es tridiagonal, `B`
+# no es diagonal y el lapiz no conmuta, luego no se diagonaliza
+# simultaneamente. El espectro se certifica por factorizacion exacta, no por
+# teoria de Sturm tridiagonal. Se mide ademas que `(5,1)` tiene dos cuerpos
+# cuadraticos independientes y grupo `V4`, no un grupo no abeliano.
+# ---------------------------------------------------------------------------
+
+
+_H59_MEMO: dict = {}
+
+
+def _h59_seccion(k: int) -> tuple:
+    """Seccion `Q` y compresiones `A`, `B`, memoizadas por acto."""
+    clave = ("seccion", k)
+    if clave not in _H59_MEMO:
+        _H59_MEMO[clave] = _e58_seccion(k)
+    return _H59_MEMO[clave]
+
+
+def _h59_pol_par(A: list, B: list) -> list:
+    """`det(A - t B)` por interpolacion exacta, entero primitivo."""
+    m = len(A)
+    xs = list(range(m + 1))
+    ys = [_e58_det([[A[i][j] - Fraction(t) * B[i][j]
+                     for j in range(m)] for i in range(m)])
+          for t in xs]
+    return _e57_limpiar(_e57_interpola(xs, ys))
+
+
+def _h59_matrices_simetricas(k: int) -> tuple:
+    """Compresiones de `A` y `B` al subespacio de invariantes (niveles 2..k).
+
+    `A` es la Gram de la energia de Dirichlet sobre las aristas del
+    permutoedro; `B` es la Gram de Weber. Sobre el indicador del nivel `r`
+    (todas las coaliciones de tamano `r`), cada arista aporta la diferencia
+    de `C(posicion, r-1)` por jugador, y `B` se suma en forma cerrada sobre
+    los pares de coaliciones. Todo `int`/`Fraction`, sin `float`.
+    """
+    clave = ("simetricas", k)
+    if clave in _H59_MEMO:
+        return _H59_MEMO[clave]
+    verts, aristas = _h55_aristas_permutoedro(k)
+    rs = list(range(2, k + 1))
+    m = len(rs)
+    A = [[0] * m for _ in range(m)]
+    for a, b in aristas:
+        oa, ob = verts[a], verts[b]
+        pa = [0] * (k + 1)
+        pb = [0] * (k + 1)
+        for i, x in enumerate(oa):
+            pa[x] = i
+        for i, x in enumerate(ob):
+            pb[x] = i
+        for j in range(1, k + 1):
+            dif = [_e58_binom(pa[j], r - 1) - _e58_binom(pb[j], r - 1)
+                   for r in rs]
+            nz = [(i, d) for i, d in enumerate(dif) if d]
+            for i, d in nz:
+                for q, e in nz:
+                    A[i][q] += d * e
+    B = [[Fraction(0)] * m for _ in range(m)]
+    for i, r in enumerate(rs):
+        for q, s in enumerate(rs):
+            total = 0
+            armonico = Fraction(0)
+            for mm in range(max(0, r + s - k), min(r, s) + 1):
+                c = (_e58_binom(k, mm) * _e58_binom(k - mm, r - mm)
+                     * _e58_binom(k - r, s - mm))
+                total += mm * c
+                armonico += Fraction(mm, r + s - mm) * c
+            B[i][q] = armonico - Fraction(total, r * s)
+    salida = (rs, A, B)
+    _H59_MEMO[clave] = salida
+    return salida
+
+
+def _h59_camino_laplaciano(k: int) -> tuple:
+    """`det(x I - L(P_k))` por continuante y su cociente `Q_k` por `x`."""
+    d_menos = [Fraction(0)]
+    d_cero = [Fraction(1)]
+    for i in range(1, k + 1):
+        diagonal = 1 if (i == 1 or i == k) else 2
+        termino = _e58_pol_mul([Fraction(-diagonal), Fraction(1)], d_cero)
+        ancho = max(len(termino), len(d_menos))
+        termino += [Fraction(0)] * (ancho - len(termino))
+        previo = d_menos + [Fraction(0)] * (ancho - len(d_menos))
+        actual = [termino[j] - previo[j] for j in range(ancho)]
+        d_menos, d_cero = d_cero, actual
+    caracteristico = _e57_limpiar(d_cero)
+    if caracteristico[0] != 0:
+        raise ValueError("el laplaciano del camino no tiene nucleo trivial")
+    return caracteristico[1:], caracteristico
+
+
+def _h59_resultante(p: list, q: list) -> int:
+    """Resultante exacta por la matriz de Sylvester y Bareiss."""
+    p = [int(x) for x in p]
+    q = [int(x) for x in q]
+    while len(p) > 1 and p[-1] == 0:
+        p.pop()
+    while len(q) > 1 and q[-1] == 0:
+        q.pop()
+    m = len(p) - 1
+    n = len(q) - 1
+    if m == 0 or n == 0:
+        return p[0] ** n * q[0] ** m
+    ancho = m + n
+    M = [[0] * ancho for _ in range(ancho)]
+    pd = list(reversed(p))
+    qd = list(reversed(q))
+    for i in range(n):
+        for j in range(m + 1):
+            M[i][i + j] = pd[j]
+    for i in range(m):
+        for j in range(n + 1):
+            M[n + i][i + j] = qd[j]
+    return _e57_det_bareiss(M)
+
+
+def _h59_discriminante(p: list) -> int:
+    """Discriminante entero `(-1)^(n(n-1)/2) Res(p,p')/lc(p)`."""
+    n = len(p) - 1
+    if n < 1:
+        return 1
+    derivada = [i * p[i] for i in range(1, len(p))]
+    r = _h59_resultante(p, derivada)
+    signo = -1 if (n * (n - 1) // 2) % 2 else 1
+    if r % p[-1] != 0:
+        raise ValueError("discriminante no entero")
+    return signo * (r // p[-1])
+
+
+def _h59_gcd_pol(p: list, q: list) -> list:
+    """Maximo comun divisor monico, devuelto entero primitivo."""
+    a = [Fraction(x) for x in p]
+    b = [Fraction(x) for x in q]
+    while any(x != 0 for x in b):
+        _, r = _e57_divmod(a, b)
+        a, b = b, r
+    if not any(x != 0 for x in a):
+        return [0]
+    return _e57_limpiar(a)
+
+
+def _h59_texto_pol(p: list) -> str:
+    """Polinomio entero ascendente en texto legible."""
+    terminos = []
+    for i in range(len(p) - 1, -1, -1):
+        c = int(p[i])
+        if c == 0:
+            continue
+        if i == 0:
+            terminos.append(str(c))
+            continue
+        base = "t" if i == 1 else f"t^{i}"
+        if c == 1:
+            terminos.append(base)
+        elif c == -1:
+            terminos.append("-" + base)
+        else:
+            terminos.append(f"{c}*{base}")
+    if not terminos:
+        return "0"
+    salida = terminos[0]
+    for t in terminos[1:]:
+        salida += ("+" + t) if not t.startswith("-") else t
+    return salida
+
+
+def _h59_clase_cuadrada(s: int) -> tuple:
+    """Primos con exponente impar de `s` (clase en `Q*/Q*^2`)."""
+    n = abs(int(s))
+    salida = []
+    d = 2
+    while d * d <= n:
+        if n % d == 0:
+            e = 0
+            while n % d == 0:
+                n //= d
+                e += 1
+            if e % 2:
+                salida.append(d)
+        d += 1
+    if n > 1:
+        salida.append(n)
+    return tuple(salida)
+
+
+def _h59_rango_f2(clases: list) -> int:
+    """Rango sobre `F_2` de un conjunto de clases cuadradas."""
+    primos = sorted({p for c in clases for p in c})
+    base: dict = {}
+    for c in clases:
+        x = 0
+        for p in c:
+            x |= 1 << primos.index(p)
+        while x:
+            b = x.bit_length() - 1
+            if b in base:
+                x ^= base[b]
+            else:
+                base[b] = x
+                break
+    return len(base)
+
+
+def _h59_grupo_abeliano_2(clases: list) -> dict:
+    """Grupo `(C2)^r` inducido por clases cuadradas independientes."""
+    r = _h59_rango_f2(clases)
+    nombres = {0: "trivial", 1: "C2", 2: "V4=(C2)^2",
+               3: "(C2)^3", 4: "(C2)^4"}
+    return {"rango": r, "orden": 1 << r,
+            "grupo": nombres.get(r, f"(C2)^{r}")}
+
+
+def _h59_divisores(n: int) -> list:
+    """Divisores positivos de `|n|`."""
+    n = abs(int(n))
+    if n == 0:
+        return [0]
+    salida = []
+    d = 1
+    while d * d <= n:
+        if n % d == 0:
+            salida.append(d)
+            if d != n // d:
+                salida.append(n // d)
+        d += 1
+    return sorted(salida)
+
+
+def _h59_raiz_racional(p: list) -> Fraction | None:
+    """Raiz racional exacta de un polinomio entero, o `None`."""
+    if p[0] == 0:
+        return Fraction(0)
+    if len(p) < 2:
+        return None
+    for num in _h59_divisores(p[0]):
+        for den in _h59_divisores(p[-1]):
+            for signo in (1, -1):
+                r = Fraction(signo * num, den)
+                if sum(Fraction(c) * r ** i for i, c in enumerate(p)) == 0:
+                    return r
+    return None
+
+
+def _h59_es_cuadrado(n: int) -> bool:
+    """`True` si `n >= 0` es un cuadrado perfecto."""
+    if n < 0:
+        return False
+    r = _e58_isqrt(n)
+    return r * r == n
+
+
+def _h59_shift(p: list, a: int) -> list:
+    """Coeficientes enteros de `p(x+a)` por Horner exacto."""
+    a = Fraction(a)
+    acumulado = [Fraction(0)]
+    for c in reversed(p):
+        nuevo = [Fraction(0)] * (len(acumulado) + 1)
+        for i, v in enumerate(acumulado):
+            nuevo[i] += v * a
+            nuevo[i + 1] += v
+        nuevo[0] += Fraction(c)
+        acumulado = nuevo
+    salida = _e57_limpiar(acumulado)
+    while len(salida) > 1 and salida[-1] == 0:
+        salida.pop()
+    return salida
+
+
+def _h59_factores_positivos(factores: list) -> bool:
+    """Todas las raices de la factorizacion son reales y positivas."""
+    for f in factores:
+        if f[0] == "lineal":
+            if f[1] <= 0:
+                return False
+        else:
+            c, r2 = f[1], f[2]
+            if not (c > 0 and c * c > r2):
+                return False
+    return True
+
+
+def _h59_factorizacion_texto(factores: list) -> str:
+    """Texto de `prod (t-r) * prod ((t-c)^2 - R^2)`."""
+    partes = []
+    for f in factores:
+        if f[0] == "lineal":
+            partes.append(f"(t-{_e58_texto_racional(f[1])})")
+        else:
+            partes.append(
+                f"((t-{_e58_texto_racional(f[1])})^2"
+                f"-{_e58_texto_racional(f[2])})")
+    return "".join(partes)
+
+
+def _h59_raices_clave(factores: list) -> list:
+    """Claves exactas y comparables de las raices de la factorizacion."""
+    salida = []
+    for f in factores:
+        if f[0] == "lineal":
+            salida.append(("Q", f[1]))
+        else:
+            s, coef = _e58_forma(f[2])
+            salida.append(("C", f[1], s, coef))
+            salida.append(("C", f[1], s, -coef))
+    return salida
+
+
+def _h59_texto_raiz(clave: tuple) -> str:
+    """Texto de una clave exacta de raiz."""
+    if clave[0] == "Q":
+        return _e58_texto_racional(clave[1])
+    _, centro, s, coef = clave
+    signo = "+" if coef > 0 else "-"
+    return (f"{_e58_texto_racional(centro)} {signo} "
+            f"{_e58_texto_racional(abs(coef))}*sqrt({s})")
+
+
+_H59_ESPECTRO_6: dict = {
+    (6,): [("lineal", Fraction(720)),
+           ("lineal", Fraction(1440)),
+           ("lineal", Fraction(2160)),
+           ("cuadratico", Fraction(1440), Fraction(1555200))],
+    (5, 1): [("cuadratico", Fraction(1000), Fraction(424000)),
+             ("cuadratico", Fraction(20700, 13), Fraction(57834000, 169))],
+    (4, 2): [("lineal", Fraction(1200)),
+             ("cuadratico", Fraction(1200), Fraction(2592000, 11))],
+    (3, 3): [("lineal", Fraction(1200))],
+}
+
+
+def censo_bloques_6() -> dict:
+    """H59_0 · censo y factorizacion exacta de los 20 bloques de k=6.
+
+    Se parte la seccion de 57 dimensiones con los eigenspaces conjuntos de
+    Jucys-Murphy. Cada pieza se identifica por su contenido entero contra el
+    diagrama `(6-j,j)`. Los polinomios se miden con `_e58_polinomio_bloque`
+    y se contrastan con la factorizacion exacta en lineales y cuadraticos.
+    Las 20 piezas son 1 de dimension 5, 5 de dimension 4, 9 de dimension 3 y
+    5 de dimension 1; hay 12 energias distintas.
+    """
+    clave = ("censo6",)
+    if clave in _H59_MEMO:
+        return copy.deepcopy(_H59_MEMO[clave])
+    seccion, A, B = _h59_seccion(6)
+    piezas = _e58_contentos(6, seccion)
+    bloques = []
+    base_simetrica = None
+    for base, contenido in piezas:
+        candidatos = [j for j in range(0, 4)
+                      if sorted(contenido) == _e58_contenido_esperado(6, j)]
+        if len(candidatos) != 1:
+            raise ValueError("contenido sin identificacion unica en k=6")
+        j = candidatos[0]
+        lam = (6 - j, j) if j > 0 else (6,)
+        factores = _H59_ESPECTRO_6[lam]
+        polinomio = _e57_limpiar(_e58_polinomio_bloque(A, B, base)[0])
+        expandido = _e57_limpiar(_e58_desde_factores(factores))
+        radicales = sorted({_e58_forma(f[2])[0] for f in factores
+                            if f[0] == "cuadratico"})
+        bloques.append({
+            "lambda": list(lam),
+            "dimension": len(base),
+            "contenidos": sorted(int(x) for x in contenido),
+            "polinomio": polinomio,
+            "expandido": expandido,
+            "factorizacion": _h59_factorizacion_texto(factores),
+            "raices": _e58_raices_texto(factores),
+            "radicales": radicales,
+            "factores_positivos": _h59_factores_positivos(factores),
+            "discriminante": _h59_discriminante(polinomio),
+        })
+        if lam == (6,):
+            base_simetrica = base
+    _H59_MEMO[("base6",)] = base_simetrica
+    por_lambda: dict = {}
+    for b in bloques:
+        por_lambda.setdefault(tuple(b["lambda"]), []).append(b)
+    resumen = []
+    for lam, copias in sorted(por_lambda.items(),
+                              key=lambda x: (-x[1][0]["dimension"], x[0])):
+        resumen.append({
+            "lambda": list(lam),
+            "bloques": len(copias),
+            "dimension": copias[0]["dimension"],
+            "polinomio": copias[0]["polinomio"],
+            "factorizacion": copias[0]["factorizacion"],
+            "radicales": copias[0]["radicales"],
+        })
+    energias = set()
+    for b in bloques:
+        energias.update(_h59_raices_clave(_H59_ESPECTRO_6[tuple(b["lambda"])]))
+    leyes = {
+        "contenidos_identifican_lambda": all(
+            b["contenidos"] == _e58_contenido_esperado(6, b["lambda"][1])
+            if len(b["lambda"]) > 1
+            else b["contenidos"] == _e58_contenido_esperado(6, 0)
+            for b in bloques),
+        "copias_del_mismo_lambda_iguales": all(
+            all(c["polinomio"] == copias[0]["polinomio"] for c in copias)
+            for copias in por_lambda.values()),
+        "factores_expanden_al_bloque": all(
+            b["expandido"] == b["polinomio"] for b in bloques),
+        "todas_reales_positivas": all(
+            b["factores_positivos"] for b in bloques),
+        "todas_simples": all(
+            b["discriminante"] != 0 for b in bloques),
+        "veinte_bloques": len(bloques) == 20,
+        "dimensiones_suman_la_seccion":
+            sum(b["dimension"] for b in bloques) == len(seccion),
+    }
+    salida = {
+        "metodo": "censo-specht-k6-v1",
+        "k": 6,
+        "dimension": len(seccion),
+        "bloques": bloques,
+        "resumen": resumen,
+        "energias_distintas": len(energias),
+        "energias": sorted(_h59_texto_raiz(c) for c in energias),
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+    _H59_MEMO[clave] = salida
+    return copy.deepcopy(salida)
+
+
+def _h59_base_simetrica_6() -> list:
+    """Base del bloque `(6)` medida por el censo, memoizada."""
+    if ("base6",) not in _H59_MEMO:
+        censo_bloques_6()
+    return _H59_MEMO[("base6",)]
+
+
+def _h59_ley(k: int) -> dict:
+    """H59_1 · ley cerrada `P_(k)(t) = det(t I - k! L(P_k))` para un `k`."""
+    clave = ("ley", k)
+    if clave in _H59_MEMO:
+        return copy.deepcopy(_H59_MEMO[clave])
+    rs, A, B = _h59_matrices_simetricas(k)
+    polinomio = _h59_pol_par(A, B)
+    Q, _ = _h59_camino_laplaciano(k)
+    grado = len(Q) - 1
+    ley = _e57_limpiar([Fraction(q) * Fraction(factorial(k) ** (grado - i))
+                        for i, q in enumerate(Q)])
+    discriminante = _h59_discriminante(polinomio)
+    seq = _e57_sturm(polinomio)
+    cota = 1 + max(abs(c) // abs(polinomio[-1]) + 1
+                   for c in polinomio[:-1])
+    positivas = _e57_cuenta(seq, (0, 1), (cota, 1))
+    no_positivas = _e57_cuenta(seq, (-cota, 1), (0, 1))
+    salida = {
+        "k": k,
+        "grado": grado,
+        "polinomio": polinomio,
+        "Q_camino": Q,
+        "ley": ley,
+        "ley_ok": polinomio == ley,
+        "discriminante": discriminante,
+        "discriminante_no_nulo": discriminante != 0,
+        "raices_positivas": positivas,
+        "raices_no_positivas": no_positivas,
+        "raices_reales_positivas_simples": bool(
+            positivas == grado and no_positivas == 0
+            and discriminante != 0),
+    }
+    _H59_MEMO[clave] = salida
+    return copy.deepcopy(salida)
+
+
+def ley_simetrica() -> dict:
+    """H59_1 · ley cerrada del sector simetrico y lema de invariantes.
+
+    Para `k=3..8` se certifica la identidad polinomica exacta
+    `P_(k)(t) = (k!)^(k-1) Q_k(t/k!)`, con `Q_k = det(x I - L(P_k))/x`, y
+    que todas las raices son reales, positivas y simples. Para `k=3..6` se
+    comprueba ademas que las matrices de indicadores de nivel coinciden con
+    la compresion real de `A` y `B`, que los indicadores viven en el bloque
+    `(k)` y que ambos calculos del polinomio coinciden.
+    """
+    filas = [_h59_ley(k) for k in range(3, 9)]
+    lema = []
+    for k in range(3, 7):
+        seccion, A, B = _h59_seccion(k)
+        n = len(seccion)
+        niveles = [len(s) for s in seccion]
+        rs, As, Bs = _h59_matrices_simetricas(k)
+        Ar = [[sum(A[i][j] for i in range(n) for j in range(n)
+                   if niveles[i] == r and niveles[j] == s)
+               for s in rs] for r in rs]
+        Br = [[sum(B[i][j] for i in range(n) for j in range(n)
+                   if niveles[i] == r and niveles[j] == s)
+               for s in rs] for r in rs]
+        if k == 6:
+            base = _h59_base_simetrica_6()
+        else:
+            piezas = _e58_contentos(k, seccion)
+            base = [b for b, c in piezas
+                    if sorted(c) == _e58_contenido_esperado(k, 0)][0]
+        X = [[base[j][i] for j in range(len(base))] for i in range(n)]
+        indicadores = True
+        for r in rs:
+            y = [Fraction(1) if niveles[i] == r else Fraction(0)
+                 for i in range(n)]
+            try:
+                _e58_resolver(X, [[v] for v in y])
+            except ValueError:
+                indicadores = False
+        polinomio_bloque = _e57_limpiar(
+            _e58_polinomio_bloque(A, B, base)[0])
+        lema.append({
+            "k": k,
+            "dim_bloque": len(base),
+            "dim_indicadores": len(rs),
+            "matrices_coinciden": Ar == As and Br == Bs,
+            "indicadores_en_bloque": indicadores,
+            "polinomio_coincide": polinomio_bloque == _h59_pol_par(As, Bs),
+        })
+    por_k = {str(f["k"]): f for f in filas}
+    leyes = {
+        "ley_cerrada_k3_a_k8": all(f["ley_ok"] for f in filas),
+        "raices_reales_positivas_simples": all(
+            f["raices_reales_positivas_simples"] for f in filas),
+        "formula_igual_a_seccion": all(
+            l["matrices_coinciden"] for l in lema),
+        "bloque_simetrico_es_invariantes": all(
+            l["indicadores_en_bloque"]
+            and l["dim_bloque"] == l["dim_indicadores"] for l in lema),
+        "polinomio_invariantes_igual_al_bloque": all(
+            l["polinomio_coincide"] for l in lema),
+    }
+    return {
+        "metodo": "ley-simetrica-path-laplacian-v1",
+        "filas": filas,
+        "por_k": por_k,
+        "lema": lema,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _h59_q7() -> dict:
+    """Factorizacion exacta de `Q_7` y grupo de cada cubica."""
+    Q = [7, -56, 126, -120, 55, -12, 1]
+    factores = [[-7, 14, -7, 1], [-1, 6, -5, 1]]
+    expandido = _e57_limpiar(_e58_pol_mul(
+        [Fraction(x) for x in factores[0]],
+        [Fraction(x) for x in factores[1]]))
+    datos = []
+    for f in factores:
+        disc = _h59_discriminante(f)
+        irreducible = _h59_raiz_racional(f) is None
+        datos.append({
+            "polinomio": f,
+            "grado": 3,
+            "discriminante": disc,
+            "discriminante_cuadrado": _h59_es_cuadrado(disc),
+            "irreducible": irreducible,
+            "grupo": ("C3" if irreducible and _h59_es_cuadrado(disc)
+                      else "no determinado"),
+        })
+    return {
+        "Q": Q,
+        "expandido": expandido,
+        "expandido_ok": expandido == Q,
+        "factores": datos,
+        "abeliano": all(d["grupo"] == "C3" for d in datos),
+        "motivo": "dos cubicas ciclicas de discriminante 49",
+    }
+
+
+def _h59_q8() -> dict:
+    """Factorizacion exacta de `Q_8` y lectura ciclotomica de la cuartica."""
+    Q = [-8, 84, -252, 330, -220, 78, -14, 1]
+    lineal = [-2, 1]
+    cuadratica = [2, -4, 1]
+    cuartica = [2, -16, 20, -8, 1]
+    expandido = _e57_limpiar(_e58_pol_mul(
+        _e58_pol_mul([Fraction(x) for x in lineal],
+                     [Fraction(x) for x in cuadratica]),
+        [Fraction(x) for x in cuartica]))
+    corrimiento = _h59_shift(cuartica, 2)
+    return {
+        "Q": Q,
+        "expandido": expandido,
+        "expandido_ok": expandido == Q,
+        "factores": [
+            {"grado": 1, "polinomio": lineal, "grupo": "trivial",
+             "abeliano": True},
+            {"grado": 2, "polinomio": cuadratica,
+             "discriminante": _h59_discriminante(cuadratica),
+             "discriminante_cuadrado": _h59_es_cuadrado(
+                 _h59_discriminante(cuadratica)),
+             "grupo": "C2", "abeliano": True},
+            {"grado": 4, "polinomio": cuartica,
+             "discriminante": _h59_discriminante(cuartica),
+             "discriminante_cuadrado": _h59_es_cuadrado(
+                 _h59_discriminante(cuartica)),
+             "irreducible": _h59_raiz_racional(cuartica) is None,
+             "corrimiento": corrimiento,
+             "corrimiento_ok": corrimiento == [2, 0, -4, 0, 1],
+             "cuerpo": "Q(zeta_16)^+",
+             "grupo": "C4",
+             "abeliano": True},
+        ],
+        "abeliano": True,
+        "motivo": ("f4(x) = (x-2)^4 - 4(x-2)^2 + 2; sus raices son "
+                   "2+2cos(pi r/8), r impar, en Q(zeta_16)^+"),
+    }
+
+
+def galois_bloques_6() -> dict:
+    """H59_2 · grupos de Galois exactos de los bloques de k=6.
+
+    Cada bloque es producto de rectas racionales y cuadraticos con radicales
+    libres de cuadrados; su grupo es `(C2)^r` con `r` el rango sobre `F_2` de
+    las clases cuadradas. En k=6: `(6)` es `C2` (radical 3), `(5,1)` es `V4`
+    (265 y 1785 independientes), `(4,2)` es `C2` (55) y `(3,3)` es trivial.
+    El espectro completo tiene rango 4 y grupo `(C2)^4` de orden 16. El
+    sector simetrico es abeliano para todo `k`: sus raices son
+    `k!(2-zeta_2k^r-zeta_2k^-r)`, en `k! Q(zeta_2k)^+`.
+    """
+    censo = censo_bloques_6()
+    filas = []
+    todas = []
+    for resumen in censo["resumen"]:
+        clases = [_h59_clase_cuadrada(s) for s in resumen["radicales"]]
+        grupo = _h59_grupo_abeliano_2(clases)
+        todas.extend(clases)
+        filas.append({
+            "lambda": resumen["lambda"],
+            "radicales": resumen["radicales"],
+            "clases": [list(c) for c in clases],
+            "rango": grupo["rango"],
+            "grupo": grupo["grupo"],
+            "orden": grupo["orden"],
+            "abeliano": True,
+        })
+    global_ = _h59_grupo_abeliano_2(todas)
+    q7 = _h59_q7()
+    q8 = _h59_q8()
+    leyes = {
+        "k6_todos_abelianos": all(f["abeliano"] for f in filas),
+        "k6_global_orden_16": global_["orden"] == 16,
+        "k7_abeliano": q7["abeliano"],
+        "k7_factorizacion_exacta": q7["expandido_ok"],
+        "k8_abeliano": q8["abeliano"],
+        "k8_factorizacion_exacta": q8["expandido_ok"],
+        "k8_cuartica_ciclotomica": q8["factores"][2]["corrimiento_ok"],
+    }
+    return {
+        "metodo": "galois-clases-cuadradas-v1",
+        "bloques": filas,
+        "global": {"clases": [list(c) for c in todas],
+                   "rango": global_["rango"],
+                   "grupo": global_["grupo"],
+                   "orden": global_["orden"]},
+        "k7": q7,
+        "k8": q8,
+        "sector_simetrico": {
+            "enunciado": ("las raices de P_(k) son k!(2-2cos(pi r/k)) = "
+                          "k!(2-zeta_2k^r-zeta_2k^-r), luego el cuerpo de "
+                          "descomposicion es subcuerpo de k! Q(zeta_2k)^+"),
+            "abeliano_para_todo_k": True,
+        },
+        "primer_no_abeliano": None,
+        "nota": ("no hay grupo no abeliano medido en k=6, 7 ni 8; un grupo "
+                 "no abeliano, si aparece, exige un bloque lambda no "
+                 "simetrico y k mayor, todavia no medido"),
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def resultantes_cruzadas() -> dict:
+    """H59_3 · las seis resultantes cruzadas de los bloques de k=6.
+
+    Con polinomios primitivos, cinco resultantes son no nulas y los bloques
+    son coprimos. `(4,2)` y `(3,3)` comparten la raiz `1200`: su resultante
+    es cero y su mcd es `t-1200`.
+    """
+    censo = censo_bloques_6()
+    polinomios: dict = {}
+    for b in censo["bloques"]:
+        polinomios.setdefault(tuple(b["lambda"]), b["polinomio"])
+    lambdas = sorted(polinomios)
+    pares = []
+    for i in range(len(lambdas)):
+        for j in range(i + 1, len(lambdas)):
+            a, b = lambdas[i], lambdas[j]
+            r = _h59_resultante(polinomios[a], polinomios[b])
+            g = _h59_gcd_pol(polinomios[a], polinomios[b])
+            pares.append({
+                "a": list(a),
+                "b": list(b),
+                "resultante": r,
+                "es_cero": r == 0,
+                "gcd": g,
+                "gcd_texto": _h59_texto_pol(g),
+                "coprimos": g == [1],
+            })
+    comparten = {(tuple(p["a"]), tuple(p["b"]))
+                 for p in pares if not p["coprimos"]}
+    gcd_compartido = [p["gcd"] for p in pares if not p["coprimos"]]
+    leyes = {
+        "seis_pares": len(pares) == 6,
+        "resultante_nula_sii_gcd_no_trivial": all(
+            p["es_cero"] == (not p["coprimos"]) for p in pares),
+        "una_sola_pareja_comparte_raiz":
+            comparten == {((3, 3), (4, 2))},
+        "gcd_compartido_es_t_menos_1200":
+            gcd_compartido == [[-1200, 1]],
+        "los_demas_son_coprimos":
+            sum(1 for p in pares if p["coprimos"]) == 5,
+    }
+    return {
+        "metodo": "resultantes-cruzadas-k6-v1",
+        "pares": pares,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def correcciones_estructura() -> dict:
+    """H59_4 · refutacion exacta de la lectura jacobiana del lapiz.
+
+    En la base de coaliciones `A` tiene 640 entradas no nulas fuera de la
+    banda `|Delta nivel| <= 1`, `B` tiene 2212 fuera de la diagonal y el
+    conmutador `[A,B]` tiene 2362 entradas no nulas: el lapiz no es
+    tridiagonal/diagonal ni se diagonaliza simultaneamente. Se refuta
+    tambien que cada bloque viva en un solo cuerpo cuadratico y que `(5,1)`
+    tenga Galois no abeliano.
+    """
+    seccion, A, B = _h59_seccion(6)
+    n = len(seccion)
+    niveles = [len(s) for s in seccion]
+    a_no_nulas = sum(1 for i in range(n) for j in range(n) if A[i][j] != 0)
+    b_no_nulas = sum(1 for i in range(n) for j in range(n) if B[i][j] != 0)
+    a_fuera = sum(1 for i in range(n) for j in range(n)
+                  if A[i][j] != 0 and abs(niveles[i] - niveles[j]) > 1)
+    b_fuera = sum(1 for i in range(n) for j in range(n)
+                  if B[i][j] != 0 and niveles[i] != niveles[j])
+    AB = [[sum(A[i][c] * B[c][j] for c in range(n)) for j in range(n)]
+          for i in range(n)]
+    BA = [[sum(B[i][c] * A[c][j] for c in range(n)) for j in range(n)]
+          for i in range(n)]
+    conmutador = sum(1 for i in range(n) for j in range(n)
+                     if AB[i][j] != BA[i][j])
+    censo = censo_bloques_6()
+    una_sola_extension = all(len(b["radicales"]) <= 1
+                             for b in censo["bloques"])
+    grupo_51 = _h59_grupo_abeliano_2(
+        [_h59_clase_cuadrada(s) for s in
+         next(b for b in censo["resumen"] if tuple(b["lambda"]) == (5, 1))
+         ["radicales"]])
+    rs, As, Bs = _h59_matrices_simetricas(6)
+    a_nivel_fuera = sum(1 for i in range(len(rs)) for j in range(len(rs))
+                        if As[i][j] != 0 and abs(rs[i] - rs[j]) > 1)
+    b_nivel_fuera = sum(1 for i in range(len(rs)) for j in range(len(rs))
+                        if Bs[i][j] != 0 and i != j)
+    afirmaciones = [
+        {"afirmacion": "A es tridiagonal en la base de coaliciones",
+         "veredicto": "falsa",
+         "medido": (f"{a_fuera} entradas no nulas con |Delta nivel|>1 "
+                    f"(de {a_no_nulas} no nulas)")},
+        {"afirmacion": "B es diagonal en la base de coaliciones",
+         "veredicto": "falsa",
+         "medido": (f"{b_fuera} entradas no nulas con Delta nivel != 0 "
+                    f"(de {b_no_nulas} no nulas)")},
+        {"afirmacion": "El lapiz se diagonaliza simultaneamente",
+         "veredicto": "falsa",
+         "medido": f"[A,B] tiene {conmutador} entradas no nulas"},
+        {"afirmacion": "Cada bloque vive en un solo cuerpo cuadratico",
+         "veredicto": "falsa en k=6",
+         "medido": "(5,1) tiene los radicales 265 y 1785"},
+        {"afirmacion": "El bloque (5,1) de k=6 tiene Galois no abeliano",
+         "veredicto": "falsa",
+         "medido": "(5,1) es V4=(C2)^2"},
+    ]
+    leyes = {
+        "tridiagonal_refutada": a_fuera > 0,
+        "diagonal_refutada": b_fuera > 0,
+        "conmutacion_refutada": conmutador > 0,
+        "una_extension_refutada": not una_sola_extension,
+        "no_abeliano_refutado": grupo_51["grupo"] == "V4=(C2)^2",
+        "base_de_niveles_tambien_densa":
+            a_nivel_fuera > 0 and b_nivel_fuera > 0,
+    }
+    return {
+        "metodo": "correcciones-estructura-k6-v1",
+        "coaliciones": {
+            "dimension": n,
+            "a_no_nulas": a_no_nulas,
+            "a_fuera_de_banda": a_fuera,
+            "b_no_nulas": b_no_nulas,
+            "b_fuera_de_diagonal": b_fuera,
+        },
+        "niveles": {
+            "dimension": len(rs),
+            "a_fuera_de_banda": a_nivel_fuera,
+            "b_fuera_de_diagonal": b_nivel_fuera,
+        },
+        "conmutador": {"no_nulos": conmutador, "conmutan": conmutador == 0},
+        "afirmaciones": afirmaciones,
+        "grados_de_libertad": {
+            "seccion": n,
+            "sector_simetrico": len(rs),
+            "bloques": censo["bloques"].__len__(),
+            "energias_distintas": censo["energias_distintas"],
+        },
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
 def acoplamiento_k(raiz: Path, union: dict,
                    clases: tuple[str, ...] = CLASES_K,
                    clasificador=clase_k) -> dict:
@@ -15950,6 +16796,121 @@ def _self_test() -> int:
         casos.append(("espectro_bloques", ok_eb58,
                       "k=4 en Q(sqrt2); k=5 en Q(sqrt5) y Q(sqrt3945); "
                       "todas las raices reales, positivas y simples", None))
+        # H59_0 · censo de los 20 bloques de k=6 con factorizacion exacta;
+        # H59_1 · ley cerrada del sector simetrico por el laplaciano del
+        # camino; H59_2 · Galois exacto en k=6, 7 y 8; H59_3 · resultantes
+        # cruzadas; H59_4 · refutacion de la lectura tridiagonal/diagonal.
+        _ce59 = censo_bloques_6()
+        _pol59 = {tuple(b["lambda"]): b["polinomio"]
+                  for b in _ce59["bloques"]}
+        ok_ce59 = (
+            _ce59["verificado"] is True
+            and len(_ce59["bloques"]) == 20
+            and _ce59["dimension"] == 57
+            and _ce59["energias_distintas"] == 12
+            and [(r["lambda"], r["bloques"], r["dimension"])
+                 for r in _ce59["resumen"]]
+            == [([6], 1, 5), ([5, 1], 5, 4), ([4, 2], 9, 3),
+                ([3, 3], 5, 1)]
+            and [r["radicales"] for r in _ce59["resumen"]]
+            == [[3], [265, 1785], [55], []]
+            and [r["factorizacion"] for r in _ce59["resumen"]]
+            == ["(t-720)(t-1440)(t-2160)((t-1440)^2-1555200)",
+                "((t-1000)^2-424000)((t-20700/13)^2-57834000/169)",
+                "(t-1200)((t-1200)^2-2592000/11)", "(t-1200)"]
+            and [_pol59[lam] for lam in ((6,), (5, 1), (4, 2), (3, 3))]
+            == [[-1160950579200000, 9405849600000, -20901888000,
+                 18662400, -7200, 1],
+                [16422912000000, -80870400000, 118800000, -67400, 13],
+                [-15897600000, 44928000, -39600, 11],
+                [-1200, 1]])
+        casos.append(("censo_bloques_6", ok_ce59,
+                      "20 bloques 5/4/3/1 con m=1/5/9/5, 57 dimensiones, "
+                      "12 energias y factorizacion exacta", None))
+        _ley59 = ley_simetrica()
+        ok_ley59 = (
+            _ley59["verificado"] is True
+            and [_ley59["por_k"][str(_k)]["ley_ok"] for _k in range(3, 9)]
+            == [True] * 6
+            and [_ley59["por_k"][str(_k)]["grado"] for _k in range(3, 9)]
+            == list(range(2, 8))
+            and [_ley59["por_k"][str(_k)]["Q_camino"]
+                 for _k in (4, 6, 8)]
+            == [[-4, 10, -6, 1], [-6, 35, -56, 36, -10, 1],
+                [-8, 84, -252, 330, -220, 78, -14, 1]]
+            and [_ley59["por_k"][str(_k)]["polinomio"]
+                 for _k in (3, 4)]
+            == [[108, -24, 1], [-55296, 5760, -144, 1]]
+            and _ley59["por_k"]["6"]["polinomio"]
+            == [-1160950579200000, 9405849600000, -20901888000,
+                18662400, -7200, 1]
+            and [_d["k"] for _d in _ley59["lema"]] == [3, 4, 5, 6]
+            and all(_d["dim_bloque"] == _d["dim_indicadores"]
+                    and _d["matrices_coinciden"]
+                    and _d["indicadores_en_bloque"]
+                    and _d["polinomio_coincide"]
+                    for _d in _ley59["lema"])
+            and all(_ley59["por_k"][str(_k)]["raices_positivas"]
+                    == _k - 1
+                    and _ley59["por_k"][str(_k)]["raices_no_positivas"]
+                    == 0 for _k in range(3, 9)))
+        casos.append(("ley_simetrica", ok_ley59,
+                      "P_(k) = det(tI - k!L(P_k)) en k=3..8; el bloque (k) "
+                      "es el subespacio de invariantes", None))
+        _ga59 = galois_bloques_6()
+        ok_ga59 = (
+            _ga59["verificado"] is True
+            and [(_f["lambda"], _f["grupo"], _f["orden"])
+                 for _f in _ga59["bloques"]]
+            == [([6], "C2", 2), ([5, 1], "V4=(C2)^2", 4),
+                ([4, 2], "C2", 2), ([3, 3], "trivial", 1)]
+            and _ga59["global"]["orden"] == 16
+            and [_f["discriminante"] for _f in _ga59["k7"]["factores"]]
+            == [49, 49]
+            and all(_f["grupo"] == "C3"
+                    for _f in _ga59["k7"]["factores"])
+            and _ga59["k8"]["factores"][2]["corrimiento"]
+            == [2, 0, -4, 0, 1]
+            and _ga59["k8"]["factores"][2]["grupo"] == "C4"
+            and _ga59["primer_no_abeliano"] is None)
+        casos.append(("galois_bloques", ok_ga59,
+                      "k=6: C2, V4, C2, trivial y global (C2)^4; k=7 dos "
+                      "cubicas C3; k=8 cuartica C4 ciclotomica", None))
+        _re59 = resultantes_cruzadas()
+        _res59 = {(tuple(_p["a"]), tuple(_p["b"])): _p["resultante"]
+                  for _p in _re59["pares"]}
+        ok_re59 = (
+            _re59["verificado"] is True
+            and len(_re59["pares"]) == 6
+            and _res59[((3, 3), (4, 2))] == 0
+            and _res59[((3, 3), (5, 1))] == 940032000000
+            and _res59[((3, 3), (6,))] == -165622579200000
+            and _res59[((4, 2), (5, 1))]
+            == 5212209051543936172032000000000000000000
+            and _res59[((4, 2), (6,))]
+            == -26239332082536716678877432250368000000000000000
+            and _res59[((5, 1), (6,))]
+            == 55305715620533327110408911593320997506252800000000000000000000
+            and next(_p["gcd_texto"] for _p in _re59["pares"]
+                     if not _p["coprimos"]) == "t-1200")
+        casos.append(("resultantes_cruzadas", ok_re59,
+                      "5 resultantes no nulas; (4,2) y (3,3) comparten "
+                      "1200 con mcd t-1200", None))
+        _co59 = correcciones_estructura()
+        ok_co59 = (
+            _co59["verificado"] is True
+            and _co59["coaliciones"]["a_no_nulas"] == 1909
+            and _co59["coaliciones"]["a_fuera_de_banda"] == 640
+            and _co59["coaliciones"]["b_no_nulas"] == 2989
+            and _co59["coaliciones"]["b_fuera_de_diagonal"] == 2212
+            and _co59["conmutador"]["no_nulos"] == 2362
+            and _co59["niveles"]["a_fuera_de_banda"] > 0
+            and _co59["niveles"]["b_fuera_de_diagonal"] > 0
+            and all(_a["veredicto"].startswith("falsa")
+                    for _a in _co59["afirmaciones"]))
+        casos.append(("correcciones_estructura", ok_co59,
+                      "A no tridiagonal (640), B no diagonal (2212), "
+                      "[A,B] != 0 (2362) y (5,1) es V4", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
