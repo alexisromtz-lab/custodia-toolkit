@@ -1,0 +1,9 @@
+# .sym generado por auditoria-circuitos-fp
+0,0,0,1
+1,1,0,main.out
+2,2,0,main.a
+3,3,0,main.b
+4,4,0,main.bits[0]
+5,5,0,main.bits[1]
+6,6,0,main.bits[2]
+7,7,0,main.bits[3]
