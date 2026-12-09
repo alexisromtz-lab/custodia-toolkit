@@ -14,9 +14,9 @@ atestación Lean y `K` mide conservación algebraica.
 
 | arista | instrumento | aplica | rc | críticos | no medidos | digesto |
 | --- | --- | --- | ---: | ---: | ---: | --- |
-| `D` | deriva declarativa | sí | 0 | 0 | 0 | `e52c18e18424976e` |
-| `A` | atestación Lean | — | 0 | 0 | 0 | `fc4b9850fed7ea82` |
-| `K` | conservación algebraica | — | 0 | 0 | 0 | `0062d1b41a3a7b8b` |
+| `D` | deriva declarativa | sí | 0 | 0 | 0 | `3a88b2b5234a205b` |
+| `A` | atestación Lean | — | 0 | 0 | 0 | `d84ec32de540a5f6` |
+| `K` | conservación algebraica | — | 0 | 0 | 0 | `1b1388b48f70be60` |
 
 - materia medida: 14
 - identidad entre aristas: cierra
@@ -287,6 +287,23 @@ rango `8`.
 - rigidez: True · rangos [6, 12, 12, 30, 30] · dof [0, 6, 0, 0, 24]
 - Golay: 4096 palabras · peso mínimo 8 · líderes 2325 + 1771 · Leech 196560
 - cono: caja 6561 · familia 625 · centralizador 8
+
+
+### Conservación de grados de libertad
+
+El Gram de Weber se descompone por nivel de coalición `|T| = r`
+con diagonal `(r−1)/r`; el nivel de singletones es nulo y cada
+nivel `r ≥ 2` es definido positivo de rango `C(k,r)`, de modo que
+`Var > 0` si y solo si algún dividendo `d ≠ 0` es no aditivo. La
+energía de Dirichlet `E = Σ (V_w(σ) − V_w(τ))²` sobre el
+permutoedro anula exactamente los juegos aditivos. El balance
+`N_total = N_activo + N_oculto` cierra en Golay, Maxwell, Kron
+y el cono nilpotente.
+
+- niveles (k=4): rango 11/11 · diagonal: ['0/1', '1/2', '2/3', '3/4'] · puros no nulos: sí
+- Dirichlet (k=4): 24 vértices / 36 aristas · aditivo `E=0` · equivalencia `E=0 ⇔ Var=0`: sí · `v_des`: E=882/1 · Var=36/1
+- Golay: 24 = 12 + 12 · Maxwell dof [0, 6, 0, 0, 24]
+- Kron (total, activo, oculto): [('estrella', 3, 3, 0), ('camino', 2, 1, 1), ('rueda', 8, 6, 2)] · cono: 8 = 4 + 4 · Jacobiano 4
 
 
 ### Índice de Banzhaf y proyección eficiente

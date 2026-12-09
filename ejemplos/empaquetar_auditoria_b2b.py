@@ -3759,6 +3759,27 @@ def _self_test() -> int:
                       _resellar(doc_k55, raiz / "cliente-k-h55-k") == 3,
                       "identidad de Foster incoherente -> rc 3"))
 
+        # --- H56 · resistencias por nivel y resistencia media por Vieta: los
+        # dos bloques viajan y dos mutaciones independientes rompen el sello.
+        casos.append(("cliente_k_h56_presente",
+                      _b54.get("resistencias_por_nivel", {}).get(
+                          "verificado") is True
+                      and _b54.get("resistencia_media", {}).get(
+                          "verificado") is True,
+                      "bloques H56 publicados y verificados"))
+        doc_r56 = _copy.deepcopy(res_k["rec"])
+        doc_r56["acoplamiento_k"]["resistencias_por_nivel"]["orbitas_w0"][
+            "clases"] += 1
+        casos.append(("cliente_k_nivel_orbitas",
+                      _resellar(doc_r56, raiz / "cliente-k-h56-r") == 3,
+                      "orbitas de w0 incoherentes -> rc 3"))
+        doc_m56 = _copy.deepcopy(res_k["rec"])
+        doc_m56["acoplamiento_k"]["resistencia_media"]["media_pares"][
+            "num"] += 1
+        casos.append(("cliente_k_media_vieta",
+                      _resellar(doc_m56, raiz / "cliente-k-h56-m") == 3,
+                      "media de resistencias incoherente -> rc 3"))
+
         cliente_roto = raiz / "cliente-no-apto"
         res_roto = empaquetar_cliente(sujetos["no_apto"], cliente_roto,
                                       "2026-12-03")

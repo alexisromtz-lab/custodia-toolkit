@@ -205,6 +205,12 @@ def main(argv=None):
             sys.stderr.write("uso: custodia-audit --self-test\n")
             return 20
         return _self_test()
+    if primero == "estado":
+        # H56_3 · indice de avance por actos. Vive fuera de HERRAMIENTAS a
+        # proposito: no es una herramienta sellada por MANIFEST_TOOLKIT.json
+        # sino un verificador del propio repositorio (git + bitacoras).
+        modulo = _cargar_modulo("estado_progresivo")
+        return modulo.main(args[1:])
     if primero in POR_SUBCOMANDO:
         return despachar(primero, argv=args[1:], prog="custodia-audit " + primero)
     sys.stderr.write("custodia-audit: subcomando desconocido %r\n" % (primero,))

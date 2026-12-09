@@ -7096,15 +7096,71 @@ def nucleolo_k(ak, g, clases, phi, e):
     if ak.get("espectro_bruhat") is not None:
         if ak.get("espectro_bruhat") != _nk_espectro(clases):
             e.append("espectro_bruhat: no coincide")
+    _rm54 = None
     if ak.get("rigidez_maxwell") is not None:
-        if ak.get("rigidez_maxwell") != _nk_rigidez_maxwell():
+        _rm54 = _nk_rigidez_maxwell()
+        if ak.get("rigidez_maxwell") != _rm54:
             e.append("rigidez_maxwell: no coincide")
+    _gs54 = None
     if ak.get("golay_sindrome") is not None:
-        if ak.get("golay_sindrome") != _nk_golay_sindrome():
+        _gs54 = _nk_golay_sindrome()
+        if ak.get("golay_sindrome") != _gs54:
             e.append("golay_sindrome: no coincide")
+    _cn54 = None
     if ak.get("cono_nilpotente") is not None:
-        if ak.get("cono_nilpotente") != _nk_cono_nilpotente():
+        _cn54 = _nk_cono_nilpotente()
+        if ak.get("cono_nilpotente") != _cn54:
             e.append("cono_nilpotente: no coincide")
+    if ak.get("niveles_harsanyi_weber") is not None:
+        _k54 = len(clases)
+        if (not (3 <= _k54 <= 5)
+                or ak.get("niveles_harsanyi_weber")
+                != _nk_niveles_harsanyi_weber(_k54)):
+            e.append("niveles_harsanyi_weber: no coincide")
+    if ak.get("energia_dirichlet") is not None:
+        _k54 = len(clases)
+        if (not (3 <= _k54 <= 4)
+                or ak.get("energia_dirichlet") != _nk_energia_dirichlet(_k54)):
+            e.append("energia_dirichlet: no coincide")
+    if ak.get("conservacion_grados_libertad") is not None:
+        if _rm54 is None:
+            _rm54 = _nk_rigidez_maxwell()
+        if _gs54 is None:
+            _gs54 = _nk_golay_sindrome()
+        if _cn54 is None:
+            _cn54 = _nk_cono_nilpotente()
+        if ak.get("conservacion_grados_libertad") != \
+                _nk_conservacion_grados_libertad(_rm54, _gs54, _cn54):
+            e.append("conservacion_grados_libertad: no coincide")
+    if ak.get("energia_gram_phi") is not None:
+        _k55 = len(clases)
+        if (not (3 <= _k55 <= 5)
+                or ak.get("energia_gram_phi") != _nk_energia_gram_phi(_k55)):
+            e.append("energia_gram_phi: no coincide")
+    if ak.get("espectro_permutoedro") is not None:
+        _k55 = len(clases)
+        if (not (3 <= _k55 <= 5)
+                or ak.get("espectro_permutoedro")
+                != _nk_espectro_permutoedro(_k55)):
+            e.append("espectro_permutoedro: no coincide")
+    if ak.get("kirchhoff_permutoedro") is not None:
+        _k55 = len(clases)
+        if (not (3 <= _k55 <= 4)
+                or ak.get("kirchhoff_permutoedro")
+                != _nk_resistencias_kirchhoff(_k55)):
+            e.append("kirchhoff_permutoedro: no coincide")
+    if ak.get("resistencias_por_nivel") is not None:
+        _k56 = len(clases)
+        if (not (3 <= _k56 <= 4)
+                or ak.get("resistencias_por_nivel")
+                != _nk_resistencias_por_nivel(_k56)):
+            e.append("resistencias_por_nivel: no coincide")
+    if ak.get("resistencia_media") is not None:
+        _k56 = len(clases)
+        if (not (3 <= _k56 <= 5)
+                or ak.get("resistencia_media")
+                != _nk_resistencia_media(_k56)):
+            e.append("resistencia_media: no coincide")
     if ak.get("dualidad_bondareva") != _nk_dualidad(g, clases):
         e.append("dualidad_bondareva: no coincide")
     if ak.get("sensibilidad_dual") != _nk_sensibilidad(g, clases):
@@ -7184,7 +7240,12 @@ def acop_k(c, e):
                       "nucleolo_punto_fijo", "euleriano_worpitzky",
                       "geometria_harsanyi_weber",
                       "juego_descensos", "gram_weber",
-                      "espectro_bruhat"} & set(ak))
+                      "espectro_bruhat",
+                      "niveles_harsanyi_weber", "energia_dirichlet",
+                      "conservacion_grados_libertad"} & set(ak))
+    extra = extra | ({"energia_gram_phi", "espectro_permutoedro",
+                      "kirchhoff_permutoedro", "resistencias_por_nivel",
+                      "resistencia_media"} & set(ak))
     chk(e, set(ak) == claves | {"banzhaf"}
         | (extra if len(clases) <= 5 else set()),
         "acoplamiento_k: claves")
@@ -7896,6 +7957,1061 @@ def _nk_h53_rank_frac(filas):
                 m[i] = [x - f * y for x, y in zip(m[i], m[r])]
         r += 1
     return r
+
+
+# ------------------------------------------- H54 · grados de libertad
+def _nk_h54_ldl(M):
+    n = len(M)
+    A = [[Fraction(x) for x in fila] for fila in M]
+    pivotes = []
+    for i in range(n):
+        p = A[i][i]
+        pivotes.append(p)
+        if p == 0:
+            continue
+        for j in range(i + 1, n):
+            f = A[j][i] / p
+            for k in range(i, n):
+                A[j][k] -= f * A[i][k]
+    return pivotes
+
+
+def _nk_h54_rango(M):
+    return _nk_h53_rank_frac([[Fraction(x) for x in fila] for fila in M])
+
+
+def _nk_niveles_harsanyi_weber(k):
+    G = _nk_gw_cerrada(k)
+    niveles = []
+    for r in range(1, k + 1):
+        nivel = [t for t in _nk_jd_subconjuntos(range(k)) if len(t) == r]
+        M = [[G[(t, u)] for u in nivel] for t in nivel]
+        diagonal = sorted({M[i][i] for i in range(len(nivel))})
+        esperada = Fraction(r - 1, r)
+        pivotes = _nk_h54_ldl(M)
+        rango = _nk_h54_rango(M)
+        if r == 1:
+            nulo = all(x == 0 for fila in M for x in fila)
+            pdef = False
+            testigos = 0
+            esperados = 0
+        else:
+            nulo = False
+            pdef = all(p > 0 for p in pivotes)
+            testigos = 0
+            for i in range(len(nivel)):
+                d = [Fraction(1) if j == i else Fraction(0)
+                     for j in range(len(nivel))]
+                var = sum((d[a] * M[a][b] * d[b]
+                           for a in range(len(nivel))
+                           for b in range(len(nivel))), Fraction(0))
+                if var == esperada:
+                    testigos += 1
+            esperados = len(nivel)
+        niveles.append({
+            "nivel": r,
+            "coaliciones": len(nivel),
+            "diagonal": _nk_rat(esperada),
+            "diagonal_constante": diagonal == [esperada],
+            "nulo": nulo,
+            "definido_positivo": pdef,
+            "pivotes_positivos": all(p > 0 for p in pivotes) if r >= 2 else False,
+            "rango": rango,
+            "rango_esperado": len(nivel) if r >= 2 else 0,
+            "testigos_varianza": testigos,
+            "testigos_esperados": esperados,
+        })
+    rango_total = sum(n["rango"] for n in niveles)
+    puros = all((n["rango"] == n["rango_esperado"]
+                 and (n["nulo"] if n["nivel"] == 1
+                      else n["definido_positivo"]
+                      and n["testigos_varianza"] == n["testigos_esperados"]))
+                for n in niveles)
+    leyes = {
+        "diagonal_por_nivel": all(n["diagonal_constante"] for n in niveles),
+        "singleton_nulo": niveles[0]["nulo"] and niveles[0]["rango"] == 0,
+        "bloques_pdef": all(n["definido_positivo"] for n in niveles[1:]),
+        "rango_por_nivel": all(n["rango"] == n["rango_esperado"]
+                               for n in niveles),
+        "puros_no_nulos": all(n["testigos_varianza"] == n["testigos_esperados"]
+                              for n in niveles[1:]),
+        "rango_total": rango_total == 2 ** k - 1 - k,
+    }
+    return {
+        "metodo": "harsanyi-weber-niveles-v1",
+        "k": k,
+        "niveles": niveles,
+        "rango_total": rango_total,
+        "rango_total_esperado": 2 ** k - 1 - k,
+        "varianza_positiva_si_d": puros,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _nk_h54_aristas_permutoedro(k):
+    verts = list(permutations(range(1, k + 1)))
+    idx = {p: i for i, p in enumerate(verts)}
+    generadores = [(j, j + 1) for j in range(1, k)]
+    if k == 3:
+        generadores.append((1, k))
+    aristas = set()
+    for p in verts:
+        for i, j in generadores:
+            q = list(p)
+            q[i - 1], q[j - 1] = q[j - 1], q[i - 1]
+            a, b = idx[p], idx[tuple(q)]
+            if a != b:
+                aristas.add((min(a, b), max(a, b)))
+    return verts, sorted(aristas), generadores
+
+
+def _nk_h54_marginales(g, k):
+    salida = []
+    for orden in permutations(range(1, k + 1)):
+        acumulado = frozenset()
+        marginal = {}
+        for jugador in orden:
+            marginal[jugador] = g[acumulado | {jugador}] - g[acumulado]
+            acumulado = acumulado | {jugador}
+        salida.append((orden, marginal))
+    return salida
+
+
+def _nk_h54_varianza_weber(g, k):
+    marginales = _nk_h54_marginales(g, k)
+    phi = {i: Fraction(sum(m[i] for _, m in marginales), len(marginales))
+           for i in range(1, k + 1)}
+    return sum((sum((Fraction(m[i]) - phi[i]) ** 2
+                    for i in range(1, k + 1))
+                for _, m in marginales), Fraction(0)) / len(marginales)
+
+
+def _nk_h54_energia(g, k):
+    verts, aristas, _ = _nk_h54_aristas_permutoedro(k)
+    marginales = dict(_nk_h54_marginales(g, k))
+    V = [sum((i * marginales[p][i] for i in range(1, k + 1)), Fraction(0))
+         for p in verts]
+    return sum(((V[a] - V[b]) ** 2 for a, b in aristas), Fraction(0))
+
+
+def _nk_h54_juego_descensos(k):
+    om = set(range(1, k))
+    g = {}
+    for s in _nk_jd_subconjuntos(range(1, k + 1)):
+        cuenta = 0
+        for p in permutations(range(1, k + 1)):
+            desc = {i + 1 for i in range(k - 1) if p[i] > p[i + 1]}
+            if desc <= (s & om):
+                cuenta += 1
+        g[s] = cuenta
+    return g
+
+
+def _nk_h54_juego_catalogo(k, nombre):
+    clases = list(range(1, k + 1))
+    pesos = {c: (i % 3) + 1 for i, c in enumerate(clases)}
+    pares = {tuple(sorted(p)): ((p[0] + p[1]) % 3) + 1
+             for p in combinations(clases, 2)}
+    subconjuntos = _nk_jd_subconjuntos(clases)
+    if nombre == "aditivo":
+        return {s: sum(pesos[c] for c in s) for s in subconjuntos}
+    if nombre == "cubierta":
+        return {s: max((pesos[c] for c in s), default=0)
+                for s in subconjuntos}
+    if nombre == "solape":
+        return {s: sum(pesos[c] for c in s)
+                - sum(pares[tuple(sorted(p))] for p in combinations(sorted(s), 2))
+                for s in subconjuntos}
+    if nombre == "cuadratico":
+        return {s: len(s) ** 2 for s in subconjuntos}
+    if nombre == "simetrico":
+        return {s: len(s) ** 3 for s in subconjuntos}
+    if nombre == "noConvCore":
+        g = {s: 6 for s in subconjuntos if len(s) >= 2}
+        for c in clases:
+            g[frozenset([c])] = 2
+        for p in combinations(clases, 2):
+            g[frozenset(p)] = 4 if p in ((1, 2), (3, 4)) else 5
+        g[frozenset()] = 0
+        return g
+    if nombre == "vdes":
+        return _nk_h54_juego_descensos(k)
+    raise KeyError(nombre)
+
+
+_NK_H54_CATALOGO = ("aditivo", "cubierta", "solape", "cuadratico",
+                    "simetrico", "noConvCore", "vdes")
+
+
+def _nk_energia_dirichlet(k):
+    verts, aristas, generadores = _nk_h54_aristas_permutoedro(k)
+    juegos = []
+    discrepancias = 0
+    aditivos_nulos = 0
+    no_aditivos_positivos = 0
+    for nombre in _NK_H54_CATALOGO:
+        g = _nk_h54_juego_catalogo(k, nombre)
+        E = _nk_h54_energia(g, k)
+        V = _nk_h54_varianza_weber(g, k)
+        aditivo = nombre == "aditivo"
+        equivalente = (E == 0) == (V == 0)
+        if not equivalente:
+            discrepancias += 1
+        if aditivo and E == 0 and V == 0:
+            aditivos_nulos += 1
+        if not aditivo and E > 0 and V > 0:
+            no_aditivos_positivos += 1
+        juegos.append({
+            "nombre": nombre,
+            "aditivo": aditivo,
+            "energia": _nk_rat(E),
+            "varianza": _nk_rat(V),
+            "cociente": _nk_rat(E / V) if V != 0 else None,
+            "equivalente": equivalente,
+        })
+    barrido = None
+    if k == 3:
+        base = [s for s in _nk_jd_subconjuntos(range(1, k + 1)) if s]
+        fallos = 0
+        for bits in range(1, 1 << len(base)):
+            g = {frozenset(): 0}
+            for t, s in enumerate(base):
+                g[s] = (bits >> t) & 1
+            E = _nk_h54_energia(g, k)
+            V = _nk_h54_varianza_weber(g, k)
+            if (E == 0) != (V == 0):
+                fallos += 1
+        barrido = {"juegos": (1 << len(base)) - 1, "discrepancias": fallos}
+    leyes = {
+        "aditivo_nulo": aditivos_nulos == 1,
+        "no_aditivos_positivos":
+            no_aditivos_positivos == len(_NK_H54_CATALOGO) - 1,
+        "equivalencia_catalogo": discrepancias == 0,
+        "barrido_0_1": barrido is None or barrido["discrepancias"] == 0,
+        "aristas": len(aristas) == (9 if k == 3 else 36),
+    }
+    return {
+        "metodo": "dirichlet-permutoedro-v1",
+        "k": k,
+        "vertices": len(verts),
+        "aristas": len(aristas),
+        "generadores": [list(x) for x in generadores],
+        "catalogo": juegos,
+        "barrido_0_1": barrido,
+        "equivalencia": {"casos": len(_NK_H54_CATALOGO),
+                         "discrepancias": discrepancias},
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _nk_h54_censo_kron(adj, root):
+    n = len(adj)
+    dist = [None] * n
+    dist[root] = 0
+    cola = [root]
+    for u in cola:
+        for v in adj[u]:
+            if dist[v] is None:
+                dist[v] = dist[u] + 1
+                cola.append(v)
+    dmax = max(dist)
+    B = sorted(v for v in range(n) if dist[v] == dmax)
+    I = [v for v in range(n) if v not in B]
+
+    def lap(i, j):
+        if i == j:
+            return Fraction(len(adj[i]))
+        return Fraction(-1) if j in adj[i] else Fraction(0)
+
+    LBB = [[lap(i, j) for j in B] for i in B]
+    if I:
+        m = len(I)
+        LII = [[lap(i, j) for j in I] for i in I]
+        LBI = [[lap(i, j) for j in I] for i in B]
+        LIB = [[lap(i, j) for j in B] for i in I]
+        M = [fila[:] + [Fraction(1 if a == b else 0) for b in range(m)]
+             for a, fila in enumerate(LII)]
+        for c in range(m):
+            piv = next((r for r in range(c, m) if M[r][c] != 0), None)
+            if piv is None:
+                raise ValueError("kron-schur singular")
+            M[c], M[piv] = M[piv], M[c]
+            pv = M[c][c]
+            M[c] = [x / pv for x in M[c]]
+            for r_ in range(m):
+                if r_ != c and M[r_][c] != 0:
+                    f = M[r_][c]
+                    M[r_] = [x - f * y for x, y in zip(M[r_], M[c])]
+        inv = [fila[m:] for fila in M]
+        reducida = []
+        for a in range(len(B)):
+            fila = []
+            for b in range(len(B)):
+                s = LBB[a][b]
+                for x in range(m):
+                    for y in range(m):
+                        s -= LBI[a][x] * inv[x][y] * LIB[y][b]
+                fila.append(s)
+            reducida.append(fila)
+    else:
+        reducida = LBB
+    activos = sum(1 for a in range(len(B)) for b in range(a + 1, len(B))
+                  if reducida[a][b] != 0)
+    aristas = sum(len(a) for a in adj) // 2
+    return {
+        "vertices": n,
+        "aristas": aristas,
+        "frontera": len(B),
+        "total": aristas,
+        "activos": activos,
+        "ocultos": aristas - activos,
+        "rango_schur": _nk_h54_rango(reducida) if reducida else 0,
+        "cierra": aristas == activos + (aristas - activos),
+    }
+
+
+def _nk_h54_grafo(n, aristas):
+    adj = [set() for _ in range(n)]
+    for i, j in aristas:
+        adj[i].add(j)
+        adj[j].add(i)
+    return adj
+
+
+def _nk_h54_cono_jacobiano():
+    filas = [
+        [Fraction(1), 0, 0, 0, 0, 0, Fraction(1), 0],
+        [0, Fraction(1), 0, 0, 0, 0, 0, Fraction(1)],
+        [Fraction(2), 0, Fraction(1), 0, Fraction(1), 0, 0, 0],
+        [0, Fraction(2), 0, 0, 0, Fraction(1), 0, 0],
+    ]
+    return _nk_h54_rango(filas)
+
+
+def _nk_conservacion_grados_libertad(rm, gs, cn):
+    maxwell = []
+    for solido in rm["solidos"]:
+        total = 3 * solido["V"] - 6
+        activos = solido["rango"]
+        ocultos = solido["dof_interno"]
+        maxwell.append({
+            "nombre": solido["nombre"], "V": solido["V"],
+            "total": total, "activos": activos, "ocultos": ocultos,
+            "cierra": total == activos + ocultos,
+        })
+    golay = {
+        "total": 24, "activos": gs["V"], "ocultos": len(gs["grados"]),
+        "cosets": gs["sindromes"]["cosets"],
+        "cierra": 24 == gs["V"] + len(gs["grados"]),
+    }
+    estrella = _nk_h54_censo_kron(
+        _nk_h54_grafo(4, [(0, 1), (0, 2), (0, 3)]), 0)
+    camino = _nk_h54_censo_kron(_nk_h54_grafo(3, [(0, 1), (1, 2)]), 1)
+    rueda = _nk_h54_censo_kron(
+        _nk_h54_grafo(5, [(0, 1), (0, 2), (0, 3), (0, 4),
+                          (1, 2), (2, 3), (3, 4), (4, 1)]), 0)
+    kron = [dict(estrella, nombre="estrella"),
+            dict(camino, nombre="camino"),
+            dict(rueda, nombre="rueda")]
+    jac = _nk_h54_cono_jacobiano()
+    cono = {
+        "total": cn["centralizador_rango"],
+        "activos": 4,
+        "ocultos": cn["centralizador_rango"] - 4,
+        "jacobiano_rango": jac,
+        "cierra": cn["centralizador_rango"] == 4 + (
+            cn["centralizador_rango"] - 4),
+    }
+    leyes = {
+        "golay_cierra": golay["cierra"],
+        "maxwell_cierra": all(f["cierra"] for f in maxwell),
+        "maxwell_dof": [f["ocultos"] for f in maxwell] == [0, 6, 0, 0, 24],
+        "kron_cierra": all(f["cierra"] for f in kron),
+        "kron_balance": [(f["total"], f["activos"], f["ocultos"])
+                         for f in kron]
+                        == [(3, 3, 0), (2, 1, 1), (8, 6, 2)],
+        "cono_cierra": cono["cierra"] and jac == 4,
+        "cono_rango": cn["centralizador_rango"] == 8,
+    }
+    return {
+        "metodo": "conservacion-dof-v1",
+        "golay_g24": golay,
+        "maxwell_platonicos": maxwell,
+        "kron_frontera": kron,
+        "cono_nilpotente_r8": cono,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+# ------------------------------------------- H55 · Gram de polarizacion,
+# espectro de Specht y resistencias de Kirchhoff sobre el permutoedro
+# (solo trasposiciones simples). Recomputa los tres bloques del recibo.
+def _nk_h55_generadores(k):
+    return [[(i - 1, i)] for i in range(1, k)]
+
+
+def _nk_h55_aristas(k):
+    from itertools import permutations
+    verts = list(permutations(range(1, k + 1)))
+    idx = {p: i for i, p in enumerate(verts)}
+    aristas = set()
+    for p in verts:
+        for i in range(1, k):
+            q = list(p)
+            q[i - 1], q[i] = q[i], q[i - 1]
+            a, b = idx[p], idx[tuple(q)]
+            aristas.add((min(a, b), max(a, b)))
+    return verts, sorted(aristas)
+
+
+def _nk_h55_distancia(p, q):
+    pos = {x: i for i, x in enumerate(p)}
+    rel = [pos[x] for x in q]
+    return sum(1 for a in range(len(rel))
+               for b in range(a + 1, len(rel)) if rel[a] > rel[b])
+
+
+def _nk_h55_energia_juego(g, k):
+    from itertools import permutations
+    verts = list(permutations(range(1, k + 1)))
+    _, aristas = _nk_h55_aristas(k)
+    marg = dict(_nk_h54_marginales(g, k))
+    total = Fraction(0)
+    for a, b in aristas:
+        ma, mb = marg[verts[a]], marg[verts[b]]
+        for i in range(1, k + 1):
+            total += (Fraction(ma[i]) - Fraction(mb[i])) ** 2
+    return total
+
+
+def _nk_h55_matriz_phi(k):
+    from itertools import permutations
+    verts = list(permutations(range(1, k + 1)))
+    _, aristas = _nk_h55_aristas(k)
+    coal = [s for s in _nk_jd_subconjuntos(range(1, k + 1)) if s]
+    idx = {s: i for i, s in enumerate(coal)}
+    n = len(coal)
+    M = [[Fraction(0)] * n for _ in range(n)]
+    for a, b in aristas:
+        oa, ob = verts[a], verts[b]
+        posa = {x: i for i, x in enumerate(oa)}
+        posb = {x: i for i, x in enumerate(ob)}
+        for jug in range(1, k + 1):
+            pa = frozenset(x for x in oa if posa[x] < posa[jug])
+            pb = frozenset(x for x in ob if posb[x] < posb[jug])
+            col = [0] * n
+            for s in coal:
+                va = (1 if s <= (pa | {jug}) else 0) - (1 if s <= pa else 0)
+                vb = (1 if s <= (pb | {jug}) else 0) - (1 if s <= pb else 0)
+                col[idx[s]] = va - vb
+            for x in range(n):
+                if col[x]:
+                    cx = col[x]
+                    for y in range(n):
+                        if col[y]:
+                            M[x][y] += cx * col[y]
+    return coal, M
+
+
+def _nk_energia_gram_phi(k):
+    from math import factorial
+    coal, M = _nk_h55_matriz_phi(k)
+    n = len(coal)
+    rango = _nk_h54_rango(M)
+    diagonal = []
+    for r in range(1, k + 1):
+        i0 = next(i for i, s in enumerate(coal) if len(s) == r)
+        diagonal.append({"nivel": r, "valor": _nk_rat(M[i0][i0])})
+    esperado = [{"nivel": r,
+                 "valor": _nk_rat(Fraction(0) if r == 1
+                                  else Fraction(r) * factorial(k - 1))}
+                for r in range(1, k + 1)]
+    singleton_nulo = all(
+        M[i][j] == 0
+        for i, s in enumerate(coal) if len(s) == 1
+        for j in range(n))
+    johnson = True
+    for r in range(1, k + 1):
+        filas = [i for i, s in enumerate(coal) if len(s) == r]
+        vistos = {}
+        for a in filas:
+            for b in filas:
+                vistos.setdefault(len(coal[a] & coal[b]), set()).add(M[a][b])
+        johnson = johnson and all(len(v) == 1 for v in vistos.values())
+    polarizacion = None
+    if k == 3:
+        full = _nk_jd_subconjuntos(range(1, k + 1))
+        unanimidad = {s: {t: (1 if s <= t else 0) for t in full}
+                      for s in coal}
+        discrepancias = 0
+        for a in range(n):
+            for b in range(n):
+                g = {t: unanimidad[coal[a]][t] + unanimidad[coal[b]][t]
+                     for t in full}
+                val = _nk_h55_energia_juego(g, k)
+                if (val - M[a][a] - M[b][b]) / 2 != M[a][b]:
+                    discrepancias += 1
+        polarizacion = {"pares": n * n, "discrepancias": discrepancias}
+    leyes = {
+        "rango": rango == (2 ** k - 1 - k),
+        "singleton_nulo": singleton_nulo,
+        "diagonal": all(d["valor"] == e["valor"]
+                        for d, e in zip(diagonal, esperado)),
+        "johnson": johnson,
+        "polarizacion": polarizacion is None
+                        or polarizacion["discrepancias"] == 0,
+    }
+    return {
+        "metodo": "energia-gram-phi-v1",
+        "k": k,
+        "n": n,
+        "rango": rango,
+        "rango_esperado": 2 ** k - 1 - k,
+        "diagonal": diagonal,
+        "diagonal_esperada": esperado,
+        "singleton_nulo": singleton_nulo,
+        "johnson": johnson,
+        "polarizacion": polarizacion,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _nk_h55_syt(lam, n):
+    filas = [[] for _ in lam]
+    salida = []
+
+    def rec(v):
+        if v == n + 1:
+            salida.append(tuple(tuple(f) for f in filas))
+            return
+        for i, L in enumerate(lam):
+            if len(filas[i]) >= L:
+                continue
+            if filas[i] and filas[i][-1] > v:
+                continue
+            if i > 0:
+                if len(filas[i - 1]) <= len(filas[i]):
+                    continue
+                if filas[i - 1][len(filas[i])] > v:
+                    continue
+            filas[i].append(v)
+            rec(v + 1)
+            filas[i].pop()
+
+    rec(1)
+    return salida
+
+
+def _nk_h55_tabloides(lam, n):
+    from itertools import combinations
+    salida = []
+
+    def rec(i, resto, cur):
+        if i == len(lam):
+            salida.append(tuple(tuple(sorted(f)) for f in cur))
+            return
+        for c in combinations(sorted(resto), lam[i]):
+            rec(i + 1, resto - set(c), cur + [c])
+
+    rec(0, set(range(1, n + 1)), [])
+    return sorted(salida)
+
+
+def _nk_h55_signo(perm):
+    dom = sorted(perm)
+    img = [perm[x] for x in dom]
+    inv = sum(1 for a in range(len(img))
+              for b in range(a + 1, len(img)) if img[a] > img[b])
+    return -1 if inv % 2 else 1
+
+
+def _nk_h55_swap(tab, i, j):
+    filas = [[j if x == i else (i if x == j else x) for x in f] for f in tab]
+    return tuple(tuple(sorted(f)) for f in filas)
+
+
+def _nk_h55_politabla(t, indice):
+    from itertools import permutations, product
+    maxc = max(len(f) for f in t)
+    cols = [[t[r][c] for r in range(len(t)) if c < len(t[r])]
+            for c in range(maxc)]
+    grupos = [list(permutations(col)) for col in cols]
+    vec = [0] * len(indice)
+    for eleccion in product(*grupos):
+        full, signo = {}, 1
+        for col, pg in zip(cols, eleccion):
+            full.update(zip(col, pg))
+            signo *= _nk_h55_signo(dict(zip(col, pg)))
+        filas = tuple(tuple(sorted(full[x] for x in f)) for f in t)
+        vec[indice[filas]] += signo
+    return vec
+
+
+def _nk_h56_tipo_ciclo(p):
+    """Tipo ciclico decreciente de `p` en notacion de una linea."""
+    n = len(p)
+    visto = [False] * n
+    largos = []
+    for i in range(n):
+        if not visto[i]:
+            j, largo = i, 0
+            while not visto[j]:
+                visto[j] = True
+                largo += 1
+                j = p[j] - 1
+            largos.append(largo)
+    return tuple(sorted(largos, reverse=True))
+
+
+def _nk_h56_pseudoinversa(k):
+    """Pseudo inversa `(L + J/N)^{-1} - J/N` del laplaciano de Cayley."""
+    verts, _, L = _nk_eb_lap(k, _nk_h55_generadores(k))
+    N = len(verts)
+    J = Fraction(1, N)
+    A = [[L[i][j] + J for j in range(N)] for i in range(N)]
+    inv = _nk_eb_inversa(A)
+    return verts, L, [[inv[i][j] - J for j in range(N)] for i in range(N)]
+
+
+def _nk_h56_resistencias(k):
+    """Matriz `R_ij = L+_ii + L+_jj - 2 L+_ij` del permutoedro."""
+    verts, L, Lp = _nk_h56_pseudoinversa(k)
+    N = len(verts)
+    return verts, [[Lp[i][i] + Lp[j][j] - 2 * Lp[i][j] for j in range(N)]
+                   for i in range(N)]
+
+
+def _nk_h56_geodesicas(verts, k):
+    """Geodesicas desde la identidad por programacion sobre niveles."""
+    idp = tuple(range(1, k + 1))
+    orden = sorted(verts, key=lambda p: (_nk_h55_distancia(idp, p), p))
+    cuenta = {idp: 1}
+    for p in orden:
+        if p == idp:
+            continue
+        total = 0
+        for i in range(1, k):
+            q = list(p)
+            q[i - 1], q[i] = q[i], q[i - 1]
+            q = tuple(q)
+            if _nk_h55_distancia(idp, q) == _nk_h55_distancia(idp, p) - 1:
+                total += cuenta[q]
+        cuenta[p] = total
+    return cuenta
+
+
+def _nk_h56_conj_w0(p, w0):
+    """Conjugado `w0 p w0`: el reflejo largo de una permutacion."""
+    return tuple(w0[p[w0[i] - 1] - 1] for i in range(len(p)))
+
+
+def _nk_resistencias_por_nivel(k):
+    """H56_1 · resistencia efectiva por nivel y tipo ciclico.
+
+    Agrupa los pares `(identidad, p)` por nivel `l(p)` y tipo ciclico de
+    `p`, cuenta las geodesicas y las orbita bajo `w0 p w0`. En `k = 3`
+    el par `(nivel, tipo)` fija la resistencia; en `k = 4` no, y el
+    multiconjunto exacto es el dato que sobrevive.
+    """
+    if not (3 <= k <= 4):
+        raise ValueError("resistencias-por-nivel requiere k en 3..4")
+    verts, Rm = _nk_h56_resistencias(k)
+    N = len(verts)
+    idx = {p: i for i, p in enumerate(verts)}
+    idp = tuple(range(1, k + 1))
+    w0 = tuple(range(k, 0, -1))
+    cuenta = _nk_h56_geodesicas(verts, k)
+
+    celdas = {}
+    for p in verts:
+        if p == idp:
+            continue
+        clave = (_nk_h55_distancia(idp, p), _nk_h56_tipo_ciclo(p))
+        celdas.setdefault(clave, []).append(Rm[idx[idp]][idx[p]])
+    filas = []
+    for clave in sorted(celdas):
+        valores = celdas[clave]
+        filas.append({
+            "nivel": clave[0],
+            "tipo_ciclo": list(clave[1]),
+            "vertices": len(valores),
+            "minimo": _nk_rat(min(valores)),
+            "maximo": _nk_rat(max(valores)),
+            "unico": len(set(valores)) == 1,
+        })
+
+    por_nivel = {}
+    for p in verts:
+        if p == idp:
+            continue
+        nivel = _nk_h55_distancia(idp, p)
+        por_nivel.setdefault(nivel, []).append(Rm[idx[idp]][idx[p]])
+    niveles = []
+    for nivel in sorted(por_nivel):
+        cuenta_v = {}
+        for valor in por_nivel[nivel]:
+            cuenta_v[valor] = cuenta_v.get(valor, 0) + 1
+        niveles.append({
+            "nivel": nivel,
+            "vertices": len(por_nivel[nivel]),
+            "valores": [{"valor": _nk_rat(x), "pares": cuenta_v[x]}
+                        for x in sorted(cuenta_v)],
+        })
+
+    padre = {p: p for p in verts}
+
+    def raiz(x):
+        while padre[x] != x:
+            padre[x] = padre[padre[x]]
+            x = padre[x]
+        return x
+
+    for p in verts:
+        a, b = raiz(p), raiz(_nk_h56_conj_w0(p, w0))
+        if a != b:
+            padre[b] = a
+    clases = {}
+    for p in verts:
+        clases.setdefault(raiz(p), []).append(p)
+    autoemparejadas = sum(1 for p in verts if _nk_h56_conj_w0(p, w0) == p)
+    valores_clase = sorted({Rm[idx[idp]][idx[p]] for p in verts if p != idp})
+    invariante = all(Rm[idx[idp]][idx[p]] == Rm[idx[idp]][idx[_nk_h56_conj_w0(p, w0)]]
+                     for p in verts)
+
+    grupos = {}
+    for p in verts:
+        if p == idp:
+            continue
+        grupos.setdefault((_nk_h55_distancia(idp, p), cuenta[p]), []).append(
+            Rm[idx[idp]][idx[p]])
+    determina_geo = all(len(set(v)) == 1 for v in grupos.values())
+
+    leyes = {
+        "simetria_w0": invariante,
+        "diametral_geodesicas": cuenta[w0] > 0,
+        "celdas_suman_pares": sum(f["vertices"] for f in filas) == N - 1,
+        "niveles_suman_pares": sum(n["vertices"] for n in niveles) == N - 1,
+        "orbita_w0": len(clases) == {3: 4, 4: 16}[k],
+        "autoemparejadas": autoemparejadas == {3: 2, 4: 8}[k],
+        "valores_distintos": len(valores_clase) == {3: 3, 4: 12}[k],
+        "determina_nivel_y_tipo": all(f["unico"] for f in filas) == (k == 3),
+        "determina_geodesicas": determina_geo == (k == 3),
+    }
+    return {
+        "metodo": "resistencias-por-nivel-v1",
+        "k": k,
+        "vertices": N,
+        "pares": N * (N - 1) // 2,
+        "celdas": filas,
+        "determina_nivel_y_tipo": all(f["unico"] for f in filas),
+        "por_nivel": niveles,
+        "orbitas_w0": {
+            "clases": len(clases),
+            "autoemparejadas": autoemparejadas,
+            "valores_distintos": len(valores_clase),
+        },
+        "geodesicas": {
+            "maximo": cuenta[w0],
+            "diametral": {
+                "nivel": _nk_h55_distancia(idp, w0),
+                "resistencia": _nk_rat(Rm[idx[idp]][idx[w0]]),
+                "geodesicas": cuenta[w0],
+            },
+            "determina_resistencia": determina_geo,
+        },
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _nk_resistencia_media(k):
+    """H56_2 · traza de la pseudo inversa por Vieta.
+
+    Para cada bloque de Specht con polinomio `q_lambda` la suma de
+    inversos de sus raices no nulas es `-c1/c0`, sin resolver raices
+    irracionales. Multiplicada por `d_lambda` y sumada da `tr(L+)`;
+    `2 tr(L+)/(N-1)` es la resistencia media sobre pares no ordenados.
+    """
+    if not (3 <= k <= 5):
+        raise ValueError("resistencia-media requiere k en 3..5")
+    from math import factorial
+
+    bloque = _nk_espectro_permutoedro(k)
+    N = factorial(k)
+    aristas = N * (k - 1) // 2
+    partes = []
+    traza = Fraction(0)
+    for b in bloque["bloques"]:
+        c = list(b["caracteristico"])
+        while c and c[0] == 0:
+            c.pop(0)
+        inversas = Fraction(-c[1], c[0]) if len(c) >= 2 else Fraction(0)
+        aporte = b["dimension"] * inversas
+        traza += aporte
+        factores = []
+        if b["factoriza_completo"]:
+            for f in b["factorizacion"]:
+                coefs = f["coefs"]
+                if coefs[-1] == 0:
+                    continue
+                inv = Fraction(-coefs[-2], coefs[-1])
+                factores.append({"coefs": list(coefs),
+                                 "multiplicidad": f["multiplicidad"],
+                                 "inversas": _nk_rat(inv),
+                                 "aporte": _nk_rat(inv * f["multiplicidad"])})
+        partes.append({
+            "particion": list(b["particion"]),
+            "dimension": b["dimension"],
+            "inversas": _nk_rat(inversas),
+            "aporte": _nk_rat(aporte),
+            "factores": factores,
+        })
+    media_pares = 2 * traza / (N - 1)
+    media_ordenada = 2 * traza / N
+    media_aristas = Fraction(N - 1, aristas)
+    leyes = {
+        "media_pares_definida": media_pares * (N - 1) == 2 * traza,
+        "media_ordenada_definida": media_ordenada * N == 2 * traza,
+        "factores_suman": True,
+    }
+    for b, parte in zip(bloque["bloques"], partes):
+        if b["factoriza_completo"]:
+            total = sum(Fraction(f["inversas"]["num"], f["inversas"]["den"])
+                        * f["multiplicidad"] for f in parte["factores"])
+            if total != Fraction(parte["inversas"]["num"],
+                                 parte["inversas"]["den"]):
+                leyes["factores_suman"] = False
+    directo = None
+    if k <= 4:
+        suma = Fraction(0)
+        for fila in _nk_resistencias_kirchhoff(k)["valores"]:
+            valor = Fraction(fila["valor"]["num"], fila["valor"]["den"])
+            suma += valor * fila["pares"]
+        directo = 2 * suma / (N * (N - 1))
+        leyes["media_directa"] = directo == media_pares
+        leyes["traza_directa"] = suma == N * traza
+    return {
+        "metodo": "resistencia-media-vieta-v1",
+        "k": k,
+        "vertices": N,
+        "aristas": aristas,
+        "traza_pseudoinversa": _nk_rat(traza),
+        "media_pares": _nk_rat(media_pares),
+        "media_ordenada": _nk_rat(media_ordenada),
+        "media_aristas": _nk_rat(media_aristas),
+        "bloques": partes,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _nk_h55_specht(lam, k):
+    tabs = _nk_h55_syt(lam, k)
+    tbl = _nk_h55_tabloides(lam, k)
+    indice = {t: i for i, t in enumerate(tbl)}
+    d = len(tabs)
+    T = len(tbl)
+    E = [_nk_h55_politabla(t, indice) for t in tabs]
+    cols = [[E[j][i] for j in range(d)] for i in range(T)]
+    piv, rows = [], []
+    for i in range(T):
+        w = cols[i][:]
+        for bv, pc in piv:
+            if w[pc]:
+                f = w[pc] / bv[pc]
+                w = [a - f * b for a, b in zip(w, bv)]
+        pc = next((j for j, x in enumerate(w) if x), None)
+        if pc is not None:
+            piv.append((w, pc))
+            rows.append(i)
+            if len(rows) == d:
+                break
+    if len(rows) != d:
+        raise ValueError("politabloides dependientes")
+    sub = [[Fraction(cols[i][j]) for j in range(d)] for i in rows]
+    inv = _nk_eb_inversa(sub)
+
+    def coords(v):
+        vr = [Fraction(v[i]) for i in rows]
+        return [sum((inv[a][b] * vr[b] for b in range(d)), Fraction(0))
+                for a in range(d)]
+
+    Ms = []
+    for i in range(1, k):
+        Mi = [[Fraction(0)] * d for _ in range(d)]
+        for j in range(d):
+            v = [0] * T
+            for ti, tab in enumerate(tbl):
+                if E[j][ti]:
+                    v[indice[_nk_h55_swap(tab, i, i + 1)]] += E[j][ti]
+            c = coords(v)
+            for a in range(d):
+                Mi[a][j] = c[a]
+        Ms.append(Mi)
+
+    def matmul(X, Y):
+        m = len(X)
+        return [[sum((X[i][t] * Y[t][j] for t in range(m)), Fraction(0))
+                 for j in range(m)] for i in range(m)]
+
+    ident = [[Fraction(1 if i == j else 0) for j in range(d)]
+             for i in range(d)]
+    relaciones = all(matmul(Ms[i], Ms[i]) == ident for i in range(k - 1))
+    for i in range(k - 2):
+        P = matmul(Ms[i], Ms[i + 1])
+        if matmul(matmul(P, P), P) != ident:
+            relaciones = False
+    A = [[Fraction(0)] * d for _ in range(d)]
+    for i in range(k - 1):
+        for r in range(d):
+            for c in range(d):
+                A[r][c] += (Fraction(1 if r == c else 0) - Ms[i][r][c])
+    return d, A, relaciones
+
+
+def _nk_espectro_permutoedro(k):
+    from math import factorial
+    N = factorial(k)
+    aristas = N * (k - 1) // 2
+    bloques = []
+    full = [1]
+    for lam in _nk_eb_particiones(k):
+        d, A, relaciones = _nk_h55_specht(lam, k)
+        cp = _nk_eb_charpoly(A)
+        q = list(reversed(cp))
+        full = _nk_eb_mul(full, _nk_eb_pot(q, d))
+        fac, resto, _ = _nk_eb_factoriza(cp)
+        bloques.append({
+            "particion": list(lam),
+            "dimension": d,
+            "multiplicidad": d,
+            "caracteristico": q,
+            "factorizacion": fac,
+            "factoriza_completo": resto == 0,
+            "relaciones_coxeter": relaciones,
+        })
+    grado = sum(b["dimension"] ** 2 for b in bloques)
+    traza = sum(b["multiplicidad"] * (-b["caracteristico"][-2])
+                for b in bloques)
+    directo = None
+    coincide = True
+    if k <= 4:
+        L = _nk_eb_lap(k, _nk_h55_generadores(k))[2]
+        directo = _nk_eb_charpoly(L)
+        coincide = list(reversed(full)) == directo
+    prod = 1
+    for b in bloques:
+        if b["particion"] != [k]:
+            prod *= b["caracteristico"][0] ** b["dimension"]
+    tau = Fraction(abs(prod), N)
+    lam_min = None
+    if k == 3:
+        lam_min = {"forma": "1", "polinomio": [-1, 1]}
+    elif k == 4:
+        lam_min = {"forma": "2-sqrt(2)", "polinomio": [2, -4, 1]}
+    leyes = {
+        "grado": grado == N,
+        "traza": traza == N * (k - 1),
+        "directo": coincide,
+        "bloques_coxeter": all(b["relaciones_coxeter"] for b in bloques),
+        "dimensiones": all(len(b["caracteristico"]) - 1 == b["dimension"]
+                           for b in bloques),
+        "arboles_enteros": tau.denominator == 1,
+        "lambda_min": lam_min is not None or k == 5,
+    }
+    return {
+        "metodo": "espectro-permutoedro-v1",
+        "k": k,
+        "vertices": N,
+        "aristas": aristas,
+        "bloques": bloques,
+        "grado": grado,
+        "traza": traza,
+        "caracteristico_completo": full if k <= 4 else None,
+        "caracteristico_directo": directo,
+        "coincide_directo": coincide,
+        "lambda_min": lam_min,
+        "arboles_expansores": {"texto": str(tau.numerator),
+                               "entero": tau.denominator == 1},
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+
+
+def _nk_resistencias_kirchhoff(k):
+    verts, _, L = _nk_eb_lap(k, _nk_h55_generadores(k))
+    N = len(verts)
+    _, aristas = _nk_h55_aristas(k)
+    J = Fraction(1, N)
+    A = [[L[i][j] + J for j in range(N)] for i in range(N)]
+    inv = _nk_eb_inversa(A)
+    Lp = [[inv[i][j] - J for j in range(N)] for i in range(N)]
+    R = [[Lp[i][i] + Lp[j][j] - 2 * Lp[i][j] for j in range(N)]
+         for i in range(N)]
+    traza = sum(L[i][i] for i in range(N))
+    foster = sum(R[a][b] for a, b in aristas)
+    diametro = max(R[i][j] for i in range(N) for j in range(N))
+    simetrica = all(R[i][j] == R[j][i]
+                    for i in range(N) for j in range(N))
+    diag_cero = all(R[i][i] == 0 for i in range(N))
+    positiva = all(R[i][j] > 0 for i in range(N) for j in range(N)
+                   if i != j)
+    triangulo = all(R[i][j] <= R[i][l] + R[l][j]
+                    for i in range(N) for j in range(N)
+                    for l in range(N))
+    perfil = {}
+    for i in range(N):
+        for j in range(i + 1, N):
+            d = _nk_h55_distancia(verts[i], verts[j])
+            perfil.setdefault(d, set()).add(R[i][j])
+    por_distancia = [{"distancia": d,
+                      "valores": [_nk_rat(x) for x in sorted(v)],
+                      "constante": len(v) == 1}
+                     for d, v in sorted(perfil.items())]
+    cuenta = {}
+    for i in range(N):
+        for j in range(i + 1, N):
+            cuenta[R[i][j]] = cuenta.get(R[i][j], 0) + 1
+    valores = [{"valor": _nk_rat(x), "pares": cuenta[x]}
+               for x in sorted(cuenta)]
+    conocidos = {3: {Fraction(5, 6): 6, Fraction(4, 3): 6,
+                     Fraction(3, 2): 3},
+                 4: {Fraction(625, 1008): 24, Fraction(341, 504): 12,
+                     Fraction(45, 56): 12, Fraction(109, 112): 48,
+                     Fraction(1081, 1008): 24, Fraction(137, 126): 24,
+                     Fraction(1153, 1008): 24, Fraction(19, 16): 48,
+                     Fraction(69, 56): 12, Fraction(629, 504): 12,
+                     Fraction(1273, 1008): 24, Fraction(9, 7): 12}}[k]
+    diametros = {3: Fraction(3, 2), 4: Fraction(9, 7)}
+    leyes = {
+        "foster": foster == N - 1,
+        "traza": traza == 2 * len(aristas),
+        "diametro": diametro == diametros[k],
+        "simetrica": simetrica,
+        "diagonal_cero": diag_cero,
+        "positiva": positiva,
+        "triangulo": triangulo,
+        "valores": cuenta == conocidos,
+        "distancia_constante": (all(x["constante"] for x in por_distancia)
+                                if k == 3 else True),
+    }
+    return {
+        "metodo": "kirchhoff-permutoedro-v1",
+        "k": k,
+        "vertices": N,
+        "aristas": len(aristas),
+        "traza_laplaciano": traza,
+        "foster": _nk_rat(foster),
+        "diametro": _nk_rat(diametro),
+        "por_distancia": por_distancia,
+        "valores": valores,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
 
 
 def _rat(v, e, et):

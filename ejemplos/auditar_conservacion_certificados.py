@@ -2377,6 +2377,9 @@ RAICES_K8_EXTERNAS = {
     "investigacion-espectral-fibracion-m20":
         "~/investigacion-espectral-fibracion",
     "auditoria-circuitos-fp-v212": "~/auditoria-circuitos-fp",
+    "formalizacion-monotile-h61": "~/formalizacion-monotile",
+    "investigacion-espectral-fibracion-m21":
+        "~/investigacion-espectral-fibracion",
 }
 
 PINES_K8_EXTERNOS: dict[str, dict] = {
@@ -3016,6 +3019,20 @@ PINES_K8_EXTERNOS: dict[str, dict] = {
         "commit": "383181c",
         "artefactos": {"recibo212": "RECIBO_CIRCUITO_FP.json"},
         "textos": {},
+    },
+    # Acto 56 · H56_4: H61 con su evidencia Pell-3 y M21 con su diseno.
+    "formalizacion-monotile-h61": {
+        "commit": "e3366a1",
+        "artefactos": {
+            "publicacion61": "PUBLICACION_H61.json",
+            "evidencia61": "EVIDENCIA_PROFUNDIDAD_EFECTIVA_PELL3_H61.json",
+        },
+        "textos": {"readme61": "README.md"},
+    },
+    "investigacion-espectral-fibracion-m21": {
+        "commit": "674c3c9",
+        "artefactos": {"m21": "EVIDENCIA_M21.json"},
+        "textos": {"diseno21": "DISENO_MODULO21.md"},
     },
 }
 
@@ -18746,6 +18763,225 @@ def k8_acfp_v212_recibo(reg: Registro, rel: str, doc: dict) -> None:
             "Potts-FK reproduce T(C3) en seis puntos")
 
 
+def k8_fm_h61_publicacion(reg: Registro, rel: str, doc: dict) -> None:
+    """PUBLICACION_H61: 66 modulos, 1142 teoremas y la profundidad Pell-3."""
+    _k8_ley(reg, f"K8.{rel}.h61p.hito", rel, "H61", doc.get("hito"),
+            "la publicacion declara el hito H61")
+    _k8_ley(reg, f"K8.{rel}.h61p.esquema", rel, "publicacion-h61-v1",
+            doc.get("esquema"), "la publicacion usa el esquema v1")
+    _k8_ley(reg, f"K8.{rel}.h61p.conteos", rel,
+            {"archivos": 7, "artefactos": 108, "modulos": 66,
+             "teoremas": 1142},
+            {"archivos": len(doc.get("archivos") or {}),
+             "artefactos": doc.get("artefactos"),
+             "modulos": doc.get("modulos"),
+             "teoremas": doc.get("teoremas")},
+            "H61 declara 7 archivos, 66 modulos y 1142 teoremas")
+    _k8_ley(reg, f"K8.{rel}.h61p.sha", rel,
+            "494e264b771987521b8689269e4598b696a9527bb96491b85ff99e2e698"
+            "57a41", doc.get("sha256"), "la publicacion conserva su sello")
+    _k8_ley(reg, f"K8.{rel}.h61p.axiomas", rel,
+            ["propext", "Classical.choice", "Quot.sound"],
+            doc.get("axiomas"), "H61 no anade axiomas")
+    p = (doc.get("profundidad_efectiva_pell3")
+         if isinstance(doc.get("profundidad_efectiva_pell3"), dict)
+         else {})
+    claves = ("comprobaciones", "local_ok", "paso_ok", "cruce_ok",
+              "dicotomia_ok", "pares_cono", "cota_log_ok", "factor_tres_ok",
+              "existencia_cono_ok", "saturacion_ok", "raya_profundidad_ok",
+              "profundidad_max", "holgura_lineal_max")
+    _k8_ley(reg, f"K8.{rel}.h61p.profundidad", rel,
+            {"comprobaciones": 1840660, "local_ok": 430080,
+             "paso_ok": 430080, "cruce_ok": 518985, "dicotomia_ok": 9720,
+             "pares_cono": 103797, "cota_log_ok": 103797,
+             "factor_tres_ok": 23210, "existencia_cono_ok": 8384,
+             "saturacion_ok": 87480, "raya_profundidad_ok": 24,
+             "profundidad_max": 5, "holgura_lineal_max": 600},
+            {clave: p.get(clave) for clave in claves},
+            "la profundidad Pell-3 mide 1840660 comprobaciones exactas")
+    _k8_ley(reg, f"K8.{rel}.h61p.distribucion", rel,
+            [[1, 90000], [2, 12771], [3, 960], [4, 63], [5, 3]],
+            p.get("distribucion"),
+            "la profundidad se reparte en 90000 pares de nivel 1")
+    dist = p.get("distribucion") if isinstance(p.get("distribucion"), list) \
+        else []
+    _k8_ley(reg, f"K8.{rel}.h61p.recuento", rel,
+            {"filas": 5, "pares": 103797, "maximo": 5},
+            {"filas": len(dist),
+             "pares": sum(c for _, c in dist),
+             "maximo": max([n for n, _ in dist] or [0])},
+            "las cinco filas suman los 103797 pares del cono")
+    _k8_ley(reg, f"K8.{rel}.h61p.testigos", rel,
+            {"holgura": [600, -300, 1, 600], "profundo": [362, -209, 5]},
+            {"holgura": p.get("holgura_testigo"),
+             "profundo": p.get("testigo_profundo")},
+            "el testigo profundo (362,-209) alcanza profundidad 5")
+    _k8_ley(reg, f"K8.{rel}.h61p.leyes", rel, 12,
+            len(p.get("leyes") or []),
+            "H61 enuncia doce leyes de profundidad")
+    _k8_ley(reg, f"K8.{rel}.h61p.veredicto", rel, "CONFIRMADA",
+            p.get("veredicto"), "la profundidad Pell-3 se confirma")
+
+
+def k8_fm_h61_evidencia(reg: Registro, rel: str, doc: dict) -> None:
+    """EVIDENCIA_PROFUNDIDAD_EFECTIVA_PELL3_H61: tres tramos que suman."""
+    _k8_ley(reg, f"K8.{rel}.h61e.esquema", rel,
+            "profundidad-efectiva-pell3-h61-v1", doc.get("esquema"),
+            "la evidencia usa el esquema Pell-3 v1")
+    _k8_ley(reg, f"K8.{rel}.h61e.veredicto", rel,
+            {"veredicto": "CONFIRMADA", "fallos": 0, "primeros_fallos": []},
+            {k: doc.get(k) for k in ("veredicto", "fallos",
+                                     "primeros_fallos")},
+            "la evidencia cierra sin fallos")
+    ef = doc.get("efectividad") if isinstance(doc.get("efectividad"),
+                                              dict) else {}
+    es = doc.get("escala") if isinstance(doc.get("escala"), dict) else {}
+    to = doc.get("totalidad") if isinstance(doc.get("totalidad"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.h61e.total", rel, 1840660,
+            doc.get("comprobaciones"), "el total mide 1840660 comprobaciones")
+    _k8_ley(reg, f"K8.{rel}.h61e.suma", rel, True,
+            (ef.get("comprobaciones", 0) + es.get("comprobaciones", 0)
+             + to.get("comprobaciones", 0)) == doc.get("comprobaciones"),
+            "los tres tramos suman el total declarado")
+    _k8_ley(reg, f"K8.{rel}.h61e.efectividad", rel,
+            {"comprobaciones": 1606179, "local_ok": 430080,
+             "paso_ok": 430080, "cruce_ok": 518985, "dicotomia_ok": 9720,
+             "dicotomia_pares": 9720, "pares": 103797,
+             "pares_con_profundidad": 103797, "profundidad_max": 5,
+             "fallos": 0},
+            {k: ef.get(k) for k in ("comprobaciones", "local_ok", "paso_ok",
+                                    "cruce_ok", "dicotomia_ok",
+                                    "dicotomia_pares", "pares",
+                                    "pares_con_profundidad",
+                                    "profundidad_max", "fallos")},
+            "la efectividad cubre 103797 pares con profundidad")
+    _k8_ley(reg, f"K8.{rel}.h61e.distribucion", rel,
+            [[1, 90000], [2, 12771], [3, 960], [4, 63], [5, 3]],
+            ef.get("distribucion"),
+            "la evidencia replica la distribucion de profundidades")
+    _k8_ley(reg, f"K8.{rel}.h61e.escala", rel,
+            {"comprobaciones": 127899, "cota_log_ok": 103797,
+             "factor_tres_ok": 23210, "holgura_lineal_max": 600,
+             "pares": 103797, "fallos": 0},
+            {k: es.get(k) for k in ("comprobaciones", "cota_log_ok",
+                                    "factor_tres_ok", "holgura_lineal_max",
+                                    "pares", "fallos")},
+            "la escala logaritmica mide 127899 comprobaciones")
+    _k8_ley(reg, f"K8.{rel}.h61e.optimalidad", rel,
+            {"desde": [4, 16, 15], "hasta": [400, 1600, 15]},
+            {"desde": es.get("optimalidad_desde"),
+             "hasta": es.get("optimalidad_hasta")},
+            "la optimalidad arranca en (4,16,15) y cierra en (400,1600,15)")
+    _k8_ley(reg, f"K8.{rel}.h61e.totalidad", rel,
+            {"N_max": 24, "comprobaciones": 106582,
+             "existencia_cono_ok": 8384,
+             "no_existencia_fuera_cono_ok": 10268,
+             "raya_profundidad_ok": 24, "saturacion_ok": 87480,
+             "fallos": 0},
+            {k: to.get(k) for k in ("N_max", "comprobaciones",
+                                    "existencia_cono_ok",
+                                    "no_existencia_fuera_cono_ok",
+                                    "raya_profundidad_ok", "saturacion_ok",
+                                    "fallos")},
+            "la totalidad cierra en N=24 con 106582 comprobaciones")
+    _k8_ley(reg, f"K8.{rel}.h61e.raya", rel,
+            [24, 26650854921601, 15386878263120, 1110452288400],
+            to.get("raya_max"),
+            "la raya N=24 fija H=26650854921601 y su testigo")
+    raya = to.get("raya_max") if isinstance(to.get("raya_max"), list) else []
+    _k8_ley(reg, f"K8.{rel}.h61e.raya_n", rel, True,
+            bool(raya) and raya[0] == to.get("N_max"),
+            "la raya declara su propio N_max")
+    rejillas = [ef.get("rejilla"), es.get("rejilla")]
+    _k8_ley(reg, f"K8.{rel}.h61e.rejilla", rel, [[1, 600, -600, -1],
+                                                [1, 600, -600, -1]],
+            rejillas, "ambos tramos barren la misma rejilla")
+
+
+def k8_ief_m21(reg: Registro, rel: str, doc: dict) -> None:
+    """`EVIDENCIA_M21`: seis teoremas, 428 chequeos y cero fallos."""
+    teoremas = doc.get("teoremas") if isinstance(doc.get("teoremas"),
+                                                 list) else []
+    resumen = doc.get("resumen") if isinstance(doc.get("resumen"),
+                                               dict) else {}
+    verificacion = doc.get("verificacion") if isinstance(
+        doc.get("verificacion"), dict) else {}
+    _k8_ley(reg, f"K8.{rel}.m21.resumen", rel,
+            {"chequeos": 428, "fallos": 0, "teoremas": 6,
+             "veredicto": "OK"}, resumen,
+            "el resumen declara 428 chequeos, cero fallos y seis teoremas")
+    _k8_ley(reg, f"K8.{rel}.m21.teoremas", rel, 6, len(teoremas),
+            "la evidencia enumera seis teoremas M21.0-M21.5")
+    _k8_ley(reg, f"K8.{rel}.m21.nombres", rel,
+            ["M21.0", "M21.1", "M21.2", "M21.3", "M21.4", "M21.5"],
+            [t.get("teorema") for t in teoremas if isinstance(t, dict)],
+            "los teoremas se ordenan de M21.0 a M21.5")
+    estatus: dict[str, int] = {}
+    for t in teoremas:
+        if isinstance(t, dict) and isinstance(t.get("estatus"), str):
+            clave = t["estatus"]
+            estatus[clave] = estatus.get(clave, 0) + 1
+    _k8_ley(reg, f"K8.{rel}.m21.estatus", rel,
+            {"CONFIRMADA": 5, "DEMOSTRADO": 1}, estatus,
+            "M21.0 es DEMOSTRADO y M21.1-M21.5 son CONFIRMADA")
+    _k8_ley(reg, f"K8.{rel}.m21.filas", rel, True,
+            all(isinstance(t, dict)
+                and t.get("chequeos") == len(t.get("filas") or [])
+                and t.get("fallos") == 0
+                and len(t.get("lista_fallos") or []) == 0
+                and all(f.get("ok") is True for f in t.get("filas") or [])
+                for t in teoremas),
+            "cada teorema tiene una fila conforme por chequeo")
+    _k8_ley(reg, f"K8.{rel}.m21.suma", rel, 428,
+            sum(t.get("chequeos", 0) for t in teoremas
+                if isinstance(t, dict)),
+            "los seis teoremas suman 428 chequeos")
+    _k8_ley(reg, f"K8.{rel}.m21.version", rel, "21.0.0",
+            doc.get("version"), "la evidencia declara la version 21.0.0")
+    _k8_ley(reg, f"K8.{rel}.m21.alcance", rel,
+            "h211_ihara_bass_hashimoto_h212_arf_firma_h213_jones_wenzl_"
+            "schur_weyl_h214_dicotomia_espectral_cubica_h215_recibo_sellado",
+            doc.get("alcance"), "el alcance encadena H211 a H215")
+    _k8_ley(reg, f"K8.{rel}.m21.huella", rel,
+            "HUELLA-M21-IHARA-JW-ARF-ESPECTRO-20261208",
+            doc.get("huella"),
+            "la huella fija Ihara, Jones-Wenzl, Arf y espectro")
+    _k8_ley(reg, f"K8.{rel}.m21.instrumento", rel, "verificador_m21.py",
+            doc.get("instrumento"),
+            "la evidencia la emite el verificador M21")
+    _k8_ley(reg, f"K8.{rel}.m21.sha", rel,
+            "02ba3ffd6cd23ba8fa7dc8735bef57e55072f0a45a9bfda668140f219dd1"
+            "457d", doc.get("sha256"), "la evidencia conserva su sello")
+    _k8_ley(reg, f"K8.{rel}.m21.guardas", rel,
+            {"mutacion": None, "no_escribio": True, "pin_ok": True,
+             "sin_temporal": True},
+            {k: doc.get(k) for k in ("mutacion", "no_escribio", "pin_ok",
+                                     "sin_temporal")},
+            "la evidencia no escribio, no muto y no usa reloj")
+    _k8_ley(reg, f"K8.{rel}.m21.recomputa", rel,
+            ["M21.0", "M21.1", "M21.2", "M21.3", "M21.4", "M21.5"],
+            verificacion.get("recomputa"),
+            "la verificacion recomputa los seis teoremas")
+
+
+def k8_fm_h61_readme(reg: Registro, rel: str, texto: str) -> None:
+    """README de H61: script verificador y raya N=24."""
+    _k8_ley(reg, f"K8.{rel}.h61r.script", rel, True,
+            "`scripts/profundidad_efectiva_pell3_h61.py --verificar`"
+            in texto,
+            "el README cita el verificador de la profundidad Pell-3")
+    _k8_ley(reg, f"K8.{rel}.h61r.raya", rel, True,
+            "la raya `N = 24` la profundidad es `24`" in texto,
+            "el README fija la raya N=24 con profundidad 24")
+
+
+def k8_ief_m21_diseno(reg: Registro, rel: str, texto: str) -> None:
+    """DISENO_MODULO21: 428 chequeos y cero fallos pre-registrados."""
+    _k8_ley(reg, f"K8.{rel}.m21d.chequeos", rel, True,
+            "$428$ chequeos, $0$ fallos" in texto,
+            "el diseno pre-registra 428 chequeos sin fallos")
+
+
 K8_TEXTOS = {
     ("protocol-core", "composicion"): k8_protocol_composicion,
     ("protocol-core", "anillos10_12"): k8_protocol_anillos,
@@ -18947,6 +19183,10 @@ K8_TEXTOS = {
     ("protocol-core-a48", "anillos48"): k8_protocol_a48_anillos,
     ("protocol-core-a48", "ancla48"): k8_protocol_a48_ancla,
     ("exact-lattice-quantiles-v65", "readme65"): k8_elq_v65,
+    # Acto 56 · H56_4.
+    ("formalizacion-monotile-h61", "readme61"): k8_fm_h61_readme,
+    ("investigacion-espectral-fibracion-m21",
+     "diseno21"): k8_ief_m21_diseno,
 }
 
 
@@ -19082,6 +19322,15 @@ def auditar_externos(raices: dict[str, Path],
         elif (nombre == "auditoria-circuitos-fp-v212"
               and clave == "recibo212"):
             k8_acfp_v212_recibo(reg, rel, doc)
+        elif (nombre == "formalizacion-monotile-h61"
+              and clave == "publicacion61"):
+            k8_fm_h61_publicacion(reg, rel, doc)
+        elif (nombre == "formalizacion-monotile-h61"
+              and clave == "evidencia61"):
+            k8_fm_h61_evidencia(reg, rel, doc)
+        elif (nombre == "investigacion-espectral-fibracion-m21"
+              and clave == "m21"):
+            k8_ief_m21(reg, rel, doc)
         elif nombre == "protocol-core" and clave == "recibo":
             k8_protocol_nodal(reg, rel, doc)
         elif nombre == "auditoria-circuitos-fp" and clave == "recibo":
@@ -20555,6 +20804,22 @@ def _self_test() -> int:
         correr_k8("linaje", "linaje", 1)
         correr_k8("sostiene", "sostiene", 1)
         correr_k8("conservado", "conservado", 1)
+        # H56_3 · el canario reciente se apoya en dos funciones puras: lectura
+        # AST de las claves fijadas y diferencia de conjuntos. Ambas se prueban
+        # aqui sin git ni indice, que no viajan en las copias empaquetadas.
+        _fuente_pines = (
+            "PINES_K8_EXTERNOS: dict[str, dict] = {\n"
+            "    'alfa': {'commit': 'aaaa'},\n"
+            "    'beta': {'commit': 'bbbb'},\n"
+            "}\n")
+        ok_pines = (
+            _claves_pines_fuente(_fuente_pines) == {"alfa", "beta"}
+            and _diferencia_pines({"alfa", "beta", "gamma"}, {"alfa"})
+            == ["beta", "gamma"]
+            and _diferencia_pines(["alfa"], ["alfa", "beta"]) == []
+            and _diferencia_pines([], ["alfa"]) == [])
+        casos.append(("pines_recientes", ok_pines,
+                      "AST lee claves y la diferencia aísla los pines nuevos"))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
@@ -20863,6 +21128,18 @@ _MUTACIONES_EXTERNAS = (
      ("resumen", "chequeos")),
     ("auditoria-circuitos-fp-v212", "recibo212",
      ("exponente_simetria", "cumplen")),
+    # Acto 56 · H56_4: H61 (publicacion y evidencia) y M21.
+    ("formalizacion-monotile-h61", "publicacion61", ("teoremas",)),
+    ("formalizacion-monotile-h61", "publicacion61",
+     ("profundidad_efectiva_pell3", "comprobaciones")),
+    ("formalizacion-monotile-h61", "evidencia61",
+     ("efectividad", "pares")),
+    ("formalizacion-monotile-h61", "evidencia61",
+     ("totalidad", "N_max")),
+    ("investigacion-espectral-fibracion-m21", "m21",
+     ("resumen", "chequeos")),
+    ("investigacion-espectral-fibracion-m21", "m21",
+     ("teoremas", 2, "chequeos")),
 )
 
 
@@ -21185,7 +21462,86 @@ _MUTACIONES_EXTERNAS_TEXTO = (
      "ancla=9983bab971e1db2358e3b44410038bd80c7d9921"),
     ("exact-lattice-quantiles-v65", "readme65",
      "k = 4` goes `2/33 → 1/15`"),
+    # Acto 56 · H56_4: una aguja por texto nuevo.
+    ("formalizacion-monotile-h61", "readme61",
+     "`scripts/profundidad_efectiva_pell3_h61.py --verificar`"),
+    ("investigacion-espectral-fibracion-m21", "diseno21",
+     "$428$ chequeos, $0$ fallos"),
 )
+
+
+def _claves_pines_fuente(texto: str) -> set[str]:
+    """Claves de `PINES_K8_EXTERNOS` en una fuente Python, sin ejecutarla."""
+    import ast
+
+    arbol = ast.parse(texto)
+    for nodo in arbol.body:
+        valor = None
+        if isinstance(nodo, ast.Assign):
+            if any(isinstance(d, ast.Name) and d.id == "PINES_K8_EXTERNOS"
+                   for d in nodo.targets):
+                valor = nodo.value
+        elif (isinstance(nodo, ast.AnnAssign)
+              and isinstance(nodo.target, ast.Name)
+              and nodo.target.id == "PINES_K8_EXTERNOS"):
+            valor = nodo.value
+        if valor is not None:
+            return set(ast.literal_eval(valor))
+    raise ValueError("PINES_K8_EXTERNOS no declarado")
+
+
+def _diferencia_pines(actuales, viejas) -> list[str]:
+    """Pines presentes hoy y ausentes en la fuente vieja, ordenados."""
+    return sorted(set(actuales) - set(viejas))
+
+
+def pines_recientes(raiz: Path) -> list[str]:
+    """Pines ausentes en el commit del acto penultimo.
+
+    Lee `ESTADO_PROGRESIVO_ACTOS.json` (H56_3) y la version fijada de este
+    archivo en ese commit: lo devuelto son los pines del ultimo acto sellado
+    y del acto en curso, que es lo que el canario reciente debe medir.
+    """
+    documento = json.loads(
+        (Path(raiz) / "ESTADO_PROGRESIVO_ACTOS.json").read_text(
+            encoding="utf-8"))
+    actos = documento.get("actos") or []
+    if len(actos) < 2:
+        return []
+    fijado = actos[-2]["commit"]
+    proceso = subprocess.run(
+        ["git", "-C", str(raiz), "show",
+         f"{fijado}:ejemplos/auditar_conservacion_certificados.py"],
+        capture_output=True, text=True)
+    if proceso.returncode != 0:
+        raise ValueError("commit %s ilegible" % fijado)
+    viejas = _claves_pines_fuente(proceso.stdout)
+    return _diferencia_pines(PINES_K8_EXTERNOS, viejas)
+
+
+def canario_recientes(raices: dict[str, Path], raiz: Path | None = None) -> int:
+    """Canario corto: solo los pines que no estaban en el acto penultimo.
+
+    Reutiliza `canario_externos` con un subconjunto de pines, de modo que
+    cada acto puede pagar el canario completo de lo nuevo en minutos y
+    reservar el barrido de `252` mutantes para los cierres de tramo.
+    """
+    base = Path(raiz) if raiz is not None else \
+        Path(__file__).resolve().parent.parent
+    try:
+        recientes = pines_recientes(base)
+    except (OSError, ValueError) as exc:
+        print(f"CANARIO RECIENTE FALLO · {exc}", file=sys.stderr)
+        return 3
+    if not recientes:
+        print("CANARIO RECIENTE FALLO · el acto penultimo ya tenia todos "
+              "los pines", file=sys.stderr)
+        return 3
+    pines = {nombre: PINES_K8_EXTERNOS[nombre] for nombre in recientes}
+    print(f"CANARIO RECIENTE · pines={len(pines)} "
+          f"artefactos={sum(len(p['artefactos']) for p in pines.values())} "
+          f"textos={sum(len(p.get('textos', {})) for p in pines.values())}")
+    return canario_externos(raices, pines)
 
 
 def _mutar_digito_texto(texto: str) -> str:
@@ -21344,6 +21700,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--canario-externos", action="store_true",
                    help="con --externos: un digito por pin, sin re-sellar, "
                         "exige RC 0 limpio / RC 1 mutado")
+    p.add_argument("--canario-recientes", action="store_true",
+                   help="con --externos: canario solo de los pines que no "
+                        "estaban en el acto penultimo")
     p.add_argument("--json", action="store_true", help="salida JSON indentada")
     p.add_argument("--recibo", action="store_true", help="recibo canonico en una linea")
     p.add_argument("--recibo-salida", metavar="RUTA", default=None,
@@ -21355,6 +21714,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.externos:
         raices = {nombre: Path(ruta).expanduser()
                   for nombre, ruta in RAICES_K8_EXTERNAS.items()}
+        if args.canario_recientes:
+            return canario_recientes(raices)
         if args.canario_externos:
             return canario_externos(raices)
         r = auditar_externos(raices)

@@ -1,0 +1,486 @@
+{
+ "actos": [
+  {
+   "acto": 4,
+   "asunto": "Acto 4: respaldo sellado de la boveda de H1; corrige el h16 no reproducible",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "ca07817f5739",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 5,
+   "asunto": "Acto 5: auditoria read-only de formalizacion-monotile (evidencia y algebra exactas)",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "423084cbf8f7",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 6,
+   "asunto": "Acto 6: H5 resuelto y H4 cerrado (solo lectura)",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "3b203236582c",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 7,
+   "asunto": "Acto 7: el parche 0.1.1 no era defecto; respaldo externo RC 0",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "d51be05709a6",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 8,
+   "asunto": "Acto 8: calibracion externa read-only sobre protocol-core",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "b934b96e78c1",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 9,
+   "asunto": "Acto 9: calibracion externa read-only sobre exact-lattice-quantiles",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "80e41c8e34e2",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 10,
+   "asunto": "Acto 10: auditoria externa read-only sobre evoventa-api",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "0ef85418a30d",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 11,
+   "asunto": "Acto 11: auditoria externa read-only sobre ace-step-ui + indice de dictamenes",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "e4ef7d0113d2",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 12,
+   "asunto": "Acto 12: detector read-only de deriva declarativa y falsador FAMILIA_P54",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "b040a19fcaa1",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": "399013898183f4d8"
+  },
+  {
+   "acto": 13,
+   "asunto": "Acto 13: recibo canonico del detector y auditor de atestacion Lean 4",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "7ea7ef365825",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": "6c129b38326a419e"
+  },
+  {
+   "acto": 14,
+   "asunto": "Acto 14: leyes de conservacion en certificados y recibo unificado",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "bd6a09a645c0",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": "afc9ea3a9cefcb13"
+  },
+  {
+   "acto": 15,
+   "asunto": "Acto 15: paquete B2B verificable y cartera recibo-dag/1",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "2f276c5d9035",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": "9f1f106062223d8b"
+  },
+  {
+   "acto": 16,
+   "asunto": "Acto 16: paquete por cliente, SARIF 2.1.0 y frontera axiomatica declarada",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "8cab1f60c796",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": "548593d146fd8563"
+  },
+  {
+   "acto": 17,
+   "asunto": "Acto 17: superficie de frontera, comparador de progresion y CI",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "450b0182226c",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": "8d5a259323090ff3"
+  },
+  {
+   "acto": 18,
+   "asunto": "Acto 18: trayectoria de commits, recibos autocontenidos y gate de CI",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "4268e7732469",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": "074c16e13680f015"
+  },
+  {
+   "acto": 19,
+   "asunto": "Acto 19: deriva estructural sin allowlist, leyes K6 B2B y diagnostico completo",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "513689cf0656",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 20,
+   "asunto": "Acto 20: tamano frente a delta G, gate aislado y leyes K7",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "0edb8a54325a",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 21,
+   "asunto": "Acto 21: acoplamiento kappa, leyes K8 externas y arnes V2",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "30dddf7195dc",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 21,
+   "asunto": "Acto 21: cierre documental (digestos, SARIF y K8 heterogeneo)",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "47035f85b775",
+   "fecha": "2026-12-03",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 22,
+   "asunto": "Acto 22: acoplamiento k-ario de M\u00f6bius, K8 116/116 y paquetes regenerados",
+   "bitacora": "journal/2026-12-03.md",
+   "commit": "7baba5e4a90a",
+   "fecha": "2026-12-04",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 23,
+   "asunto": "Acto 23: reparto de Shapley del d\u00e9ficit, n\u00facleo y submodularidad",
+   "bitacora": "journal/2026-12-04.md",
+   "commit": "6e1a4db8a1d9",
+   "fecha": "2026-12-04",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 24,
+   "asunto": "Acto 24: nucleolo exacto, least core y Kohlberg sobre el paquete B2B",
+   "bitacora": "journal/2026-12-04.md",
+   "commit": "83ae67da1453",
+   "fecha": "2026-12-04",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 25,
+   "asunto": "Acto 25: geometria del least core, vertices, intervalos y valor tau",
+   "bitacora": "journal/2026-12-04.md",
+   "commit": "811629e8d07a",
+   "fecha": "2026-12-04",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 26,
+   "asunto": "Acto 26: m\u00e9tricas afines del least core, Weber y K8 Anillo 13",
+   "bitacora": "journal/2026-12-04.md",
+   "commit": "ce66a01b2cee",
+   "fecha": "2026-12-04",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 27,
+   "asunto": "Acto 27: dividendos de Harsanyi, brecha dual Weber-Nucleo y K8 Anillo 14",
+   "bitacora": "journal/2026-12-04.md",
+   "commit": "6fe8da92eb98",
+   "fecha": "2026-12-04",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 28,
+   "asunto": "Acto 28: indice de Banzhaf, proyeccion eficiente y K8 Anillo 15",
+   "bitacora": "journal/2026-12-04.md",
+   "commit": "798970fb91a3",
+   "fecha": "2026-12-04",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 29,
+   "asunto": "Acto 29: proyeccion euclidea sobre el least core y K8 Anillo 16",
+   "bitacora": "journal/2026-12-04.md",
+   "commit": "5df9caffb509",
+   "fecha": "2026-12-04",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 30,
+   "asunto": "Acto 30: dualidad Bondareva-Shapley exacta y K8 externo",
+   "bitacora": "journal/2026-12-04.md",
+   "commit": "d423c37fb0a0",
+   "fecha": "2026-12-04",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 31,
+   "asunto": "Acto 31: derivada de Danskin, camara de optimalidad y K8 Anillo 18",
+   "bitacora": "journal/2026-12-04.md",
+   "commit": "4fb2356d0d7f",
+   "fecha": "2026-12-04",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 32,
+   "asunto": "Acto 32: transicion de camaras, salto de derivada y umbral del nucleo (K8 Anillo 19)",
+   "bitacora": "journal/2026-12-04.md",
+   "commit": "d0774a3cd676",
+   "fecha": "2026-12-04",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 33,
+   "asunto": "Acto 33: reparacion minima del nucleo y K8 Anillo 20",
+   "bitacora": "journal/2026-12-04.md",
+   "commit": "7cc4ef5525cd",
+   "fecha": "2026-12-05",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 34,
+   "asunto": "Acto 34: cara optima, reparacion canonica L2 y K8 Anillo 21",
+   "bitacora": "journal/2026-12-04.md",
+   "commit": "2ae434fb2b9f",
+   "fecha": "2026-12-05",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 35,
+   "asunto": "Acto 35: nucleo restaurado, nucleolo exacto y K8 Anillo 22",
+   "bitacora": "journal/2026-12-05.md",
+   "commit": "20bbe67f28ba",
+   "fecha": "2026-12-05",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 36,
+   "asunto": "Acto 36: margen de Chebyshev del nucleo y K8 Anillo 23",
+   "bitacora": "journal/2026-12-05.md",
+   "commit": "ffc6adaac496",
+   "fecha": "2026-12-05",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 37,
+   "asunto": "Acto 37: geometria facial del nucleo y K8 Anillo 24-25",
+   "bitacora": "journal/2026-12-05.md",
+   "commit": "0b599bbf6e39",
+   "fecha": "2026-12-05",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 38,
+   "asunto": "Acto 38: politopo extremo exacto (H38_1), propagacion al paquete (H38_2) y K8 a 1521 leyes (H38_3)",
+   "bitacora": null,
+   "commit": "72021dd5ea66",
+   "fecha": "2026-12-05",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 39,
+   "asunto": "Acto 39: geometria del regateo (H39_1), propagacion al paquete (H39_2) y K8 a 1703 leyes (H39_3)",
+   "bitacora": "journal/2026-12-05.md",
+   "commit": "4a28d44b0403",
+   "fecha": "2026-12-05",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 40,
+   "asunto": "Acto 40: nucleo igualitario (H40_1), propagacion al paquete (H40_2) y K8 a 1942 leyes (H40_3)",
+   "bitacora": "journal/2026-12-05.md",
+   "commit": "27d03c686f04",
+   "fecha": "2026-12-06",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 41,
+   "asunto": "Acto 41: estabilidad del least core (H41_1), propagacion al paquete (H41_2) y K8 a 2120 leyes (H41_3)",
+   "bitacora": "journal/2026-12-05.md",
+   "commit": "ddd267eab673",
+   "fecha": "2026-12-06",
+   "h16": null,
+   "h16_antes": null
+  },
+  {
+   "acto": 42,
+   "asunto": "Acto 42: nucleolo de Schmeidler y cascada de Kohlberg (H42_1), propagacion al paquete (H42_2) y K8 a 2279 leyes (H42_3)",
+   "bitacora": "journal/2026-12-06.md",
+   "commit": "e360df2d045a",
+   "fecha": "2026-12-06",
+   "h16": "cb88bca6a7dd9442",
+   "h16_antes": "72693ee32816e2cd"
+  },
+  {
+   "acto": 43,
+   "asunto": "Acto 43: anatomia exacta de las divergencias de Shapley (H43_1) y propagacion de shapley_en_nucleo (H43_3)",
+   "bitacora": "journal/2026-12-06.md",
+   "commit": "7542ba4880f5",
+   "fecha": "2026-12-06",
+   "h16": "6965e644830f7e77",
+   "h16_antes": "cb88bca6a7dd9442"
+  },
+  {
+   "acto": 44,
+   "asunto": "Acto 44: nucleolo por Simplex exacto (H44_1), propagacion al paquete (H44_2) y K8 a 2315 leyes (H44_3)",
+   "bitacora": "journal/2026-12-06.md",
+   "commit": "8423d59c197a",
+   "fecha": "2026-12-06",
+   "h16": "acfc562c24d056e4",
+   "h16_antes": "6965e644830f7e77"
+  },
+  {
+   "acto": 45,
+   "asunto": "Acto 45: tau de Tijs en k=7 (H45_1), propagacion al paquete (H45_2) y K8 a 2425 leyes (H45_3)",
+   "bitacora": "journal/2026-12-06.md",
+   "commit": "ec818fb4f002",
+   "fecha": "2026-12-06",
+   "h16": "093027bc65ceff8e",
+   "h16_antes": "acfc562c24d056e4"
+  },
+  {
+   "acto": 46,
+   "asunto": "Acto 46: dividendos de Harsanyi y Banzhaf (H46_1), propagacion al paquete (H46_2) y K8 a 2691 leyes (H46_3)",
+   "bitacora": "journal/2026-12-06.md",
+   "commit": "48378e067faf",
+   "fecha": "2026-12-07",
+   "h16": "cfbae2a305d2e7c7",
+   "h16_antes": "093027bc65ceff8e"
+  },
+  {
+   "acto": 47,
+   "asunto": "Acto 47: permutoedro de Shapley y conjunto de Weber (H47_1), propagacion al paquete (H47_2) y K8 a 3059 leyes (H47_3)",
+   "bitacora": "journal/2026-12-07.md",
+   "commit": "4df842c184ae",
+   "fecha": "2026-12-07",
+   "h16": "5587fb1dab85adec",
+   "h16_antes": "cfbae2a305d2e7c7"
+  },
+  {
+   "acto": 48,
+   "asunto": "Acto 48: reticulo de Bruhat y mahoniano (H48_1), Weber y Shapley-Ichiishi exacto (H48_2) y K8 a 3136 leyes (H48_3)",
+   "bitacora": "journal/2026-12-07.md",
+   "commit": "de9dce57a822",
+   "fecha": "2026-12-07",
+   "h16": "239e68ffd2ebc756",
+   "h16_antes": "5587fb1dab85adec"
+  },
+  {
+   "acto": 49,
+   "asunto": "Acto 49: cadenas de Stanley y zonotopo de raices (H49_1/H49_2) y K8 a 3184 leyes (H49_3)",
+   "bitacora": "journal/2026-12-07.md",
+   "commit": "244c19736252",
+   "fecha": "2026-12-07",
+   "h16": "19ae95f38f5e31bf",
+   "h16_antes": "239e68ffd2ebc756"
+  },
+  {
+   "acto": 50,
+   "asunto": "Acto 50: Kendall-Cayley y Ollivier-Ricci (H50_1/H50_2) y K8 a 3341 leyes (H50_3)",
+   "bitacora": "journal/2026-12-07.md",
+   "commit": "1fc9d54563a9",
+   "fecha": "2026-12-07",
+   "h16": "29ad96f7f5064b62",
+   "h16_antes": "19ae95f38f5e31bf"
+  },
+  {
+   "acto": 51,
+   "asunto": "Acto 51: tri\u00e1ngulo euleriano y geometr\u00eda Harsanyi\u2013Weber (H51_1/H51_2) y K8 a 3369 leyes (H51_3)",
+   "bitacora": "journal/2026-12-07.md",
+   "commit": "1e12bca48247",
+   "fecha": "2026-12-07",
+   "h16": "0d607b7bc0094665",
+   "h16_antes": "29ad96f7f5064b62"
+  },
+  {
+   "acto": 52,
+   "asunto": "Acto 52: juego de descensos, Gram de Weber y espectro de Bruhat (H52_1/H52_2/H52_3) y K8",
+   "bitacora": "journal/2026-12-07.md",
+   "commit": "5924805bc3db",
+   "fecha": "2026-12-08",
+   "h16": "6f40d2ac057ddb05",
+   "h16_antes": "0d607b7bc0094665"
+  },
+  {
+   "acto": 53,
+   "asunto": "Acto 53: un invariante, tres aritmeticas (H53_1/H53_2/H53_3) y K8",
+   "bitacora": "journal/2026-12-08.md",
+   "commit": "7331dea4cc7b",
+   "fecha": "2026-12-08",
+   "h16": "0d4405e9a93622e8",
+   "h16_antes": "6f40d2ac057ddb05"
+  },
+  {
+   "acto": 54,
+   "asunto": "Acto 54: conservacion y obstruccion de grados de libertad (H54_1/H54_2/H54_3) y K8 a 3539 leyes (H54_4)",
+   "bitacora": "journal/2026-12-08.md",
+   "commit": "275c11bb2f78",
+   "fecha": "2026-12-08",
+   "h16": "76310dbf3f48968f",
+   "h16_antes": "0d4405e9a93622e8"
+  },
+  {
+   "acto": 55,
+   "asunto": "Acto 55: Gram de polarizacion, espectro de Specht y resistencias de Kirchhoff (H55_1/H55_2/H55_3) y K8 a 3632 leyes (H55_4)",
+   "bitacora": "journal/2026-12-08.md",
+   "commit": "9e7f36344742",
+   "fecha": "2026-12-08",
+   "h16": "a0fe214cb34ac920",
+   "h16_antes": "76310dbf3f48968f"
+  }
+ ],
+ "commits": 53,
+ "esquema": "estado-progresivo-v1",
+ "huella": "51ad743d97e29d8a3fbbf82756d8067ca369698b5f2cefb492ae831905e8a2e9",
+ "primer_acto": 4,
+ "ultimo_acto": 55
+}
