@@ -11885,6 +11885,740 @@ def correcciones_estructura() -> dict:
     }
 
 
+# ---------------------------------------------------------------------------
+# Acto 60 · Chebyshev, conductores, discriminante cerrado y primer bloque no
+# abeliano
+#
+# H60_0 certifica la forma cerrada del camino por Chebyshev:
+#
+#     Q_k(x) = (-1)^(k-1) U_(k-1)((2-x)/2),
+#
+# con `U_0=1`, `U_1=2y`, `U_n=2y U_(n-1) - U_(n-2)`. Se mide en `k=3..18`
+# contra el continuante del laplaciano de `P_k`, junto con traza `2(k-1)` y
+# norma `k`.
+#
+# H60_1 factoriza `Q_k` por conductores: `Q_k = prod_{m|2k, m>2} Psi_m`, con
+# `Psi_m` el polinomio minimo de `2 - zeta_m - zeta_m^(-1)`, grado
+# `phi(m)/2`, `tau(2k)-2` factores y constante `(-1)^(phi(m)/2) Phi_m(1)`.
+# La construccion de `Psi_m` a partir de `Phi_m` se certifica por la
+# identidad laurent `Phi_m(z) = z^d Psi_m^+(z + z^(-1))`.
+#
+# H60_2 certifica `disc(Q_k) = 2^(k-1) k^(k-3)` en `k=3..18`, con soporte
+# exactamente los primos de `2k` para `k>=4`; `k=3` es la excepcion porque
+# el exponente `k-3` anula el primo `3`.
+#
+# H60_3 aplica el proyector de Young a `k=7` sin construir la seccion
+# completa por Jucys-Murphy: cuatro tipos de bloque de dimensiones `6,5,4,2`
+# y multiplicidades `f^lambda = 1,6,14,14`. El tipo `(6,1)` es el primer
+# bloque no abeliano medido: se parte `2+3`, el cuadratico da `Q(sqrt(7777))`
+# y la cubica es `S3`; como el resolvente cuadratico de la cubica es
+# `Q(sqrt(1362329609))`, independiente de `Q(sqrt(7777))`, el grupo del
+# bloque es `S3 x C2` de orden 12. `(5,2)` es `V4`, `(4,3)` es trivial y
+# `(7)` es `C3` (dos cubicas ciclicas de discriminante 49, los conductores
+# `m=7,14` de `Q_7`).
+# ---------------------------------------------------------------------------
+
+
+_H60_MEMO: dict = {}
+
+
+def _h60_dividir(p: list, q: list) -> tuple:
+    """Cociente y resto exactos de `p` entre `q` sobre `Q`."""
+    a = [Fraction(c) for c in p]
+    b = [Fraction(c) for c in q]
+    while len(b) > 1 and b[-1] == 0:
+        b.pop()
+    if not any(b):
+        raise ValueError("division por el polinomio nulo")
+    if len(a) < len(b):
+        return [Fraction(0)], a
+    resto = list(a)
+    cociente = [Fraction(0)] * (len(a) - len(b) + 1)
+    for i in range(len(a) - len(b), -1, -1):
+        c = resto[i + len(b) - 1] / b[-1]
+        cociente[i] = c
+        for j in range(len(b)):
+            resto[i + j] -= c * b[j]
+    return cociente, resto
+
+
+def _h60_multiplicar(p: list, q: list) -> list:
+    """Producto exacto de dos polinomios enteros, primitivo."""
+    ancho = len(p) + len(q) - 1
+    acumulado = [Fraction(0)] * ancho
+    for i, a in enumerate(p):
+        for j, b in enumerate(q):
+            acumulado[i + j] += Fraction(a) * Fraction(b)
+    return _e57_limpiar(acumulado)
+
+
+def _h60_componer_lineal(p: list, b: int, a: int) -> list:
+    """Coeficientes de `p(b + a x)` por Horner exacto."""
+    acumulado = [Fraction(0)]
+    for c in reversed(p):
+        nueva = [Fraction(0)] * (len(acumulado) + 1)
+        for i, v in enumerate(acumulado):
+            nueva[i] += v * b
+            nueva[i + 1] += v * a
+        nueva[0] += Fraction(c)
+        acumulado = nueva
+    while len(acumulado) > 1 and acumulado[-1] == 0:
+        acumulado.pop()
+    return _e57_limpiar(acumulado)
+
+
+def _h60_phi(n: int) -> int:
+    """Funcion de Euler por factorizacion de prueba (n pequeno)."""
+    resto = n
+    salida = n
+    d = 2
+    while d * d <= resto:
+        if resto % d == 0:
+            while resto % d == 0:
+                resto //= d
+            salida -= salida // d
+        d += 1
+    if resto > 1:
+        salida -= salida // resto
+    return salida
+
+
+def _h60_primos(n: int) -> list:
+    """Primos que dividen `n`, en orden creciente."""
+    salida = []
+    resto = n
+    d = 2
+    while d * d <= resto:
+        if resto % d == 0:
+            salida.append(d)
+            while resto % d == 0:
+                resto //= d
+        d += 1
+    if resto > 1:
+        salida.append(resto)
+    return salida
+
+
+def _h60_valuacion(n: int, p: int) -> int:
+    """Exponente de `p` en `n`."""
+    e = 0
+    while n % p == 0:
+        n //= p
+        e += 1
+    return e
+
+
+def _h60_parte_libre(n: int) -> int:
+    """Parte libre de cuadrados de `abs(n)`."""
+    resto = abs(n)
+    salida = 1
+    d = 2
+    while d * d <= resto:
+        e = 0
+        while resto % d == 0:
+            resto //= d
+            e += 1
+        if e % 2:
+            salida *= d
+        d += 1
+    if resto > 1:
+        salida *= resto
+    return salida
+
+
+def _h60_u(k: int) -> list:
+    """`(-1)^(k-1) U_(k-1)((2-x)/2)` en coeficientes enteros."""
+    if k - 1 == 0:
+        u = [1]
+    elif k - 1 == 1:
+        u = [2, -1]
+    else:
+        a, b = [1], [2, -1]
+        for _ in range(2, k):
+            c = [0] * (len(b) + 1)
+            for i, v in enumerate(b):
+                c[i] += 2 * v
+                c[i + 1] -= v
+            ancho = max(len(c), len(a))
+            c += [0] * (ancho - len(c))
+            a2 = a + [0] * (ancho - len(a))
+            c = [c[i] - a2[i] for i in range(ancho)]
+            a, b = b, c
+        u = b
+    return _e57_limpiar([Fraction((-1) ** (k - 1) * x) for x in u])
+
+
+def _h60_ciclotomico(m: int) -> list:
+    """`Phi_m(x)` por division exacta de `x^m-1` entre los `Phi_d`, `d<m`."""
+    clave = ("phi", m)
+    if clave in _H60_MEMO:
+        return list(_H60_MEMO[clave])
+    polinomio = [Fraction(-1)] + [Fraction(0)] * (m - 1) + [Fraction(1)]
+    for d in _h59_divisores(m):
+        if d < m:
+            polinomio, resto = _h60_dividir(polinomio, _h60_ciclotomico(d))
+            if any(x != 0 for x in resto):
+                raise ValueError(f"Phi_{m} no divide x^{m}-1")
+    salida = _e57_limpiar(polinomio)
+    _H60_MEMO[clave] = salida
+    return list(salida)
+
+
+def _h60_psi_mas(m: int) -> list:
+    """`Psi_m^+(u) = prod (u - (zeta^r + zeta^(-r)))`, grado `phi(m)/2`."""
+    clave = ("psimas", m)
+    if clave in _H60_MEMO:
+        return list(_H60_MEMO[clave])
+    phi = _h60_ciclotomico(m)
+    d = (len(phi) - 1) // 2
+    coef = {j - d: Fraction(phi[j]) for j in range(len(phi))}
+    w = [[Fraction(2)], [Fraction(0), Fraction(1)]]
+    for _ in range(2, d + 1):
+        previo, anterior = w[-1], w[-2]
+        nueva = [Fraction(0)] * (len(previo) + 1)
+        for i, v in enumerate(previo):
+            nueva[i + 1] += v
+        ancho = max(len(nueva), len(anterior))
+        nueva += [Fraction(0)] * (ancho - len(nueva))
+        ant = anterior + [Fraction(0)] * (ancho - len(anterior))
+        w.append([nueva[i] - ant[i] for i in range(ancho)])
+    total = [coef.get(0, Fraction(0))]
+    for i in range(1, d + 1):
+        ci = coef.get(i, Fraction(0))
+        if ci == 0:
+            continue
+        wi = w[i]
+        ancho = max(len(total), len(wi))
+        total += [Fraction(0)] * (ancho - len(total))
+        wi = wi + [Fraction(0)] * (ancho - len(wi))
+        total = [total[t] + ci * wi[t] for t in range(ancho)]
+    salida = _e57_limpiar(total)
+    _H60_MEMO[clave] = salida
+    return list(salida)
+
+
+def _h60_psi(m: int) -> list:
+    """`Psi_m(x)`, minimo de `2 - zeta_m - zeta_m^(-1)`."""
+    d = (len(_h60_ciclotomico(m)) - 1) // 2
+    compuesto = _h60_componer_lineal(_h60_psi_mas(m), 2, -1)
+    return _e57_limpiar([Fraction((-1) ** d * c) for c in compuesto])
+
+
+def _h60_laurent(m: int) -> dict:
+    """`Phi_m(z)` reconstruido como `z^d Psi_m^+(z + z^(-1))`."""
+    d = (len(_h60_ciclotomico(m)) - 1) // 2
+    psi = _h60_psi_mas(m)
+    salida: dict = {}
+    for i, a in enumerate(psi):
+        if a == 0:
+            continue
+        for j in range(i + 1):
+            exponente = d - i + 2 * j
+            salida[exponente] = (salida.get(exponente, 0)
+                                 + a * _e58_binom(i, j))
+    return {k: v for k, v in salida.items() if v != 0}
+
+
+def _h60_irreducible_mod(p: list, primos: tuple = ()) -> tuple:
+    """Certificado de irreducibilidad de una cubica por reduccion mod `p`.
+
+    Si `p` no divide al coeficiente lider y `p` no anula el polinomio en
+    ningun residuo, un factor lineal racional daria un residuo lineal, de
+    modo que la cubica es irreducible sobre `Q`.
+    """
+    for p0 in primos or tuple(range(2, 40)):
+        if p0 < 2 or p[-1] % p0 == 0:
+            continue
+        if all(sum(int(c) * pow(r, i, p0) for i, c in enumerate(p)) % p0 != 0
+               for r in range(p0)):
+            return True, p0
+    return False, None
+
+
+def ley_chebyshev() -> dict:
+    """H60_0 · `Q_k = (-1)^(k-1) U_(k-1)((2-x)/2)` para `k=3..18`."""
+    clave = ("h60_chebyshev",)
+    if clave in _H60_MEMO:
+        return copy.deepcopy(_H60_MEMO[clave])
+    filas = []
+    for k in range(3, 19):
+        Q, _ = _h59_camino_laplaciano(k)
+        chebyshev = _h60_u(k)
+        grado = len(Q) - 1
+        filas.append({
+            "k": k,
+            "grado": grado,
+            "chebyshev": chebyshev,
+            "camino": Q,
+            "identidad": chebyshev == Q,
+            "traza": -Q[-2] if len(Q) >= 2 else 0,
+            "traza_esperada": 2 * (k - 1),
+            "producto": (-1) ** grado * Q[0],
+            "producto_esperado": k,
+        })
+    leyes = {
+        "identidad_chebyshev": all(f["identidad"] for f in filas),
+        "traza_dos_k_menos_dos": all(f["traza"] == f["traza_esperada"]
+                                     for f in filas),
+        "norma_k": all(f["producto"] == f["producto_esperado"]
+                       for f in filas),
+        "grados_k_menos_uno": all(f["grado"] == f["k"] - 1 for f in filas),
+    }
+    salida = {
+        "metodo": "chebyshev-continuante-k3-18-v1",
+        "filas": filas,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+    _H60_MEMO[clave] = salida
+    return copy.deepcopy(salida)
+
+
+def conductores() -> dict:
+    """H60_1 · factorizacion `Q_k = prod_{m|2k, m>2} Psi_m` en `k=3..12`."""
+    clave = ("h60_conductores",)
+    if clave in _H60_MEMO:
+        return copy.deepcopy(_H60_MEMO[clave])
+    filas = []
+    for k in range(3, 13):
+        Q, _ = _h59_camino_laplaciano(k)
+        divisores = [m for m in _h59_divisores(2 * k) if m > 2]
+        producto = [Fraction(1)]
+        factores = []
+        for m in divisores:
+            psi = _h60_psi(m)
+            producto = _h60_multiplicar(producto, psi)
+            d = (len(_h60_ciclotomico(m)) - 1) // 2
+            phi1 = sum(_h60_ciclotomico(m))
+            esperada = (-1) ** d * phi1
+            laurent = _h60_laurent(m)
+            phi = _h60_ciclotomico(m)
+            reconstruido = {j: phi[j] for j in range(len(phi))}
+            factores.append({
+                "m": m,
+                "grado": len(psi) - 1,
+                "phi_medio": _h60_phi(m) // 2,
+                "constante": psi[0],
+                "constante_esperada": esperada,
+                "laurent_ok": laurent == {j: v for j, v in reconstruido.items()
+                                          if v != 0},
+                "psi": psi,
+            })
+        constante = 1
+        for f in factores:
+            constante *= f["constante"]
+        filas.append({
+            "k": k,
+            "divisores": divisores,
+            "factores": factores,
+            "conteo": len(divisores),
+            "conteo_esperado": len(_h59_divisores(2 * k)) - 2,
+            "producto": producto,
+            "producto_ok": producto == Q,
+            "constante": constante,
+            "constante_esperada": (-1) ** (k - 1) * k,
+        })
+    leyes = {
+        "divide_por_conductores": all(f["producto_ok"] for f in filas),
+        "conteo_tau_menos_dos": all(f["conteo"] == f["conteo_esperado"]
+                                    for f in filas),
+        "grados_phi_medio": all(fac["grado"] == fac["phi_medio"]
+                                for f in filas for fac in f["factores"]),
+        "norma_cerrada": all(fac["constante"] == fac["constante_esperada"]
+                             for f in filas for fac in f["factores"]),
+        "laurent_reconstruye_phi": all(fac["laurent_ok"]
+                                       for f in filas
+                                       for fac in f["factores"]),
+        "producto_constantes": all(f["constante"] == f["constante_esperada"]
+                                   for f in filas),
+    }
+    salida = {
+        "metodo": "conductores-psi-m-k3-12-v1",
+        "filas": filas,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+    _H60_MEMO[clave] = salida
+    return copy.deepcopy(salida)
+
+
+def discriminante_cerrado() -> dict:
+    """H60_2 · `disc(Q_k) = 2^(k-1) k^(k-3)` y soporte de primos."""
+    clave = ("h60_disc",)
+    if clave in _H60_MEMO:
+        return copy.deepcopy(_H60_MEMO[clave])
+    filas = []
+    for k in range(3, 19):
+        Q, _ = _h59_camino_laplaciano(k)
+        disc = _h59_discriminante(Q)
+        esperado = 2 ** (k - 1) * k ** (k - 3)
+        primos = _h60_primos(2 * k)
+        resto = abs(disc)
+        exponentes = {}
+        for p in primos:
+            exponentes[p] = _h60_valuacion(resto, p)
+            for _ in range(exponentes[p]):
+                resto //= p
+        teoricos = {p: (k - 1 if p == 2 else 0) + (k - 3) * _h60_valuacion(k, p)
+                    for p in primos}
+        filas.append({
+            "k": k,
+            "discriminante": disc,
+            "esperado": esperado,
+            "identidad": disc == esperado,
+            "primos_de_2k": primos,
+            "exponentes": exponentes,
+            "exponentes_teoricos": teoricos,
+            "cofactor": resto,
+            "soporte_contenido": resto == 1,
+            "soporte_igual": ({p for p, e in exponentes.items() if e}
+                              == set(primos)),
+        })
+    leyes = {
+        "formula_cerrada": all(f["identidad"] for f in filas),
+        "soporte_en_los_primos_de_2k": all(f["soporte_contenido"]
+                                           for f in filas),
+        "soporte_igual_para_k_mayor_2": all(f["soporte_igual"] for f in filas
+                                            if f["k"] >= 4),
+        "exponentes_teoricos": all(f["exponentes"] == f["exponentes_teoricos"]
+                                   for f in filas),
+    }
+    salida = {
+        "metodo": "discriminante-cerrado-k3-18-v1",
+        "filas": filas,
+        "excepcion_k3": next((f for f in filas if not f["soporte_igual"]),
+                             None),
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+    _H60_MEMO[clave] = salida
+    return copy.deepcopy(salida)
+
+
+def _h60_bloques(k: int) -> dict:
+    """Bloques de Young por proyector de contenidos, sin censo completo.
+
+    Para cada `j` se proyecta `A` y `B` sobre la base
+    `c_r^(j)(T) = (-1)^#{a: 2a+1 in T}` si cada par `{2a,2a+1}`, `a<j`,
+    corta a `T` en exactamente un elemento y `|T|=r`; si no, `c=0`. Los
+    niveles van de `max(2,j)` a `k-j`, de modo que la dimension es
+    `k-j-max(2,j)+1`.
+    """
+    clave = ("h60_bloques", k)
+    if clave in _H60_MEMO:
+        return copy.deepcopy(_H60_MEMO[clave])
+    seccion, A, B = _h59_seccion(k)
+    n = len(seccion)
+    bloques = []
+    for j in range(0, k // 2 + 1):
+        niveles = list(range(max(2, j), k - j + 1))
+        if not niveles:
+            continue
+        base = []
+        for r in niveles:
+            vector = [Fraction(0)] * n
+            for i, s in enumerate(seccion):
+                if len(s) != r:
+                    continue
+                signo = 1
+                compatible = True
+                for a in range(j):
+                    if (2 * a in s) + (2 * a + 1 in s) != 1:
+                        compatible = False
+                        break
+                    if 2 * a + 1 in s:
+                        signo = -signo
+                if compatible:
+                    vector[i] = Fraction(signo)
+            base.append(vector)
+        d = len(base)
+        X = [[base[q][i] for q in range(d)] for i in range(n)]
+        CA = _e58_resolver(X, [[sum(A[i][q] * base[q2][q] for q in range(n))
+                                for q2 in range(d)] for i in range(n)])
+        CB = _e58_resolver(X, [[sum(B[i][q] * base[q2][q] for q in range(n))
+                                for q2 in range(d)] for i in range(n)])
+        bloques.append({
+            "j": j,
+            "niveles": niveles,
+            "dimension": d,
+            "polinomio": _h59_pol_par(CA, CB),
+        })
+    salida = {
+        "metodo": "proyector-young-k7-v1",
+        "k": k,
+        "dimension": n,
+        "bloques": bloques,
+    }
+    _H60_MEMO[clave] = salida
+    return copy.deepcopy(salida)
+
+
+def _h60_factoriza(p: list, factores: list) -> dict:
+    """Certifica una factorizacion propuesta por division exacta encadenada."""
+    resto = list(p)
+    cocientes = []
+    for f in factores:
+        cociente, rem = _h60_dividir(resto, f)
+        if any(x != 0 for x in rem):
+            raise ValueError("factor propuesto no divide el bloque")
+        cocientes.append(_e57_limpiar(cociente))
+        resto = cociente
+    producto = [Fraction(1)]
+    for f in factores:
+        producto = _h60_multiplicar(producto, f)
+    return {
+        "factores": [list(f) for f in factores],
+        "cocientes": cocientes,
+        "producto_ok": producto == _e57_limpiar(p),
+    }
+
+
+def _h60_hook(k: int, j: int) -> int:
+    """Producto de ganchos de `(k-j,j)`, exacto."""
+    lam = [k - j, j] if j else [k]
+    total = 1
+    for fila in range(len(lam)):
+        for col in range(lam[fila]):
+            derecha = lam[fila] - col - 1
+            abajo = sum(1 for r in range(fila + 1, len(lam)) if lam[r] > col)
+            total *= derecha + abajo + 1
+    return total
+
+
+def _h60_conductor_unico(k: int) -> bool:
+    """`True` si los conductores de `Q_k` son `{m, 2m}` con `m` impar.
+
+    Entonces `Q(zeta_m) = Q(zeta_(2m))` porque `zeta_m = zeta_(2m)^2` y
+    `phi(m) = phi(2m)`, de modo que los dos factores `Psi_m` y `Psi_(2m)`
+    generan el mismo cuerpo real y el bloque aporta un solo `C3`, no un
+    `C3 x C3`.
+    """
+    divisores = [m for m in _h59_divisores(2 * k) if m > 2]
+    return (len(divisores) == 2 and divisores[0] % 2 == 1
+            and divisores[1] == 2 * divisores[0])
+
+
+def _h60_grupo_bloque(detalles: list, mismos_cuerpos: bool = False) -> tuple:
+    """Grupo de Galois del bloque a partir de discriminantes medidos.
+
+    Cada factor irreducible aporta su grupo: lineal `C1`, cuadratico con
+    discriminante cuadrado `C1` (se parte sobre `Q`), cuadratico no cuadrado
+    `C2`, cubico con discriminante cuadrado `C3`, cubico no cuadrado `S3`.
+    El grupo del bloque es el producto de los grupos de sus factores, salvo
+    que dos `C3` con el mismo cuerpo real colapsan a `C3`. Devuelve
+    `(etiqueta, abeliano, motivo)`.
+    """
+    partes = []
+    for f in detalles:
+        grado = f["grado"]
+        if grado == 1:
+            partes.append({"grupo": "C1", "abeliano": True, "cuerpo": None})
+        elif grado == 2:
+            if f["cuadrado"]:
+                partes.append({"grupo": "C1", "abeliano": True,
+                               "cuerpo": None})
+            else:
+                partes.append({"grupo": "C2", "abeliano": True,
+                               "cuerpo": f["parte_libre"]})
+        elif grado == 3:
+            if f["cuadrado"]:
+                partes.append({"grupo": "C3", "abeliano": True,
+                               "cuerpo": f["parte_libre"]})
+            else:
+                partes.append({"grupo": "S3", "abeliano": False,
+                               "cuerpo": f["parte_libre"]})
+        else:
+            partes.append({"grupo": f"grado{grado}", "abeliano": False,
+                           "cuerpo": None})
+    activos = [p for p in partes if p["grupo"] != "C1"]
+    if not activos:
+        return "trivial", True, "todos los factores son lineales"
+    abeliano = all(p["abeliano"] for p in activos)
+    nombres = [p["grupo"] for p in activos]
+    cubos = [p for p in activos if p["grupo"] == "C3"]
+    doses = [p for p in activos if p["grupo"] == "C2"]
+    if not abeliano:
+        if nombres.count("S3") == 1 and nombres.count("C2") == 1:
+            cuerpo_s3 = next(p["cuerpo"] for p in activos
+                             if p["grupo"] == "S3")
+            cuerpo_c2 = next(p["cuerpo"] for p in activos
+                             if p["grupo"] == "C2")
+            if cuerpo_s3 != cuerpo_c2:
+                return ("S3 x C2", False,
+                        "cubica S3 (disc no cuadrado, resolvente Q(sqrt(%d))) "
+                        "y cuadratica Q(sqrt(%d)), cuerpos independientes"
+                        % (cuerpo_s3, cuerpo_c2))
+            return ("S3", False,
+                    "cuadratica contenida en el cuerpo de la cubica S3")
+        return (" x ".join(nombres), False, "producto de factores no lineales")
+    if len(cubos) == 2 and not doses:
+        if mismos_cuerpos:
+            return ("C3", True,
+                    "dos cubicas ciclicas del mismo cuerpo real "
+                    "(conductores m y 2m con m impar)")
+        return ("C3 x C3", True,
+                "dos cubicas ciclicas de cuerpos reales distintos")
+    if len(cubos) == 1 and not doses:
+        return ("C3", True, "una cubica ciclica (disc cuadrado)")
+    if not cubos and len(doses) == 2:
+        cuerpos = {p["cuerpo"] for p in doses}
+        if len(cuerpos) == 2:
+            return ("V4=(C2)^2", True,
+                    "dos cuadraticas de cuerpos Q(sqrt(%d)) y Q(sqrt(%d))"
+                    % (doses[0]["cuerpo"], doses[1]["cuerpo"]))
+        return ("C2", True, "dos cuadraticas del mismo cuerpo cuadratico")
+    if not cubos and len(doses) == 1:
+        return ("C2", True, "una cuadratica de cuerpo Q(sqrt(%d))"
+                % doses[0]["cuerpo"])
+    if len(cubos) == 1 and len(doses) == 1:
+        return ("C3 x C2", True, "cubica ciclica y cuadratica independientes")
+    return (" x ".join(nombres), True, "producto abeliano de factores")
+
+
+def bloques_k7() -> dict:
+    """H60_3 · espectro no simetrico exacto de `k=7` y primer no abeliano."""
+    clave = ("h60_k7",)
+    if clave in _H60_MEMO:
+        return copy.deepcopy(_H60_MEMO[clave])
+    medido = _h60_bloques(7)
+    por_j = {b["j"]: b for b in medido["bloques"]}
+    candidatos = {
+        0: [[-896168448000, 355622400, -35280, 1],
+            [-128024064000, 152409600, -25200, 1]],
+        1: [[948326400, -243040, 13],
+            [-196644962304000, 140216832000, -19256160, 703]],
+        2: [[92874600, -20160, 1], [43092000, -14400, 1]],
+        3: [[-10080, 1], [-7200, 1]],
+    }
+    tipos = []
+    for j in range(0, 4):
+        bloque = por_j[j]
+        polinomio = bloque["polinomio"]
+        certificado = _h60_factoriza(polinomio, candidatos[j])
+        detalles = []
+        for f in candidatos[j]:
+            grado = len(f) - 1
+            if grado == 3:
+                irr, primo = _h60_irreducible_mod(f)
+                disc = _h59_discriminante(f)
+                detalles.append({
+                    "grado": 3,
+                    "irreducible": irr,
+                    "primo": primo,
+                    "discriminante": disc,
+                    "cuadrado": _h59_es_cuadrado(disc),
+                    "parte_libre": _h60_parte_libre(disc),
+                })
+            elif grado == 2:
+                disc = _h59_discriminante(f)
+                detalles.append({
+                    "grado": 2,
+                    "discriminante": disc,
+                    "cuadrado": _h59_es_cuadrado(disc),
+                    "parte_libre": _h60_parte_libre(disc),
+                })
+            else:
+                detalles.append({
+                    "grado": 1,
+                    "raiz": Fraction(-f[0], f[1]),
+                })
+        if j == 0:
+            grupo, abeliano, motivo = _h60_grupo_bloque(
+                detalles, mismos_cuerpos=_h60_conductor_unico(7))
+        else:
+            grupo, abeliano, motivo = _h60_grupo_bloque(detalles)
+        tipos.append({
+            "lambda": [7 - j, j] if j else [7],
+            "j": j,
+            "dimension": bloque["dimension"],
+            "niveles": bloque["niveles"],
+            "polinomio": polinomio,
+            "factorizacion": certificado,
+            "factores": detalles,
+            "grupo": grupo,
+            "abeliano": abeliano,
+            "motivo": motivo,
+        })
+    multiplicidades = []
+    total_copias = 0
+    total_dimension = 0
+    for j in range(0, 4):
+        from math import factorial as _factorial
+        f = _factorial(7) // _h60_hook(7, j)
+        dim = 7 - j - max(2, j) + 1
+        multiplicidades.append({
+            "lambda": [7 - j, j] if j else [7],
+            "f_lambda": f,
+            "dimension": dim,
+            "aporte": f * dim,
+        })
+        total_copias += f
+        total_dimension += f * dim
+    validacion_6 = []
+    censo6 = censo_bloques_6()
+    medido6 = _h60_bloques(6)
+    for b in medido6["bloques"]:
+        lam = tuple([6 - b["j"], b["j"]] if b["j"] else [6])
+        referencia = next(r for r in censo6["resumen"]
+                          if tuple(r["lambda"]) == lam)
+        validacion_6.append({
+            "lambda": list(lam),
+            "proyector": b["polinomio"],
+            "censo": referencia["polinomio"],
+            "coincide": b["polinomio"] == referencia["polinomio"],
+        })
+    leyes = {
+        "dimensiones_6_5_4_2": [t["dimension"] for t in tipos] == [6, 5, 4, 2],
+        "proyector_reproduce_simetrico":
+            por_j[0]["polinomio"] == _h59_ley(7)["polinomio"],
+        "factorizaciones_exactas": all(t["factorizacion"]["producto_ok"]
+                                       for t in tipos),
+        "proyector_coincide_censo_k6": all(v["coincide"]
+                                           for v in validacion_6),
+        "cubicas_irreducibles": all(
+            f["irreducible"] for t in tipos for f in t["factores"]
+            if f["grado"] == 3),
+        "no_abeliano_en_6_1": next(t for t in tipos if t["j"] == 1)["abeliano"]
+            is False,
+        "abeliano_simetrico": next(t for t in tipos if t["j"] == 0)["abeliano"],
+        "multiplicidades_suman_seccion": total_dimension == medido["dimension"],
+        "copias_f_lambda": total_copias == 35,
+    }
+    correcciones = [
+        {"afirmacion": "(6,1) de k=7 es irreducible de grado 5",
+         "veredicto": "falsa",
+         "medido": "se parte en cuadratica (13x^2-243040x+948326400) y "
+                   "cubica (703x^3-...) con grupo S3"},
+        {"afirmacion": "el grupo de (6,1) es S5/A5/D5/F20",
+         "veredicto": "falsa",
+         "medido": "S3 x C2 de orden 12 (S3 en la cubica)"},
+        {"afirmacion": "el bloque (6,1) vive en Q(zeta_14)",
+         "veredicto": "falsa",
+         "medido": "contiene S3 no abeliano; Q(zeta_14) es abeliano"},
+        {"afirmacion": "el discriminante de la cuadratica de (6) es 1555200",
+         "veredicto": "falsa como discriminante",
+         "medido": "es 6220800 = 4*1555200; 1555200 es el radio R^2"},
+        {"afirmacion": "k=7 es el primer bloque no abeliano",
+         "veredicto": "confirmada",
+         "medido": "k<=6 abeliano (H59); (6,1) de k=7 da S3 x C2"},
+    ]
+    salida = {
+        "metodo": "bloques-k7-proyector-v1",
+        "k": 7,
+        "dimension": medido["dimension"],
+        "tipos": tipos,
+        "multiplicidades": multiplicidades,
+        "copias_totales": total_copias,
+        "dimension_total": total_dimension,
+        "validacion_k6": validacion_6,
+        "correcciones": correcciones,
+        "leyes": leyes,
+        "verificado": all(leyes.values()),
+    }
+    _H60_MEMO[clave] = salida
+    return copy.deepcopy(salida)
+
+
 def acoplamiento_k(raiz: Path, union: dict,
                    clases: tuple[str, ...] = CLASES_K,
                    clasificador=clase_k) -> dict:
@@ -16911,6 +17645,53 @@ def _self_test() -> int:
         casos.append(("correcciones_estructura", ok_co59,
                       "A no tridiagonal (640), B no diagonal (2212), "
                       "[A,B] != 0 (2362) y (5,1) es V4", None))
+        # H60_0 · forma cerrada de Chebyshev; H60_1 · conductores; H60_2 ·
+        # discriminante cerrado; H60_3 · bloques de k=7 por proyector.
+        _ch60 = ley_chebyshev()
+        ok_ch60 = (
+            _ch60["verificado"] is True
+            and all(f["identidad"] for f in _ch60["filas"])
+            and [_ch60["filas"][0]["k"], _ch60["filas"][-1]["k"]] == [3, 18]
+            and _ch60["filas"][0]["chebyshev"] == [3, -4, 1])
+        casos.append(("ley_chebyshev", ok_ch60,
+                      "Q_k = (-1)^(k-1) U_(k-1)((2-x)/2) en k=3..18; "
+                      "traza 2(k-1) y producto k", None))
+        _co60 = conductores()
+        ok_co60 = (
+            _co60["verificado"] is True
+            and next(f for f in _co60["filas"] if f["k"] == 7)["conteo"] == 2
+            and [fac["grado"] for fac in
+                 next(f for f in _co60["filas"] if f["k"] == 7)
+                 ["factores"]] == [3, 3]
+            and [fac["constante"] for fac in
+                 next(f for f in _co60["filas"] if f["k"] == 7)
+                 ["factores"]] == [-7, -1])
+        casos.append(("conductores", ok_co60,
+                      "Q_k = prod Psi_m sobre m|2k, m>2; tau(2k)-2 factores, "
+                      "grado phi(m)/2 y norma (-1)^(phi/2) Phi_m(1)", None))
+        _di60 = discriminante_cerrado()
+        ok_di60 = (
+            _di60["verificado"] is True
+            and all(f["identidad"] for f in _di60["filas"])
+            and _di60["excepcion_k3"]["k"] == 3
+            and _di60["excepcion_k3"]["soporte_igual"] is False)
+        casos.append(("discriminante_cerrado", ok_di60,
+                      "disc(Q_k) = 2^(k-1) k^(k-3) en k=3..18; soporte = "
+                      "primos(2k) para k>=4", None))
+        _bk60 = bloques_k7()
+        ok_bk60 = (
+            _bk60["verificado"] is True
+            and [t["dimension"] for t in _bk60["tipos"]] == [6, 5, 4, 2]
+            and next(t for t in _bk60["tipos"] if t["j"] == 1)["grupo"]
+            == "S3 x C2"
+            and next(t for t in _bk60["tipos"] if t["j"] == 2)["grupo"]
+            == "V4=(C2)^2"
+            and _bk60["dimension_total"] == 120
+            and [_m["f_lambda"] for _m in _bk60["multiplicidades"]]
+            == [1, 6, 14, 14])
+        casos.append(("bloques_k7", ok_bk60,
+                      "proyector k=7: tipos 6/5/4/2, copias 1/6/14/14; "
+                      "(6,1) es S3 x C2, primer bloque no abeliano", None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 
