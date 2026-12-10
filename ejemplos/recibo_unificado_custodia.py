@@ -13433,10 +13433,12 @@ def _h62_grados_estandar(k: int) -> list:
     """Grados medidos de la factorizacion del bloque estandar `(k-1,1)`.
 
     k=8 y k=9 vienen certificados por `_H61_CANDIDATOS`; k=10 y k=11 por
-    `_H62_CANDIDATOS`. Los tres casos anteriores (k=5 `1+2`, k=6 `2+2`,
-    k=7 `2+3`) se certificaron en los actos 60 y 61 y se citan aparte para
-    no repetir el coste de `_h60_bloques(7)`.
+    `_H62_CANDIDATOS`; k=12 y k=13 por `_H63_CANDIDATOS`. Los tres casos
+    anteriores (k=5 `1+2`, k=6 `2+2`, k=7 `2+3`) se certificaron en los actos
+    60 y 61 y se citan aparte para no repetir el coste de `_h60_bloques(7)`.
     """
+    if k in (12, 13):
+        return sorted(len(f) - 1 for f in _H63_CANDIDATOS[k][1])
     if k in (10, 11):
         return sorted(len(f) - 1 for f in _H62_CANDIDATOS[k][1])
     if k in (8, 9):
@@ -13682,12 +13684,12 @@ def _h62_detalle_factor(f: list, completo: bool = True) -> dict:
             f, buscar_transposicion=(completo and grado >= 5))
         detalle["primo_irreducible"] = testigos["primo_irreducible"]
         detalle["irreducible"] = testigos["primo_irreducible"] is not None
-        if grado == 5:
+        if grado in (5, 6):
             detalle["primo_transposicion"] = testigos["primo_transposicion"]
             detalle["tipos"] = testigos["tipos"]
-            detalle["s5"] = (completo and testigos["primo_irreducible"]
-                             is not None
-                             and testigos["primo_transposicion"] is not None)
+            detalle["s%d" % grado] = (
+                completo and testigos["primo_irreducible"] is not None
+                and testigos["primo_transposicion"] is not None)
     if grado == 4:
         resolvente = _h61_resolvente_cuartica([Fraction(c) for c in f])
         irr_res, primo_res = _h61_irreducible_mod(
@@ -13752,6 +13754,14 @@ def _h62_grupo_bloque(detalles: list, ciclotomico: dict | None = None) -> tuple:
             else:
                 return ("subgrupo de S5", False, 5,
                         "sin testigo de transposicion no se certifica S5")
+        elif grado == 6:
+            if not f.get("irreducible"):
+                return ("reducible", False, 1, "sextica reducible sobre Q")
+            if f.get("s6"):
+                partes.append(("S6", 720, f["discriminante"]))
+            else:
+                return ("subgrupo de S6", False, 6,
+                        "sin testigo de transposicion no se certifica S6")
         else:
             return ("grado%d" % grado, False, 1, "grado no contemplado")
     if not partes:
@@ -14064,6 +14074,269 @@ def bloques_k11() -> dict:
     porque sus dos quinticas comparten cuerpo.
     """
     return _h62_espectro(11)
+
+
+# ---------------------------------------------------------------------------
+# Acto 63 · ley de multiplicidades y particion equilibrada en k=12,13
+#
+# El acto 62 cerro que el bloque estandar `(k-1,1)` parte en `floor/ceil`
+# de `k-2` raices y que `P(k) = (floor(k/2)+1)(ceil(k/2)+1) - 3`. Aqui se
+# aisla la segunda ley, `m(k,j) = k - j - max(2,j) + 1`, se muestra que el
+# `-3` son los deficits `2+1` de la guarda `max(2,j)` en `j=0,1`, y se
+# certifican los dos primeros bloques con producto de dos grupos no
+# resolubles: `k=12` da `S5 x S5` (orden 14400) y `k=13` da `S5 x S6`
+# (orden 86400). Las lecturas geometricas no entran en el recuento: solo
+# cuentan la division exacta, los testigos de Dedekind y las clases
+# cuadraticas de los discriminantes.
+# ---------------------------------------------------------------------------
+
+_H63_MEMO: dict = {}
+
+# Factores certificados del bloque `(k-1,1)`. Se guardan para no depender de
+# ningun factorizador externo; `particion_equilibrada` reconstruye el bloque
+# desde `_h61_a`/`_h61_b` y exige resto cero y producto exacto.
+_H63_CANDIDATOS = {
+    12: {
+        1: [
+            [-19676964783373288545674842544548085760000000000,
+             170316679661993718484759373414400000000,
+             -470466422309400222892032000000, 562991959279411200000,
+             -304400764800, 61],
+            [-11588383018958442122966179458884567040000000000,
+             246252592351791371201006901657600000000,
+             -1066574847239106173337600000000, 1735549752916869120000,
+             -1188477100800, 289],
+        ],
+    },
+    13: {
+        1: [
+            [-951150829064334594047201930319683124895678464000000000,
+             717912368139505270951101330904873697280000000,
+             -170311399122213642584532713472000000,
+             17318682609057093648384000, -789242505891840, 13243],
+            [557563720116756976805639368674096980576544430698459561984000000000,
+             -1079548557820772572282639507115072958926209029242880000000,
+             443622505809444465400185736470664793869516800000,
+             -73045233570639888898133250445148160000,
+             5693012436135100532391936000, -210027907655774208, 2954143],
+        ],
+    },
+}
+
+
+def _h63_matrices_estandar(k: int) -> tuple:
+    """Matrices `(A,B)` del bloque `(k-1,1)` sin construir el resto.
+
+    Es la proyeccion de `_h61_bloques` restringida a `j=1`; se aísla para que
+    `k=12,13` no pague los bloques `j=0` (dimension `k`) ni los intermedios.
+    """
+    from itertools import combinations
+    j = 1
+    niveles = list(range(max(2, j), k - j + 1))
+    restantes = list(range(2 * j, k))
+    CA = []
+    CB = []
+    for rp in niveles:
+        S0 = frozenset({2 * a for a in range(j)}
+                       | {2 * j + t for t in range(rp - j)})
+        filaA = []
+        filaB = []
+        for r in niveles:
+            accA = Fraction(0)
+            accB = Fraction(0)
+            for bits in range(1 << j):
+                base = set()
+                signo = 1
+                for a in range(j):
+                    if (bits >> a) & 1:
+                        base.add(2 * a + 1)
+                        signo = -signo
+                    else:
+                        base.add(2 * a)
+                for extra in combinations(restantes, r - j):
+                    S = frozenset(base | set(extra))
+                    accA += _h61_a(k, S0, S) * signo
+                    accB += _h61_b(S0, S) * signo
+            filaA.append(accA)
+            filaB.append(accB)
+        CA.append(filaA)
+        CB.append(filaB)
+    return CA, CB
+
+
+def _h63_bloque_estandar(k: int) -> list:
+    """H63_1 · polinomio entero del bloque `(k-1,1)`, grado `k-2`."""
+    CA, CB = _h63_matrices_estandar(k)
+    return _h59_pol_par(CA, CB)
+
+
+def ley_multiplicidades(k_min: int = 3, k_max: int = 20) -> dict:
+    """H63_0 · `m(k,j) = k-j-max(2,j)+1` y `P(k)` como rectangulo menos 3.
+
+    La multiplicidad de cada bloque no es un ajuste: es el numero de niveles
+    `max(2,j)..k-j`, es decir `len(range(max(2,j), k-j+1))`, y coincide con la
+    forma cerrada `k-j-max(2,j)+1` en todo `k`.
+
+    La suma se lee mejor contra la formula sin guarda `k+1-2j`: esa version
+    daria de mas en `j=0` (2 unidades) y en `j=1` (1 unidad), y de ahi sale el
+    `-3` de `P(k) = (floor(k/2)+1)(ceil(k/2)+1) - 3`. No son tres sectores
+    suprimidos: son las dos primeras filas topadas por `max(2,j)`.
+
+    Se falsa ademas la variante externa `floor(k/2)*ceil(k/2) + 3`, que
+    confunde el rectangulo con su version sin los `+1` de las filas.
+    """
+    filas = []
+    for k in range(k_min, k_max + 1):
+        censo = _h61_censo(k)
+        medido = [len(range(max(2, f["j"]), k - f["j"] + 1)) for f in censo]
+        cerrado = [k - f["j"] - max(2, f["j"]) + 1 for f in censo]
+        sin_guarda = [k + 1 - 2 * f["j"] for f in censo]
+        deficits = [a - b for a, b in zip(sin_guarda, cerrado)]
+        parametros = sum(medido)
+        rectangulo = (k // 2 + 1) * ((k + 1) // 2 + 1)
+        propuesta = (k // 2) * ((k + 1) // 2) + 3
+        dimension = sum(f["m"] * f["f"] for f in censo)
+        filas.append({
+            "k": k,
+            "j": [f["j"] for f in censo],
+            "m": medido,
+            "m_formula": cerrado,
+            "sin_guarda": sin_guarda,
+            "deficits": deficits,
+            "parametros": parametros,
+            "rectangulo": rectangulo,
+            "rectangulo_ok": parametros == rectangulo - 3,
+            "deficit_total": sum(deficits),
+            "dimension": dimension,
+            "dimension_ok": dimension == 2 ** k - 1 - k,
+            "propuesta": propuesta,
+            "propuesta_falsada": propuesta != parametros,
+            "propuesta_coincide": propuesta == parametros,
+            "ok": (medido == cerrado
+                   and parametros == rectangulo - 3
+                   and sum(deficits) == 3
+                   and dimension == 2 ** k - 1 - k),
+        })
+    guardas_ok = all(f["deficits"][:2] == [2, 1]
+                     and all(d == 0 for d in f["deficits"][2:])
+                     for f in filas if len(f["deficits"]) >= 2)
+    return {
+        "k_min": k_min,
+        "k_max": k_max,
+        "filas": filas,
+        "guarda_2_1_ok": guardas_ok,
+        "verificado": all(f["ok"] for f in filas) and guardas_ok,
+    }
+
+
+def particion_equilibrada(k: int) -> dict:
+    """H63_1/H63_2 · bloque `(k-1,1)` de `k=12,13` con grupo certificado.
+
+    El bloque se reconstruye desde la proyeccion `j=1` y los factores
+    guardados se certifican por division exacta encadenada; no se confia en
+    ningun factorizador externo. Cada factor recibe testigos de Dedekind
+    (`n`-ciclo + transposicion) que certifican `Sn` para `n=5,6`.
+
+    El producto directo no se postula: si dos factores compartieran cuerpo
+    cuadratico, el grupo podria colapsar a la fibra sobre `C2` (o, con el
+    mismo cuerpo de descomposicion, a la grafica de un isomorfismo). Aqui
+    ambos discriminantes son positivos y no cuadrados, y `d1*d2` no es
+    cuadrado, de modo que las dos clases cuadraticas difieren y el producto
+    es directo (lema de Goursat).
+    """
+    if k not in _H63_CANDIDATOS:
+        raise ValueError("k sin candidatos certificados: %r" % (k,))
+    clave = ("h63_particion", k)
+    if clave in _H63_MEMO:
+        return copy.deepcopy(_H63_MEMO[clave])
+    bloque = _h63_bloque_estandar(k)
+    candidatos = _H63_CANDIDATOS[k][1]
+    certificado = _h60_factoriza(bloque, candidatos)
+    detalles = [_h62_detalle_factor(f) for f in candidatos]
+    grupo, abeliano, orden, motivo = _h62_grupo_bloque(detalles)
+    grados = sorted(len(f) - 1 for f in candidatos)
+    izquierda = (k - 2) // 2
+    derecha = (k - 2) - izquierda
+    discriminantes = [d["discriminante"] for d in detalles]
+    distintos = not _h62_mismo_cuerpo_cuadratico(discriminantes[0],
+                                                 discriminantes[1])
+    no_cuadrados = all(d.get("cuadrado") is False for d in detalles)
+    sn = all(d.get("s%d" % d["grado"], False) for d in detalles
+             if d["grado"] >= 2)
+    esperado = {12: ("S5 x S5", 14400), 13: ("S5 x S6", 86400)}
+    etiqueta, orden_esperado = esperado.get(k, ("", 1))
+    resoluble = all(d["grado"] <= 4 for d in detalles)
+    salida = {
+        "metodo": "h63-particion-%d-v1" % k,
+        "k": k,
+        "dimension": len(bloque) - 1,
+        "grados": grados,
+        "equilibrado": grados == [izquierda, derecha],
+        "factorizacion": certificado,
+        "factores": detalles,
+        "discriminantes": discriminantes,
+        "cuerpos_cuadraticos_distintos": distintos,
+        "discriminantes_no_cuadrados": no_cuadrados,
+        "grupo": grupo,
+        "orden": orden,
+        "abeliano": abeliano,
+        "motivo": motivo,
+        "resoluble": resoluble,
+        "verificado": (certificado["producto_ok"]
+                       and all(d.get("irreducible", True) for d in detalles)
+                       and sn and distintos and no_cuadrados
+                       and grados == [izquierda, derecha]
+                       and (grupo, orden) == (etiqueta, orden_esperado)),
+    }
+    _H63_MEMO[clave] = salida
+    return copy.deepcopy(salida)
+
+
+def ancla_bloque_estandar(k: int = 11) -> dict:
+    """H63_1 · la proyeccion `j=1` reproduce el bloque certificado en H62.
+
+    `_h63_matrices_estandar` recorta `_h61_bloques` a `j=1`; si el recorte
+    fuera incorrecto, el polinomio no seria el mismo que factorizaron los
+    actos 61-62. Se exige producto exacto y grado `k-2`.
+    """
+    bloque = _h63_bloque_estandar(k)
+    factores = _H62_CANDIDATOS[k][1]
+    certificado = _h60_factoriza(bloque, factores)
+    return {
+        "k": k,
+        "dimension": len(bloque) - 1,
+        "grados": sorted(len(f) - 1 for f in factores),
+        "producto_ok": certificado["producto_ok"],
+        "verificado": (certificado["producto_ok"]
+                       and len(bloque) - 1 == k - 2),
+    }
+
+
+def espectro_equilibrado() -> dict:
+    """H63_3 · `k=12` y `k=13`: dos productos directos no resolubles.
+
+    `k=12` es el primer bloque estandar con dos factores `S5` independientes
+    (`S5 x S5`, orden 14400). `k=13` es el primero con grados coprimos
+    (`5+6`): el cuerpo comun de las raices es `Q` por grados y las clases
+    cuadraticas difieren, luego `S5 x S6` (orden 86400). En ambos casos la
+    parte no resoluble es la quintica: el bloque no es resoluble por
+    radicales, y ninguna lectura geometrica cambia ese veredicto.
+    """
+    filas = [particion_equilibrada(12), particion_equilibrada(13)]
+    ley = ley_bloque_estandar(8, 13)
+    ancla = ancla_bloque_estandar(11)
+    return {
+        "metodo": "h63-espectro-equilibrado-v1",
+        "filas": filas,
+        "ancla_k11": ancla,
+        "grados_estandar": {str(f["k"]): f["grados"] for f in ley["filas"]},
+        "ley_estandar_verificada": ley["verificado"],
+        "grupos": [f["grupo"] for f in filas],
+        "ordenes": [f["orden"] for f in filas],
+        "resolubles": [f["resoluble"] for f in filas],
+        "verificado": (all(f["verificado"] for f in filas)
+                       and ley["verificado"] and ancla["verificado"]),
+    }
 
 
 def acoplamiento_k(raiz: Path, union: dict,
@@ -19265,6 +19538,75 @@ def _self_test() -> int:
         casos.append(("cuerpo_k11_j0", ok_cu62,
                       "las dos quinticas de k=11 j=0 comparten cuerpo via "
                       "beta=4a-a^2/11!; el bloque es C5, no C5xC5", None))
+        # H63_0 · ley de multiplicidades; H63_1/H63_2 · k=12 y k=13;
+        # H63_3 · los dos productos directos no resolubles.
+        _ley63 = ley_multiplicidades(3, 20)
+        ok_ley63 = (
+            _ley63["verificado"] is True
+            and _ley63["guarda_2_1_ok"] is True
+            and [f["parametros"] for f in _ley63["filas"]
+                 if f["k"] in (3, 12, 13, 20)] == [3, 46, 53, 118]
+            and all(f["rectangulo_ok"] for f in _ley63["filas"])
+            and all(f["dimension_ok"] for f in _ley63["filas"])
+            and all(f["deficits"][:2] == [2, 1] for f in _ley63["filas"])
+            and [f["k"] for f in _ley63["filas"]
+                 if f["propuesta_coincide"]] == [5]
+            and all(f["propuesta_falsada"]
+                    for f in _ley63["filas"] if f["k"] != 5))
+        casos.append(("ley_multiplicidades", ok_ley63,
+                      "m(k,j)=len(niveles)=k-j-max(2,j)+1 y "
+                      "P=(floor(k/2)+1)(ceil(k/2)+1)-3 en k=3..20; "
+                      "el -3 son deficits 2+1 en j=0,1; la forma "
+                      "floor(k/2)*ceil(k/2)+3 solo coincide en k=5", None))
+        _p1263 = particion_equilibrada(12)
+        ok_p1263 = (
+            _p1263["verificado"] is True
+            and _p1263["dimension"] == 10
+            and _p1263["grados"] == [5, 5]
+            and _p1263["equilibrado"] is True
+            and _p1263["factorizacion"]["producto_ok"] is True
+            and _p1263["cuerpos_cuadraticos_distintos"] is True
+            and _p1263["discriminantes_no_cuadrados"] is True
+            and _p1263["grupo"] == "S5 x S5"
+            and _p1263["orden"] == 14400
+            and _p1263["resoluble"] is False
+            and [f["primo_transposicion"] for f in _p1263["factores"]]
+            == [109, 59])
+        casos.append(("particion_k12", ok_p1263,
+                      "k=12: bloque (11,1) de grado 10 parte en 5+5; dos S5 "
+                      "con clases cuadraticas distintas dan S5xS5 (14400)", None))
+        _p1363 = particion_equilibrada(13)
+        ok_p1363 = (
+            _p1363["verificado"] is True
+            and _p1363["dimension"] == 11
+            and _p1363["grados"] == [5, 6]
+            and _p1363["equilibrado"] is True
+            and _p1363["factorizacion"]["producto_ok"] is True
+            and _p1363["cuerpos_cuadraticos_distintos"] is True
+            and _p1363["discriminantes_no_cuadrados"] is True
+            and _p1363["grupo"] == "S5 x S6"
+            and _p1363["orden"] == 86400
+            and _p1363["resoluble"] is False
+            and [f["primo_transposicion"] for f in _p1363["factores"]]
+            == [47, 317])
+        casos.append(("particion_k13", ok_p1363,
+                      "k=13: bloque (12,1) de grado 11 parte en 5+6; grados "
+                      "coprimos y cuadraticas distintas dan S5xS6 (86400)",
+                      None))
+        _eq63 = espectro_equilibrado()
+        ok_eq63 = (
+            _eq63["verificado"] is True
+            and _eq63["grupos"] == ["S5 x S5", "S5 x S6"]
+            and _eq63["ordenes"] == [14400, 86400]
+            and _eq63["resolubles"] == [False, False]
+            and _eq63["grados_estandar"]["12"] == [5, 5]
+            and _eq63["grados_estandar"]["13"] == [5, 6]
+            and _eq63["ley_estandar_verificada"] is True
+            and _eq63["ancla_k11"]["producto_ok"] is True)
+        casos.append(("espectro_equilibrado", ok_eq63,
+                      "k=12 y k=13 cierran la ley equilibrada: 5+5 y 5+6, "
+                      "productos directos no resolubles; ancla k=11 exacta",
+                      None))
     finally:
         shutil.rmtree(raiz, ignore_errors=True)
 

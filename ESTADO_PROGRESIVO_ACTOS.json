@@ -530,11 +530,20 @@
    "fecha": "2026-12-09",
    "h16": "0bbef16adebe72ff",
    "h16_antes": "de601aad0505787f"
+  },
+  {
+   "acto": 62,
+   "asunto": "Acto 62: dos leyes, Dedekind exacto y primer bloque no resoluble (H62_0/H62_1/H62_2/H62_3)",
+   "bitacora": "journal/2026-12-09.md",
+   "commit": "c05d1d903670",
+   "fecha": "2026-12-09",
+   "h16": "f0bf9a5bcc397383",
+   "h16_antes": "0bbef16adebe72ff"
   }
  ],
- "commits": 59,
+ "commits": 60,
  "esquema": "estado-progresivo-v1",
- "huella": "232be7e51ebb23c6b573212bae16027a8c621c4753815289f2a002f70b0b898b",
+ "huella": "a784799bb69bf9e8da24c809704ce38d3dce1b88b1630aa70a501d64650ab3b9",
  "primer_acto": 4,
- "ultimo_acto": 61
+ "ultimo_acto": 62
 }
