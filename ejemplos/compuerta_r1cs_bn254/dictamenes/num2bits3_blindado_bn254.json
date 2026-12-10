@@ -1,0 +1,65 @@
+{
+  "ambiguedad_de_salida": false,
+  "asignaciones_publicas": [
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      0
+    ]
+  ],
+  "clasificacion": "seguro_unico",
+  "dimension_krull": 0,
+  "estado": "decidido",
+  "estructura_snf": {
+    "columnas": 3,
+    "dof_continuos": 0,
+    "factores_invariantes": [
+      1,
+      1,
+      1
+    ],
+    "filas": 4,
+    "indice_latticola": 1,
+    "omitida": false,
+    "rango_entero": 3,
+    "saturado": true,
+    "torsion": []
+  },
+  "forjado_reparsea": false,
+  "forjado_satisface_r1cs": false,
+  "jacobiano_rango": 3,
+  "m_out_univariado": [
+    0,
+    1
+  ],
+  "metodo": "auditoria_binaria_ambiguedad_salida",
+  "motivo": null,
+  "multiplicidad": 1,
+  "n_constraints": 4,
+  "n_wires": 5,
+  "nombre_salida": "main.bits[0]",
+  "num_testigos_forjados": 0,
+  "num_valores_salida": 1,
+  "p": 21888242871839275222246405745257275088548364400416034343698204186575808495617,
+  "r1cs_sha256": "26b217229769b11be075551e383b241045368d98bf7d1f2297faf279ae316f84",
+  "restantes": [
+    2,
+    3,
+    4
+  ],
+  "seguro": true,
+  "testigo_forjado": null,
+  "testigo_original_valido": true,
+  "valores_salida": [
+    0
+  ],
+  "var_salida": 2,
+  "variables_publicas": [
+    1
+  ],
+  "via": "algebraico",
+  "wtns_forjado_sha256": null
+}

@@ -22,6 +22,11 @@ entrada ajena. Si un punto falla, el correo no sale.
       esa corrida, no el de la corrida anterior.
 - [ ] El `RECIBO_SHA256` corresponde al JSON canónico de ese commit; se
       recomputa antes de pegar, nunca se recuerda de memoria.
+- [ ] `RECIBO_SHA256` es el SHA-256 del **fichero de dictamen por caso** (29
+      claves), no el del `RECIBO_CIRCUITO_FP.json` del motor. Se copia de la
+      salida de `verificar_dictamen.py`, que lo imprime junto al nombre.
+- [ ] `python3 -B verificar_dictamen.py --self-test` da `RC 0` antes de pegar
+      cualquier hash en un correo.
 - [ ] El correo declara la **partición pública** usada y si la señal auditada
       es pública o privada.
 
@@ -77,3 +82,26 @@ Testigos forjados ya medidos (se regeneran con `--forjar-wtns`):
 
 Los tres correos van en inglés y con corchetes sin rellenar a propósito: un
 corchete vacío se detecta, un dato inventado no.
+
+## 7. Dictámenes sellados y verificables
+
+Los cinco dictámenes viven en `../dictamenes/` y se comprueban sin red, sin
+reloj y sin dependencias:
+
+```sh
+python3 -B ../verificar_dictamen.py --self-test
+# RC 0 · dictamenes 5/5 · claves 29 · canonico 5/5 · sellos 5/5 · fugas 0 · rc 5/5
+#        · v1 pendiente: clave esquema
+```
+
+| fichero de dictamen | SHA-256 (= `RECIBO_SHA256`) |
+|---|---|
+| `num2bits3_vulnerable_bn254.json` | `bf9e2555e3fd75ffdcb8afce4198f20e60ad082ee959262d9ef827b6b0de2986` |
+| `num2bits3_blindado_bn254.json` | `2d82a1ba157886469ffea06a952e88424914e92bab3ed0093ca79ffc599a6b5f` |
+| `less_than3_vulnerable_bn254.json` | `f2549ee13ab0af60872e8dfde6b8b81d6474a148661c3babf57c0e15cc86ecf9` |
+| `less_than3_blindado_bn254.json` | `b3ca55b110726ea5882e35357707f4a2321b42c64680f25dc7bece86bf27791f` |
+| `cadena_afin600_bn254.json` | `8841934952ccab92df0a32d72bb043f95e76cd51d7813b8ba9c84d31c4e35178` |
+
+El verificador prueba forma y sello; no prueba el veredicto. Para eso hace
+falta reejecutar el motor sobre el `.r1cs` del commit citado. El esquema
+completo, clave por clave, está en `../ESQUEMA_RECIBO_V1.md`.
